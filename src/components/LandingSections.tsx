@@ -1,0 +1,458 @@
+import { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Building2,
+  CalendarDays,
+  Compass,
+  Grid2x2,
+  MapPin,
+  Mic2,
+  MonitorPlay,
+  Music2,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Ticket,
+  Trophy,
+} from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { INDUSTRIES } from '../data/mockEvents';
+import { useCmsData } from '../hooks/useCmsData';
+import { localizeDefaultSiteCopy, useLanguage } from '../lib/i18n';
+import type { EventCategory, EventItem } from '../types/tixfly';
+import { EventCard } from './EventCard';
+import { PillDropdown } from './PillDropdown';
+
+const INDUSTRY_ICONS: Record<EventCategory, typeof Music2> = {
+  'Music & Concerts': Music2,
+  'Arena & Sports': Trophy,
+  'Brand Activation': Sparkles,
+  'Exhibitions & Expos': Grid2x2,
+  'Theme Park & Attractions': Ticket,
+  'Hybrid & Virtual Events': MonitorPlay,
+  'Conference & Seminars': Building2,
+  'Tours & Experiences': Compass,
+};
+
+interface LandingSectionsProps {
+  events: EventItem[];
+}
+
+export function EventIndustriesSection() {
+  const navigate = useNavigate();
+  const { isId } = useLanguage();
+  const [hoveredIndustry, setHoveredIndustry] = useState(INDUSTRIES[0]);
+
+  // Exact staggered 3-row composition matching the visual reference
+  const row1 = INDUSTRIES.slice(0, 3);
+  const row2 = INDUSTRIES.slice(3, 6);
+  const row3 = INDUSTRIES.slice(6, 8);
+
+  const handleSelectIndustry = (name: EventCategory) => {
+    navigate(`/events?category=${encodeURIComponent(name)}`);
+  };
+
+  return (
+    <section className="tixfly-diagonal-bg bg-bg py-12 lg:py-14">
+      <div className="mx-auto max-w-[1440px] px-4 text-center sm:px-6 lg:px-10">
+        <h2 className="text-[clamp(1.9rem,3.4vw,2.85rem)] font-extrabold tracking-[-0.03em] text-brand">
+          {isId ? 'Dibangun untuk Setiap Jenis Event' : 'Built for Every Kind of Event'}
+        </h2>
+        <p className="mx-auto mt-2.5 max-w-2xl text-base text-muted sm:text-lg">
+          {isId
+            ? 'Mulai dari konser hingga konferensi — lihat bagaimana penyelenggara seperti Anda memanfaatkan TixFly.'
+            : 'From concerts to conferences — see how organizers like you put TixFly to work.'}
+        </p>
+
+        {/* Expressive interactive button cluster matching reference */}
+        <div className="mt-7 flex flex-col items-center gap-3">
+          {[row1, row2, row3].map((row, rowIdx) => (
+            <div
+              key={rowIdx}
+              className="flex flex-wrap items-center justify-center gap-3"
+            >
+              {row.map((ind) => {
+                const Icon = INDUSTRY_ICONS[ind.name] ?? Grid2x2;
+                const isActive = hoveredIndustry.id === ind.id;
+                return (
+                  <button
+                    key={ind.id}
+                    type="button"
+                    onMouseEnter={() => setHoveredIndustry(ind)}
+                    onFocus={() => setHoveredIndustry(ind)}
+                    onClick={() => handleSelectIndustry(ind.name)}
+                    className={`inline-flex h-12 items-center gap-2.5 rounded-full px-6 text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-200 active:scale-[0.98] ${
+                      isActive
+                        ? 'bg-deep-purple text-white shadow-[0_12px_26px_-10px_rgba(81,62,221,0.65)] -translate-y-0.5'
+                        : 'bg-brand text-white/95 hover:bg-deep-purple'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 text-lime" aria-hidden="true" />
+                    <span>{ind.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+
+        {/* Active category insight bar */}
+        <div className="mx-auto mt-6 max-w-2xl rounded-[20px] border border-border bg-surface px-6 py-4 text-left shadow-[var(--shadow-card)] sm:flex sm:items-center sm:justify-between sm:gap-6">
+          <div>
+            <p className="text-sm font-bold text-ink">{hoveredIndustry.name}</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted">
+              {hoveredIndustry.description}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleSelectIndustry(hoveredIndustry.name)}
+            className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full border border-brand/30 bg-soft-purple px-4 text-xs font-bold text-brand dark:text-white whitespace-nowrap shrink-0 transition-colors hover:bg-brand hover:text-white sm:mt-0"
+          >
+            <span>{isId ? 'Lihat Event' : 'Browse Events'}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type PreviewTab = 'all' | 'upcoming' | 'ongoing' | 'popular';
+
+export function EventCatalogPreview({ events }: LandingSectionsProps) {
+  const { isId } = useLanguage();
+  const [activeTab, setActiveTab] = useState<PreviewTab>('all');
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [locationFilter, setLocationFilter] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<string>('all');
+
+  const cities = useMemo(
+    () => Array.from(new Set(events.map((e) => e.city))).sort(),
+    [events],
+  );
+
+  const filteredEvents = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    let list = events.filter((e) => e.status !== 'completed');
+
+    if (activeTab === 'upcoming') {
+      list = list.filter((e) => e.status === 'upcoming');
+    } else if (activeTab === 'ongoing') {
+      list = list.filter((e) => e.status === 'ongoing');
+    } else if (activeTab === 'popular') {
+      list = [...list].sort((a, b) => b.popularityScore - a.popularityScore);
+    }
+
+    if (categoryFilter !== 'all') {
+      list = list.filter((e) => e.category === categoryFilter);
+    }
+    if (locationFilter !== 'all') {
+      list = list.filter((e) => e.city === locationFilter);
+    }
+    if (dateFilter !== 'all') {
+      list = list.filter((e) => e.date.startsWith(dateFilter));
+    }
+    if (query) {
+      list = list.filter(
+        (e) =>
+          e.title.toLowerCase().includes(query) ||
+          e.venue.toLowerCase().includes(query) ||
+          e.city.toLowerCase().includes(query) ||
+          e.category.toLowerCase().includes(query),
+      );
+    }
+
+    return list.slice(0, 6);
+  }, [events, activeTab, search, categoryFilter, locationFilter, dateFilter]);
+
+  const resetFilters = () => {
+    setActiveTab('all');
+    setSearch('');
+    setCategoryFilter('all');
+    setLocationFilter('all');
+    setDateFilter('all');
+  };
+
+  return (
+    <section
+      id="event-catalog"
+      className="scroll-mt-[75px] border-t border-border bg-surface2/55 py-12 lg:py-16"
+    >
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+          <div className="max-w-2xl">
+            <h2 className="text-[clamp(1.9rem,3.4vw,2.85rem)] font-extrabold tracking-[-0.03em] text-ink">
+              {isId ? 'Temukan Event Seru Terkini' : "Discover What's Happening"}
+            </h2>
+            <p className="mt-3 text-base text-muted sm:text-lg">
+              {isId
+                ? 'Cari pengalaman berikutnya. Jelajahi event dan dapatkan tiket Anda bersama TixFly.'
+                : 'Find your next experience. Explore events and get your tickets with TixFly.'}
+            </p>
+          </div>
+
+          {/* Interactive segmented tabs */}
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border bg-surface p-1.5 shadow-xs">
+            {(
+              [
+                { id: 'all', label: isId ? 'Semua Event' : 'All Events' },
+                { id: 'upcoming', label: isId ? 'Mendatang' : 'Upcoming' },
+                { id: 'ongoing', label: isId ? 'Berlangsung' : 'Ongoing' },
+                { id: 'popular', label: isId ? 'Populer' : 'Popular' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`h-9 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+                  activeTab === tab.id
+                    ? 'bg-brand text-white shadow-xs'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Pill-standardized filter bar */}
+        <div className="mt-6 grid gap-2.5 rounded-[28px] border border-border bg-surface p-2.5 shadow-[var(--shadow-card)] md:grid-cols-[1.6fr_1fr_0.9fr_0.9fr] lg:rounded-full">
+          <label className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-4 h-4 w-4 text-muted" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={isId ? 'Cari konser, lari, venue...' : 'Search concerts, runs, venues...'}
+              className="h-11 w-full rounded-full bg-surface2 pl-10 pr-4 text-sm text-ink placeholder:text-muted transition-colors focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/30"
+            />
+          </label>
+
+          <PillDropdown
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            ariaLabel={isId ? 'Filter kategori' : 'Filter by category'}
+            icon={<SlidersHorizontal className="h-4 w-4" />}
+            options={[
+              { value: 'all', label: isId ? 'Semua Kategori' : 'All Categories' },
+              ...INDUSTRIES.map((ind) => ({ value: ind.name, label: ind.name })),
+            ]}
+          />
+
+          <PillDropdown
+            value={locationFilter}
+            onChange={setLocationFilter}
+            ariaLabel={isId ? 'Filter kota' : 'Filter by location'}
+            icon={<MapPin className="h-4 w-4" />}
+            options={[
+              { value: 'all', label: isId ? 'Semua Kota' : 'All Cities' },
+              ...cities.map((city) => ({ value: city, label: city })),
+            ]}
+          />
+
+          <PillDropdown
+            value={dateFilter}
+            onChange={setDateFilter}
+            ariaLabel={isId ? 'Filter bulan' : 'Filter by month'}
+            align="right"
+            icon={<CalendarDays className="h-4 w-4" />}
+            options={[
+              { value: 'all', label: isId ? 'Semua Tanggal' : 'Any Date' },
+              { value: '2026-12', label: isId ? 'Des 2026' : 'Dec 2026' },
+              { value: '2027-01', label: 'Jan 2027' },
+              { value: '2027-02', label: 'Feb 2027' },
+              { value: '2027-03', label: 'Mar 2027' },
+              { value: '2027-04', label: 'Apr 2027' },
+            ]}
+          />
+        </div>
+
+        {/* Event card grid */}
+        {filteredEvents.length > 0 ? (
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredEvents.map((event) => (
+              <EventCard key={event.id} event={event} />
+            ))}
+          </div>
+        ) : (
+          <div className="mt-10 flex flex-col items-center justify-center rounded-[20px] border border-border bg-surface px-6 py-16 text-center">
+            <Mic2 className="h-8 w-8 text-brand/60" />
+            <p className="mt-4 text-lg font-bold text-ink">
+              {isId ? 'Tidak ada event yang cocok' : 'No matching events found'}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {isId
+                ? 'Coba ubah kata kunci pencarian, kota, atau filter tanggal.'
+                : 'Try widening your search keyword, city, or date filter.'}
+            </p>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="mt-5 h-10 rounded-full bg-brand px-5 text-xs font-semibold text-white hover:bg-brand-hover"
+            >
+              {isId ? 'Reset Filter' : 'Reset Filters'}
+            </button>
+          </div>
+        )}
+
+        <div className="mt-10 flex justify-center">
+          <Link
+            to="/events"
+            className="inline-flex h-12 items-center gap-2 rounded-full border border-brand bg-surface px-7 text-sm font-bold text-brand dark:text-white transition-all duration-200 hover:bg-brand hover:text-white"
+          >
+            <span>{isId ? 'Jelajahi Semua Event' : 'Explore All Events'}</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const HOW_IT_WORKS_STEPS = [
+  {
+    number: '01.',
+    title: 'Create Your Event',
+    description:
+      'Pick your event category, enter schedule details, and get tailored operational tool recommendations automatically.',
+  },
+  {
+    number: '02.',
+    title: 'Configure Your Tickets',
+    description:
+      'Set ticket tiers, quotas, sales windows, and compare net payouts using the transparent cost simulator.',
+  },
+  {
+    number: '03.',
+    title: 'Publish & Start Selling',
+    description:
+      'Go live in the TixFly catalog where attendees purchase instantly via guest checkout with QR e-tickets.',
+  },
+  {
+    number: '04.',
+    title: 'Manage Your Event',
+    description:
+      'Track revenue, attendee check-ins, active add-ons, and transaction records from one calm workspace.',
+  },
+];
+
+export function HowItWorksSection() {
+  const { isId } = useLanguage();
+  const steps = isId
+    ? [
+        {
+          number: '01.',
+          title: 'Buat Event Anda',
+          description:
+            'Pilih kategori event, masukkan jadwal, dan dapatkan rekomendasi modul operasional otomatis.',
+        },
+        {
+          number: '02.',
+          title: 'Atur Kategori Tiket',
+          description:
+            'Tentukan harga, kuota, jadwal penjualan, dan bandingkan hasil bersih lewat kalkulator transparan.',
+        },
+        {
+          number: '03.',
+          title: 'Tayangkan & Mulai Jual',
+          description:
+            'Event langsung tampil di katalog TixFly sehingga pembeli bisa checkout sebagai tamu dengan e-ticket QR instan.',
+        },
+        {
+          number: '04.',
+          title: 'Kelola Event Anda',
+          description:
+            'Pantau pendapatan, data peserta, add-on aktif, dan riwayat transaksi dari satu dashboard.',
+        },
+      ]
+    : HOW_IT_WORKS_STEPS;
+
+  return (
+    <section className="border-t border-border bg-surface py-14 lg:py-16">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        <div className="max-w-2xl">
+          <h2 className="text-[clamp(1.9rem,3.4vw,2.85rem)] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink">
+            {isId
+              ? 'Semua yang Dibutuhkan untuk Mewujudkan Event Anda.'
+              : 'Everything You Need to Bring Your Event to Life.'}
+          </h2>
+          <p className="mt-3 text-base text-muted sm:text-lg">
+            {isId
+              ? 'Mulai dari tiket inti wajib dan aktifkan alur operasional tambahan hanya saat dibutuhkan.'
+              : 'Start with mandatory core ticketing and activate extra workflows only when your event demands them.'}
+          </p>
+        </div>
+
+        <div className="mt-10 grid gap-10 border-t border-border pt-10 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map((step) => (
+            <div key={step.number} className="flex flex-col">
+              <span className="text-2xl font-extrabold text-brand tabular-nums">
+                {step.number}
+              </span>
+              <h3 className="mt-4 text-lg font-bold tracking-tight text-ink">
+                {step.title}
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-muted">
+                {step.description}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function OrganizerCtaSection() {
+  const cms = useCmsData();
+  const { isId } = useLanguage();
+  const copy = localizeDefaultSiteCopy(cms.siteCopy, isId);
+  const bgImage = cms.siteCopy.ctaBannerImage;
+
+  return (
+    <section className="bg-surface pb-20 pt-4 lg:pb-24">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#171236] via-deep-purple to-brand px-8 py-14 text-white shadow-[0_28px_60px_-24px_rgba(81,62,221,0.55)] sm:px-12 lg:flex lg:items-center lg:justify-between lg:px-16 lg:py-20">
+          {bgImage && (
+            <>
+              <img
+                src={bgImage}
+                alt=""
+                referrerPolicy="no-referrer"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+              />
+              <div
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#171236]/92 via-deep-purple/78 to-brand/68"
+                aria-hidden="true"
+              />
+            </>
+          )}
+
+          <div className="relative z-10 max-w-3xl">
+            <h2 className="whitespace-pre-line text-[clamp(1.9rem,3.6vw,3rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
+              {copy.ctaHeadline}
+            </h2>
+            <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-white/85 sm:text-lg">
+              {copy.ctaDescription}
+            </p>
+          </div>
+
+          <div className="relative z-10 mt-8 shrink-0 lg:mt-0">
+            <Link
+              to="/register"
+              className="inline-flex h-13 items-center gap-2 rounded-full bg-lime px-8 text-sm font-extrabold text-black shadow-lg transition-all duration-200 hover:bg-white active:scale-[0.98]"
+            >
+              <span>{copy.ctaButtonLabel}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

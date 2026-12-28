@@ -1,0 +1,1485 @@
+# TIXFLY
+## Complete SaaS Event Ticketing Platform
+### Master Development & Design Prompt
+
+---
+
+# 01. PROJECT OVERVIEW
+
+Build a modern, premium, scalable SaaS event ticketing platform called **TixFly**.
+
+TixFly is a centralized event ticketing ecosystem designed to help event organizers create events, configure ticket categories, manage ticket sales, process transactions, manage attendees, and activate additional operational services based on their event requirements.
+
+The platform combines event discovery, ticket sales, and event management into one connected ecosystem.
+
+### Core Product Philosophy
+
+**Ticketing First. Add-ons When Needed. One Connected Platform.**
+
+Ticketing is the primary product and mandatory foundation of every event.
+
+Other TixFly services are modular add-ons that organizers can activate based on their specific requirements.
+
+Do not create three separate product categories or separate applications.
+
+Build one integrated platform with three primary experiences:
+
+1. Public Website — Marketing, product information, and event discovery.
+2. Organizer Platform — Event creation, configuration, ticket management, and event operations.
+3. Attendee Experience — Event discovery, ticket selection, checkout, and e-ticket access.
+
+### Primary User Groups
+
+**Event Organizer**
+- Creates an account.
+- Creates and configures events.
+- Selects ticket categories.
+- Activates additional services.
+- Simulates event costs.
+- Publishes events.
+- Monitors ticket sales.
+- Manages attendees and transactions.
+
+**Event Attendee**
+- Browses events without login.
+- Views event information.
+- Selects tickets.
+- Enters an email address.
+- Completes payment.
+- Receives an e-ticket.
+
+IMPORTANT:
+Attendees must never be forced to create an account to purchase tickets.
+
+---
+
+# 02. TECHNOLOGY STACK
+
+Use the following technology stack:
+
+- React
+- Vite
+- TypeScript
+- Tailwind CSS v3
+- tailwindcss-animate
+- React Router
+- Radix UI / shadcn-ui
+- class-variance-authority
+- lucide-react
+- sonner
+- framer-motion when necessary
+
+Architecture:
+- Modular component architecture.
+- Reusable components.
+- Centralized design tokens.
+- Centralized pricing engine.
+- Centralized event configuration.
+- Dynamic recommendation engine.
+- Reusable form components.
+- Scalable data structures.
+
+Use localStorage for initial prototype persistence.
+
+Prepare the architecture for future integration with:
+- Backend API.
+- Authentication service.
+- Database.
+- Payment gateway.
+- Email delivery service.
+- QR ticket validation system.
+
+Do not build a static mockup.
+
+All primary interactions, buttons, navigation, forms, filters, selections, calculations, and wizard steps must work.
+
+---
+
+# 03. OFFICIAL TIXFLY BRAND IDENTITY
+
+Apply the following brand identity consistently across the entire application.
+
+### Brand Personality
+
+TixFly represents:
+- Movement.
+- Energy.
+- Excitement.
+- Experiences.
+- Creativity.
+- Innovation.
+
+Visual personality:
+- Bold.
+- Modern.
+- Expressive.
+- Premium.
+- Minimalist.
+- Dynamic.
+
+Brand tagline:
+
+**BREAK THE ORDINARY. KEEP THINGS MOVING.**
+
+### Official Brand Colors
+
+Use the exact colors from the supplied TixFly brand guideline.
+
+| Color | Hex | Usage |
+|---|---|---|
+| Purple | #6043E8 | Primary brand color |
+| Deep Purple | #513EDD | Secondary brand color |
+| Lime Green | #C6FF34 | Signature highlight |
+| Black | #000000 | Primary typography |
+| White | #FFFFFF | Primary background |
+
+### Color Application
+
+Purple #6043E8:
+- Primary buttons.
+- Navigation highlights.
+- Active tabs.
+- Selected states.
+- Links.
+- Important icons.
+- Main brand sections.
+
+Deep Purple #513EDD:
+- Hover states.
+- Secondary brand surfaces.
+- Gradient combinations.
+- Selected visual elements.
+
+Lime Green #C6FF34:
+- Special highlights.
+- Promotional badges.
+- Important statistics.
+- Selected indicators.
+- Special CTA accents.
+
+Black #000000:
+- Headlines.
+- Primary text.
+- Strong visual contrast.
+
+White #FFFFFF:
+- Main surfaces.
+- Cards.
+- Navigation.
+- Forms.
+- Modals.
+
+Do not introduce coral, red, or unrelated blue as brand colors.
+
+### CSS Variables
+
+Implement centralized CSS tokens:
+
+:root {
+  color-scheme: light;
+
+  --c-bg: #FFFFFF;
+  --c-bg-rgb: 255 255 255;
+
+  --c-surface: #FFFFFF;
+  --c-surface-rgb: 255 255 255;
+
+  --c-surface2: #F7F7FA;
+  --c-surface2-rgb: 247 247 250;
+
+  --c-sidebar: #FFFFFF;
+  --c-sidebar-rgb: 255 255 255;
+
+  --c-text: #000000;
+  --c-text-rgb: 0 0 0;
+
+  --c-muted: #777777;
+  --c-muted-rgb: 119 119 119;
+
+  --c-border: #EAEAEA;
+  --c-border-rgb: 234 234 234;
+
+  --c-accent: #6043E8;
+  --c-accent-rgb: 96 67 232;
+
+  --c-accent-hover: #513EDD;
+  --c-accent-hover-rgb: 81 62 221;
+
+  --c-accent2: #C6FF34;
+  --c-accent2-rgb: 198 255 52;
+
+  --c-deep-purple: #513EDD;
+  --c-deep-purple-rgb: 81 62 221;
+
+  --c-lime: #C6FF34;
+  --c-lime-rgb: 198 255 52;
+
+  --s-purple: #F0EDFF;
+  --s-purple-rgb: 240 237 255;
+
+  --s-lime: #F4FFD9;
+  --s-lime-rgb: 244 255 217;
+
+  --s-green: #E5F7E9;
+  --s-green-rgb: 229 247 233;
+
+  --s-yellow: #FFF5D9;
+  --s-yellow-rgb: 255 245 217;
+
+  --s-red: #FFF0F0;
+  --s-red-rgb: 255 240 240;
+
+  --s-blue: #EDF3FF;
+  --s-blue-rgb: 237 243 255;
+
+  --radius: 14px;
+  --btn-radius: 9999px;
+  --input-radius: 12px;
+  --chip-radius: 9999px;
+  --card-radius: 20px;
+
+  --shadow-card:
+    0 1px 2px rgba(0,0,0,.03),
+    0 8px 24px -12px rgba(0,0,0,.10);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --c-bg: #111111;
+  --c-bg-rgb: 17 17 17;
+
+  --c-surface: #1A1A1A;
+  --c-surface-rgb: 26 26 26;
+
+  --c-surface2: #252525;
+  --c-surface2-rgb: 37 37 37;
+
+  --c-sidebar: #161616;
+  --c-sidebar-rgb: 22 22 22;
+
+  --c-text: #FFFFFF;
+  --c-text-rgb: 255 255 255;
+
+  --c-muted: #A0A0A0;
+  --c-muted-rgb: 160 160 160;
+
+  --c-border: #303030;
+  --c-border-rgb: 48 48 48;
+
+  --c-accent: #6043E8;
+  --c-accent-rgb: 96 67 232;
+
+  --c-accent-hover: #765CF0;
+  --c-accent-hover-rgb: 118 92 240;
+
+  --c-accent2: #C6FF34;
+  --c-accent2-rgb: 198 255 52;
+
+  --s-purple: #2B2450;
+  --s-purple-rgb: 43 36 80;
+
+  --s-lime: #293319;
+  --s-lime-rgb: 41 51 25;
+
+  --s-green: #1B3826;
+  --s-green-rgb: 27 56 38;
+
+  --s-yellow: #3A321C;
+  --s-yellow-rgb: 58 50 28;
+
+  --s-red: #3A2020;
+  --s-red-rgb: 58 32 32;
+
+  --s-blue: #1D2942;
+  --s-blue-rgb: 29 41 66;
+}
+
+All Tailwind color utilities must use RGB channel tokens to support opacity modifiers.
+
+Example:
+- bg-brand
+- bg-brand/10
+- border-border/60
+- bg-surface/90
+
+### Typography
+
+Primary font:
+Plus Jakarta Sans.
+
+Weights:
+400, 500, 600, 700, 800.
+
+Secondary font:
+Space Mono.
+
+Use Space Mono for:
+- Technical counters.
+- Ticket IDs.
+- Transaction references.
+- Numerical statistics.
+- Pricing indicators.
+
+Apply tabular-nums to prices, percentages, and counters.
+
+Ensure proper line-height and text rendering.
+
+---
+
+# 04. GLOBAL DESIGN LANGUAGE
+
+Use an airy, premium Soft-UI SaaS aesthetic.
+
+Visual characteristics:
+- White dominant surfaces.
+- Spacious layouts.
+- Hairline borders.
+- Soft shadows.
+- Rounded cards.
+- Pill-shaped primary buttons.
+- Clear typography hierarchy.
+- Large event photography.
+- Minimal interface decorations.
+
+Avoid:
+- Heavy borders.
+- Excessive gradients.
+- Excessive rounded elements.
+- Generic dashboard layouts.
+- Unnecessary visual clutter.
+
+### Component Standards
+
+Buttons:
+- Primary: Purple background, white text.
+- Secondary: White background, purple border.
+- Highlight: Lime background, black text.
+- Border radius: 9999px.
+
+Inputs:
+- Clean white surface.
+- Subtle border.
+- 12px radius.
+- Purple focus state.
+
+Cards:
+- White background.
+- 1px hairline border.
+- 20px radius.
+- Soft shadow.
+
+Interactions:
+- Hover transition: 150–250ms.
+- Subtle scale or opacity transitions.
+- Use GPU-friendly transforms.
+- Avoid excessive animation.
+
+Apply consistent design across all pages, forms, dialogs, dropdowns, notifications, loading states, and empty states.
+
+---
+
+# 05. APPLICATION INFORMATION ARCHITECTURE
+
+Build the following interconnected routes.
+
+PUBLIC WEBSITE:
+- /
+- /events
+- /events/:slug
+- /solutions
+- /industries
+- /about
+- /contact
+
+ATTENDEE:
+- /checkout/:eventId
+- /payment/:orderId
+- /ticket/:ticketId
+
+ORGANIZER:
+- /login
+- /register
+- /create-event
+- /organizer/onboarding
+- /organizer/dashboard
+- /organizer/events
+- /organizer/events/:eventId
+- /organizer/orders
+- /organizer/attendees
+- /organizer/reports
+- /organizer/settings
+
+Use proper route protection for organizer pages.
+
+Public pages and attendee checkout must remain accessible without authentication.
+
+---
+
+# 06. PUBLIC LANDING PAGE
+
+The landing page must follow the supplied TixFly website reference.
+
+The overall composition should feel premium, expressive, photographic, and visually engaging.
+
+### SECTION 01 — NAVIGATION
+
+Create a floating or rounded navigation container.
+
+Left:
+- TixFly logo.
+
+Center:
+- Solutions.
+- Industries.
+- Case Studies.
+- Resources.
+- About Us.
+
+Right:
+- Create Event.
+- Log In.
+
+Primary CTA:
+Create Event.
+
+Navigation behavior:
+- Sticky on scroll.
+- Smooth dropdown interactions.
+- Responsive mobile menu.
+- Clear active states.
+
+Create Event navigates to organizer authentication.
+
+Log In navigates to organizer login.
+
+### SECTION 02 — HERO BANNER
+
+Create a large photographic hero banner.
+
+Use high-quality event photography featuring:
+- Concerts.
+- Sports.
+- Festivals.
+- Community events.
+- Live experiences.
+
+Visual direction:
+- Large background image.
+- Strong headline on the left.
+- Event photography on the right.
+- Floating statistic cards.
+- Subtle image overlays.
+- Purple brand accents.
+
+Headline:
+
+"Own Your Platform, Expand Your Audience, Scale Your Growth."
+
+Description:
+
+"A data-driven ecosystem for ticketing, audience engagement, and event operations."
+
+Primary CTA:
+**Create Event**
+
+Secondary CTA:
+**Explore Events**
+
+CTA BEHAVIOR:
+
+Create Event:
+Navigate directly to login/register.
+
+Explore Events:
+Smooth-scroll to the event catalog section.
+
+Do not use Book a Demo as the primary CTA.
+
+### SECTION 03 — TRUSTED PARTNERS
+
+Display a horizontal logo strip.
+
+Use placeholder logos for:
+- Payment Partners.
+- Technology Partners.
+- Event Partners.
+- Integration Partners.
+
+Use dummy brands only. Do not imply actual partnerships.
+
+### SECTION 04 — EVENT INDUSTRIES
+
+Headline:
+
+"Built for Every Kind of Event"
+
+Description:
+
+"From concerts to conferences — see how organizers like you put TixFly to work."
+
+Categories:
+
+1. Music & Concerts.
+2. Arena & Sports.
+3. Brand Activation.
+4. Exhibitions & Expos.
+5. Theme Park & Attractions.
+6. Hybrid & Virtual Events.
+7. Conference & Seminars.
+8. Tours & Experiences.
+
+Use expressive category cards.
+
+Each card contains:
+- Category icon.
+- Category name.
+- Short description.
+
+Clicking a category navigates to the event catalog with its category filter activated.
+
+### SECTION 05 — PRODUCT VALUE PROPOSITION
+
+Headline:
+
+"What Happens After the Event Ends?"
+
+Explain the problem of fragmented attendee data and disconnected event operations.
+
+Highlight how TixFly centralizes:
+- Ticketing.
+- Attendee Information.
+- Event Operations.
+- Transaction Monitoring.
+- Audience Insights.
+
+Use a distinctive visual composition instead of a generic feature grid.
+
+### SECTION 06 — EVENT CATALOG PREVIEW
+
+This is a major section of the landing page.
+
+Headline:
+
+"Discover What's Happening"
+
+Description:
+
+"Find your next experience. Explore events and get your tickets with TixFly."
+
+Display event cards using mock data.
+
+Tabs:
+- All Events.
+- Upcoming.
+- Ongoing.
+- Popular.
+
+Event cards must show:
+- Event Cover.
+- Event Name.
+- Event Category.
+- Date.
+- Location.
+- Starting Ticket Price.
+- Availability Status.
+- Get Ticket CTA.
+
+Use realistic sample events:
+
+1. Jakarta Music Festival.
+2. Jakarta Running Festival.
+3. Creative Conference 2027.
+4. Urban Culture Exhibition.
+5. Weekend Comedy Night.
+6. Jakarta Wellness Festival.
+
+Include:
+- Search.
+- Category Filter.
+- Location Filter.
+- Date Filter.
+
+CTA:
+Explore All Events.
+
+Navigate to /events.
+
+### SECTION 07 — HOW IT WORKS
+
+Headline:
+
+"Everything You Need to Bring Your Event to Life."
+
+Four steps:
+
+01. Create Your Event.
+02. Configure Your Tickets.
+03. Publish & Start Selling.
+04. Manage Your Event.
+
+Use a clean timeline or editorial layout.
+
+### SECTION 08 — ORGANIZER CTA
+
+Headline:
+
+"Ready to Create Your Next Event?"
+
+Description:
+
+"Everything you need to create, manage, and sell tickets. Start building your event with TixFly."
+
+CTA:
+Create Your Event.
+
+### SECTION 09 — FOOTER
+
+Include:
+- Logo.
+- Products.
+- Solutions.
+- Industries.
+- Resources.
+- About Us.
+- Contact.
+- Social Media.
+- Terms & Conditions.
+- Privacy Policy.
+
+---
+
+# 07. EVENT CATALOG
+
+Create a dedicated marketplace-style event discovery page.
+
+Page headline:
+
+"Explore Events"
+
+Description:
+
+"Discover experiences, find your favorite events, and book your tickets."
+
+Features:
+- Search events.
+- Filter categories.
+- Filter locations.
+- Filter dates.
+- Filter ticket prices.
+- Sort by popularity.
+- Sort by newest.
+- Sort by upcoming date.
+
+Event statuses:
+- Upcoming.
+- Ongoing.
+- Sold Out.
+- Completed.
+
+Display responsive event card grids.
+
+Clicking an event opens its detail page.
+
+No login required.
+
+---
+
+# 08. EVENT DETAIL PAGE
+
+Create a complete event information page.
+
+Main content:
+
+- Event cover.
+- Event title.
+- Category.
+- Event date.
+- Event time.
+- Venue.
+- Location.
+- Event description.
+- Schedule.
+- Organizer information.
+- FAQ.
+- Terms & Conditions.
+
+Create a sticky ticket selection panel on desktop.
+
+Ticket categories:
+
+Example:
+
+General Admission — Rp150.000
+VIP — Rp350.000
+VVIP — Rp500.000
+
+Each category includes:
+- Ticket name.
+- Price.
+- Availability.
+- Quantity selector.
+
+Display:
+- Selected quantity.
+- Subtotal.
+- Applicable fees.
+- Total payment.
+
+CTA:
+Get Tickets.
+
+Proceed to guest checkout.
+
+---
+
+# 09. ATTENDEE GUEST CHECKOUT
+
+The attendee journey must be extremely simple.
+
+IMPORTANT:
+No account registration.
+No mandatory login.
+No attendee dashboard.
+
+Checkout flow:
+
+Event Detail
+→ Select Ticket
+→ Enter Email
+→ Payment
+→ Payment Success
+→ E-Ticket.
+
+### Checkout Form
+
+Required:
+- Email Address.
+
+Keep the default checkout minimal.
+
+If an event organizer explicitly enables additional participant information, display only the required additional fields for that specific event.
+
+Examples:
+- Full Name.
+- Phone Number.
+- Jersey Size.
+- Date of Birth.
+
+These fields must be configurable by the organizer.
+
+### Payment Methods
+
+Display:
+- QRIS.
+- Virtual Account.
+- E-Wallet.
+- Credit/Debit Card.
+
+Use simulated payment interactions initially.
+
+### Payment Success
+
+Headline:
+
+"Your Ticket Is Ready!"
+
+Display:
+- Order ID.
+- Event Name.
+- Ticket Category.
+- Buyer Email.
+- Ticket QR Code.
+- Download Ticket.
+- Send Ticket to Email.
+
+Each ticket must have a unique ticket identifier.
+
+Provide secure ticket access through an email-based link.
+
+Do not expose tickets through publicly guessable order IDs.
+
+---
+
+# 10. ORGANIZER AUTHENTICATION
+
+Create dedicated organizer login and registration pages.
+
+### LOGIN
+
+Fields:
+- Email.
+- Password.
+- Remember Me.
+- Forgot Password.
+
+CTA:
+Log In.
+
+### REGISTER
+
+Fields:
+- Full Name.
+- Email.
+- Password.
+- Confirm Password.
+- Organization Name.
+- Terms Acceptance.
+
+CTA:
+Create Account.
+
+Include:
+Continue with Google (simulated initially).
+
+After successful authentication:
+- New organizers enter Event Setup Wizard.
+- Returning organizers enter Organizer Dashboard.
+
+---
+
+# 11. PERSONALIZED EVENT SETUP WIZARD
+
+This is one of the most important features of TixFly.
+
+The system must guide organizers through personalized event configuration.
+
+Create a five-step wizard.
+
+01. Event Category.
+02. Event Information.
+03. Personalize Your Event.
+04. Cost Simulator.
+05. Review & Confirmation.
+
+### WIZARD LAYOUT
+
+Desktop:
+- Main configuration panel: approximately 70%.
+- Sticky summary panel: approximately 30%.
+
+Mobile:
+- Single-column layout.
+- Collapsible event summary.
+
+Include:
+- Progress indicator.
+- Step navigation.
+- Back button.
+- Continue button.
+- Save progress.
+- Form validation.
+
+Persist selections when navigating between steps.
+
+## STEP 01 — EVENT CATEGORY
+
+Headline:
+
+"What Kind of Event Are You Creating?"
+
+Description:
+
+"Tell us about your event. We'll recommend the right tools and features to make it happen."
+
+Categories:
+
+1. Music & Concerts.
+2. Sports & Running.
+3. Corporate & Business.
+4. Education & Workshop.
+5. Community.
+6. Fitness & Wellness.
+7. Exhibition & Expo.
+8. Theme Park & Attractions.
+9. Hybrid & Virtual Events.
+10. Other.
+
+Use image-based selection cards.
+
+Allow one primary category.
+
+The selected category determines initial feature recommendations.
+
+## STEP 02 — EVENT INFORMATION
+
+Collect:
+
+- Event Name.
+- Event Description.
+- Event Category.
+- Event Start Date.
+- Event End Date.
+- Event Location.
+- Event Format.
+- Expected Participants.
+- Number of Event Days.
+
+Event Format:
+- Offline.
+- Online.
+- Hybrid.
+
+Validate required fields.
+
+## STEP 03 — PERSONALIZE YOUR EVENT
+
+Headline:
+
+"Build Your Event Experience"
+
+Description:
+
+"Choose the tools you need. We'll help you find the right setup for your event."
+
+Ticketing must always be enabled.
+
+Display available add-ons as selectable cards.
+
+Each card includes:
+- Feature Name.
+- Icon.
+- Description.
+- Pricing Model.
+- Recommended Badge.
+- Select Toggle.
+- Learn More.
+
+### AVAILABLE ADD-ONS
+
+1. Advanced QR Check-in.
+2. Multiple Gate Management.
+3. Race Pack Collection (RPC).
+4. Bag Drop Management.
+5. POS System.
+6. Seatmap Management.
+7. Gamification.
+8. Session Management.
+9. Certificate Management.
+10. Custom Branding.
+11. Advanced Analytics.
+
+### CATEGORY RECOMMENDATION ENGINE
+
+Sports & Running:
+- Advanced QR Check-in.
+- Race Pack Collection.
+- Bag Drop Management.
+- POS System.
+
+Music & Concerts:
+- Advanced QR Check-in.
+- Multiple Gate Management.
+- Seatmap Management.
+- POS System.
+- Gamification.
+
+Corporate & Business:
+- Custom Registration.
+- QR Check-in.
+- Session Management.
+- Attendance Analytics.
+- Certificate Management.
+
+Education & Workshop:
+- Custom Registration.
+- QR Check-in.
+- Session Management.
+- Certificate Management.
+
+Fitness & Wellness:
+- QR Check-in.
+- Session Management.
+- Attendance Analytics.
+
+Exhibition & Expo:
+- QR Check-in.
+- Multiple Gate Management.
+- POS System.
+- Advanced Analytics.
+
+Community:
+- QR Check-in.
+- Gamification.
+- POS System.
+
+Other:
+Display all available add-ons.
+
+### RECOMMENDATION LOGIC
+
+Recommendations must consider:
+
+1. Event Category.
+2. Expected Participants.
+3. Event Duration.
+4. Event Format.
+
+Example:
+
+A running event with 10,000 participants may need multiple check-in gates and race pack collection.
+
+A small workshop with 100 participants may only need ticketing and standard QR check-in.
+
+IMPORTANT:
+- Recommendations are suggestions, not mandatory purchases.
+- Users can enable or disable optional features.
+- Ticketing cannot be disabled.
+- Display a short reason for every recommendation.
+- Do not automatically charge for recommended features.
+
+## STEP 04 — COST SIMULATOR
+
+Headline:
+
+"Understand Your Event Costs"
+
+Description:
+
+"Simulate your ticket revenue and estimated platform costs before publishing your event."
+
+Create an interactive two-column calculator.
+
+### LEFT PANEL — TICKET CONFIGURATION
+
+Allow multiple ticket categories.
+
+Each ticket includes:
+
+- Ticket Name.
+- Ticket Price (IDR).
+- Available Quantity.
+- Sales Start.
+- Sales End.
+
+CTA:
++ Add Ticket Category.
+
+Allow removing and editing ticket categories.
+
+Example:
+
+General Admission:
+Price: Rp150.000
+Quantity: 1.000
+
+VIP:
+Price: Rp250.000
+Quantity: 500
+
+VVIP:
+Price: Rp500.000
+Quantity: 200
+
+### TRANSACTION FEE CONFIGURATION
+
+Allow organizers to choose:
+
+1. Paid by Event Creator.
+2. Paid by Ticket Buyer.
+
+Display a clear explanation of both models.
+
+### RIGHT PANEL — REVENUE SUMMARY
+
+Calculate dynamically:
+
+- Total Available Tickets.
+- Gross Potential Ticket Sales.
+- Platform Transaction Fee.
+- Payment Gateway Fee.
+- Selected Add-on Costs.
+- Total Estimated Costs.
+- Estimated Net Revenue.
+
+All values must update instantly when the organizer changes ticket prices, quantities, or add-ons.
+
+### PRICING ENGINE
+
+Use a centralized pricing configuration.
+
+Example structure:
+
+pricingConfig = {
+  ticketing: {
+    model: "percentage",
+    percentage: 3.5,
+    minimumFee: 500000
+  },
+  addons: {
+    qrCheckin: 0,
+    racePackCollection: 0,
+    bagDrop: 0,
+    posSystem: 0,
+    seatmap: 0,
+    gamification: 0,
+    advancedAnalytics: 0
+  }
+}
+
+Use placeholder pricing initially.
+
+Do not treat these example values as final commercial pricing.
+
+Support multiple pricing models:
+- Percentage per transaction.
+- Fixed fee per event.
+- Fixed fee per ticket.
+- Monthly subscription.
+- Custom quotation.
+
+Clearly distinguish between:
+- Estimated costs.
+- Actual costs.
+- Fees paid by organizer.
+- Fees charged to ticket buyers.
+
+Do not double-count transaction fees.
+
+All calculations must be handled through a centralized calculation service.
+
+## STEP 05 — REVIEW & CONFIRMATION
+
+Headline:
+
+"Your Event Is Almost Ready!"
+
+Display a complete configuration summary:
+
+Event Information:
+- Event Name.
+- Category.
+- Date.
+- Location.
+- Expected Participants.
+
+Ticket Configuration:
+- Ticket Categories.
+- Prices.
+- Quantities.
+
+Selected Add-ons:
+- List of activated features.
+
+Financial Summary:
+- Gross Potential Sales.
+- Estimated Fees.
+- Add-on Costs.
+- Estimated Net Revenue.
+
+Provide edit actions for every section.
+
+Primary CTA:
+Create My Event.
+
+After confirmation:
+- Save event configuration.
+- Generate event ID.
+- Set event status to Draft.
+- Create organizer workspace.
+- Navigate to Organizer Dashboard.
+
+IMPORTANT:
+Creating an event does not automatically publish it.
+
+The organizer must explicitly publish the event after completing the necessary information.
+
+---
+
+# 12. ORGANIZER DASHBOARD
+
+Create a premium SaaS workspace interface.
+
+The dashboard should be clean, minimal, and functional.
+
+### SIDEBAR NAVIGATION
+
+- Overview.
+- My Events.
+- Orders.
+- Attendees.
+- Ticket Management.
+- Add-ons.
+- Financial Reports.
+- Settings.
+
+### OVERVIEW
+
+Display:
+
+- Total Events.
+- Total Tickets Sold.
+- Total Revenue.
+- Upcoming Events.
+
+Include:
+
+Sales Performance Chart.
+Recent Transactions.
+Upcoming Events.
+Event Status.
+Ticket Sales Summary.
+
+### MY EVENTS
+
+Display organizer events as cards or a table.
+
+Each event includes:
+- Event Cover.
+- Event Name.
+- Category.
+- Date.
+- Status.
+- Tickets Sold.
+- Revenue.
+- Manage Event.
+
+Event statuses:
+- Draft.
+- Published.
+- Ongoing.
+- Completed.
+- Cancelled.
+
+### EVENT MANAGEMENT
+
+Provide event management pages with:
+
+- Event Overview.
+- Event Information.
+- Ticket Categories.
+- Ticket Sales.
+- Orders.
+- Attendee List.
+- Activated Add-ons.
+- Financial Summary.
+
+Keep the architecture modular for future expansion.
+
+---
+
+# 13. CORE BUSINESS LOGIC
+
+Implement these rules consistently.
+
+### Organizer
+
+- Must authenticate before creating events.
+- Can create multiple events.
+- Can save events as drafts.
+- Can configure ticket categories.
+- Can activate optional add-ons.
+- Can publish and manage events.
+
+### Attendee
+
+- Can browse without login.
+- Can purchase without registration.
+- Must provide an email address.
+- Receives tickets through email.
+- Can access tickets through secure links.
+
+### Ticketing
+
+- Ticketing is mandatory.
+- Each ticket has a unique identifier.
+- QR codes are generated per ticket.
+- Ticket availability updates after successful payment.
+- Prevent overselling through inventory reservation and validation.
+
+### Add-ons
+
+- Add-ons are optional.
+- Add-ons are connected to individual events.
+- Recommendations depend on event configuration.
+- Each add-on has its own pricing configuration.
+
+### Financial
+
+- All calculations use centralized pricing configuration.
+- Distinguish gross sales from net revenue.
+- Support different transaction fee responsibility models.
+- Never double-count fees.
+
+### Data Persistence
+
+For the prototype, use localStorage.
+
+Persist:
+- Organizer sessions (simulation only).
+- Organizer profiles.
+- Event configurations.
+- Ticket categories.
+- Add-on selections.
+- Pricing settings.
+- Simulated orders.
+- Ticket records.
+
+Keep data models ready for future backend integration.
+
+---
+
+# 14. RESPONSIVE DESIGN
+
+The entire application must support:
+
+Desktop:
+- 1440px.
+- 1366px.
+- 1280px.
+
+Tablet:
+- 768px.
+
+Mobile:
+- 390px.
+- 375px.
+
+Requirements:
+- Responsive navigation.
+- Mobile-friendly event cards.
+- Mobile checkout.
+- Mobile wizard.
+- Responsive dashboard.
+- No horizontal overflow.
+- Touch-friendly controls.
+
+Do not simply shrink desktop layouts.
+
+Adapt the information architecture for smaller screens.
+
+---
+
+# 15. MICRO-INTERACTIONS & ANIMATIONS
+
+Use subtle, premium interactions.
+
+Page transitions:
+- Fade in/out.
+- Translate Y: 6–10px.
+- Duration: 180–250ms.
+
+Buttons:
+- Subtle hover transition.
+- Clear active state.
+
+Cards:
+- Slight elevation on hover.
+- Subtle border transition.
+
+Wizard:
+- Smooth step transitions.
+- Animated progress indicator.
+
+Modals:
+- Soft fade and scale.
+- Proper exit animation.
+
+Use Framer Motion selectively.
+
+Avoid excessive animations.
+
+---
+
+# 16. DEVELOPMENT PRIORITIES
+
+Build the platform in the following order.
+
+PHASE 1 — PUBLIC EXPERIENCE
+- Design system.
+- Navigation.
+- Landing page.
+- Event catalog.
+- Event detail.
+
+PHASE 2 — ATTENDEE EXPERIENCE
+- Ticket selection.
+- Guest checkout.
+- Payment simulation.
+- E-ticket generation.
+
+PHASE 3 — ORGANIZER ONBOARDING
+- Login.
+- Registration.
+- Event category selection.
+- Event information.
+- Add-on recommendation.
+
+PHASE 4 — EVENT CONFIGURATION
+- Ticket configuration.
+- Cost simulator.
+- Financial calculation.
+- Review and confirmation.
+
+PHASE 5 — ORGANIZER WORKSPACE
+- Dashboard.
+- My Events.
+- Orders.
+- Attendees.
+- Reports.
+- Settings.
+
+Do not skip any primary user journey.
+
+---
+
+# 17. FINAL QUALITY REQUIREMENTS
+
+Before considering the implementation complete, verify:
+
+1. Landing page follows the supplied TixFly visual reference.
+2. Brand colors are consistent across every page.
+3. No previous coral-red brand colors remain.
+4. Purple #6043E8 is the primary brand color.
+5. Deep Purple #513EDD is used as secondary.
+6. Lime #C6FF34 is used selectively.
+7. Navigation works.
+8. Event catalog filters work.
+9. Event detail pages work.
+10. Guest checkout works without login.
+11. Payment simulation works.
+12. Ticket generation works.
+13. Organizer authentication works in prototype mode.
+14. Event wizard works from beginning to end.
+15. Add-on recommendations update according to event category.
+16. Cost simulator calculates dynamically.
+17. Event configuration persists.
+18. Organizer dashboard displays created events.
+19. Responsive layouts work.
+20. No dead buttons or broken navigation.
+
+Do not create decorative buttons without functionality.
+
+Do not use placeholder sections for core features.
+
+Use realistic mock data wherever backend integration is not yet available.
+
+---
+
+# FINAL PRODUCT PRINCIPLE
+
+TixFly is not just an event marketplace.
+
+It is an integrated SaaS event ticketing platform.
+
+The public website attracts organizers and attendees.
+
+The event catalog helps people discover experiences.
+
+The guest checkout makes ticket purchases frictionless.
+
+The personalized event builder helps organizers configure their events.
+
+The recommendation engine suggests relevant add-ons.
+
+The cost simulator provides financial transparency.
+
+The organizer dashboard centralizes event management.
+
+Everything must work as one connected ecosystem.
+
+**TIXFLY — BREAK THE ORDINARY. KEEP THINGS MOVING.**
+
+Start implementation with the complete public landing page and event catalog, then progressively implement all connected organizer and attendee experiences.
+
+Prioritize visual quality, functional interactions, scalable architecture, and consistent brand identity.

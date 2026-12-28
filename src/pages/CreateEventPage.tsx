@@ -1,0 +1,971 @@
+import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Plus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import {
+  DateTimeRangePicker,
+  formatDateRangeLabel,
+  formatTimeRangeLabel,
+  type StandardizedSchedule,
+} from '../components/DateTimeRangePicker';
+import { PlatformFeeInfoCard } from '../components/PlatformFeeInfoCard';
+import { getCurrentOrganizer } from '../data/auth';
+import { INDUSTRIES } from '../data/mockEvents';
+import {
+  DEFAULT_MICROSITE_URL,
+  calculateTieredOrderFees,
+  clearCalculatorDraft,
+  formatIDR,
+  getUnitFeeMeta,
+  loadCalculatorDraft,
+  pricingConfig,
+  recommendAddonsForEvent,
+} from '../data/pricingConfig';
+import { loadEvents, saveEvents } from '../data/storage';
+import { useCmsData } from '../hooks/useCmsData';
+import type { EventCategory, EventFormat, EventItem } from '../types/tixfly';
+
+type AudienceScale = 'small' | 'medium' | 'large';
+
+interface DraftTicketTier {
+  id: string;
+  name: string;
+  price: string;
+  quota: string;
+}
+
+const STEPS = [
+  { id: 1, label: 'Category & Scale' },
+  { id: 2, label: 'Event & Client Info' },
+  { id: 3, label: 'Tickets & Fees' },
+  { id: 4, label: 'Add-ons & Purchase' },
+] as const;
+
+export function CreateEventPage() {
+  const navigate = useNavigate();
+  const organizer = useMemo(() => getCurrentOrganizer(), []);
+  const cms = useCmsData();
+
+  const [step, setStep] = useState(1);
+  const [stepDirection, setStepDirection] = useState<1 | -1>(1);
+
+  const goToStep = (next: number) => {
+    setStepDirection(next >= step ? 1 : -1);
+    setStep(next);
+  };
+
+  // Step 1
+  const [category, setCategory] = useState<EventCategory>('Music & Concerts');
+  const [format, setFormat] = useState<EventFormat>('offline');
+  const [scale, setScale] = useState<AudienceScale>('medium');
+
+  // Step 2 (pre-filled from Organizer Registration)
+  const [title, setTitle] = useState('');
+  const [schedule, setSchedule] = useState<StandardizedSchedule>({
+    startDate: '2027-04-18',
+    endDate: '2027-04-18',
+    startTime: '16:00',
+    endTime: '22:00',
+    timezone: 'WIB',
+  });
+  const [venue, setVenue] = useState('');
+  const [city, setCity] = useState('Jakarta');
+  const [description, setDescription] = useState('');
+  const [clientName, setClientName] = useState(organizer?.clientName ?? '');
+  const [picName, setPicName] = useState(organizer?.picName ?? '');
+  const [picWhatsapp, setPicWhatsapp] = useState(organizer?.picWhatsapp ?? '');
+  const [pksData, setPksData] = useState(organizer?.pksData ?? '');
+  const [micrositeUrl, setMicrositeUrl] = useState(
+    organizer?.micrositeUrl ?? DEFAULT_MICROSITE_URL,
+  );
+
+  const defaultTiers: DraftTicketTier[] = [
+    { id: 't-1', name: 'Early Bird', price: '75000', quota: '150' },
+    { id: 't-2', name: 'General Admission', price: '150000', quota: '300' },
+  ];
+
+  // Step 3 — Automatically load simulation from Revenue Calculator if available
+  const initialDraft = useMemo(() => loadCalculatorDraft(), []);
+  const [loadedFromSimulator, setLoadedFromSimulator] = useState(Boolean(initialDraft));
+  const [feeResponsibility, setFeeResponsibility] = useState<'creator' | 'buyer'>(() =>
+    initialDraft ? (initialDraft.feeBearer === 'organizer' ? 'creator' : 'buyer') : 'buyer',
+  );
+  const [tiers, setTiers] = useState<DraftTicketTier[]>(() => {
+    if (!initialDraft) return defaultTiers;
+    return initialDraft.tiers.map((t, idx) => ({
+      id: t.id || `sim-${idx + 1}`,
+      name: t.name || `Tier ${idx + 1}`,
+      price: t.price.replace(/\D/g, ''),
+      quota: t.quantity.replace(/\D/g, ''),
+    }));
+  });
+
+  const step3Simulation = useMemo(() => {
+    const lines = tiers.map((t) => ({
+      unitPrice: Math.max(0, Number(t.price.replace(/\D/g, '')) || 0),
+      quantity: Math.max(0, Number(t.quota.replace(/\D/g, '')) || 0),
+    }));
+    const result = calculateTieredOrderFees(lines);
+    const netPayout =
+      feeResponsibility === 'creator'
+        ? Math.max(0, result.subtotal - result.platformFee)
+        : result.subtotal;
+    const buyerTotal =
+      feeResponsibility === 'buyer'
+        ? result.subtotal + result.platformFee
+        : result.subtotal;
+    return { ...result, netPayout, buyerTotal };
+  }, [tiers, feeResponsibility]);
+
+  // Step 4 — Smart add-on recommendations synced with live CMS catalog
+  const addonSuggestions = useMemo(
+    () => recommendAddonsForEvent(category, format, scale, cms.addons),
+    [category, format, scale, cms.addons],
+  );
+  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+
+  const estimatedTotalTickets = tiers.reduce(
+    (sum, t) => sum + (Number(t.quota.replace(/\D/g, '')) || 0),
+    0,
+  );
+
+  const selectedAddonObjects = useMemo(() => {
+    const all = [...addonSuggestions.recommended, ...addonSuggestions.optional];
+    return all.filter((a) => selectedAddons.includes(a.id));
+  }, [addonSuggestions, selectedAddons]);
+
+  const addonTotalCost = useMemo(() => {
+    return selectedAddonObjects.reduce((sum, addon) => {
+      if (addon.model === 'fixed_per_ticket') {
+        return sum + addon.price * Math.max(1, estimatedTotalTickets);
+      }
+      return sum + addon.price;
+    }, 0);
+  }, [selectedAddonObjects, estimatedTotalTickets]);
+
+  const toggleAddon = (id: string) => {
+    setSelectedAddons((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const addTier = () => {
+    if (tiers.length >= 5) return;
+    setTiers((prev) => [
+      ...prev,
+      {
+        id: `t-${Date.now()}`,
+        name: `Tier ${prev.length + 1}`,
+        price: '100000',
+        quota: '100',
+      },
+    ]);
+  };
+
+  const removeTier = (id: string) => {
+    setTiers((prev) => (prev.length > 1 ? prev.filter((t) => t.id !== id) : prev));
+  };
+
+  const updateTier = (id: string, field: keyof Omit<DraftTicketTier, 'id'>, value: string) => {
+    setTiers((prev) =>
+      prev.map((t) => {
+        if (t.id !== id) return t;
+        if (field === 'price' || field === 'quota') {
+          return { ...t, [field]: value.replace(/\D/g, '') };
+        }
+        return { ...t, [field]: value };
+      }),
+    );
+  };
+
+  const handleNext = () => {
+    if (step === 2) {
+      if (!title.trim() || !venue.trim() || !city.trim()) {
+        toast.error('Please fill in Event Title, Venue, and City.');
+        return;
+      }
+      if (!clientName.trim() || !picName.trim() || !picWhatsapp.trim()) {
+        toast.error('Please fill in Nama Client, Nama PIC, and No WhatsApp (PIC).');
+        return;
+      }
+    }
+    if (step === 3) {
+      const validTiers = tiers.filter((t) => t.name.trim() && Number(t.quota) > 0);
+      if (validTiers.length === 0) {
+        toast.error('Add at least one ticket tier with quota greater than 0.');
+        return;
+      }
+    }
+    goToStep(Math.min(4, step + 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handlePublish = () => {
+    const slugBase = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    const slug = `${slugBase || 'custom-event'}-${Date.now().toString(36).slice(-4)}`;
+    const id = `evt-${Date.now().toString(36)}`;
+
+    const builtTickets = tiers
+      .filter((t) => t.name.trim() && Number(t.quota) > 0)
+      .map((t, idx) => ({
+        id: `${id}-t${idx + 1}`,
+        name: t.name.trim(),
+        description: `Access pass for ${t.name.trim()}.`,
+        price: Number(t.price) || 0,
+        quota: Number(t.quota) || 100,
+        sold: 0,
+        salesStart: new Date().toISOString().slice(0, 10),
+        salesEnd: schedule.endDate,
+      }));
+
+    const startingPrice = Math.min(...builtTickets.map((t) => t.price));
+    const displayDate = formatDateRangeLabel(schedule.startDate, schedule.endDate);
+    const timeLabel = formatTimeRangeLabel(
+      schedule.startTime,
+      schedule.endTime,
+      schedule.timezone,
+    );
+
+    const newEvent: EventItem = {
+      id,
+      slug,
+      title: title.trim(),
+      category,
+      status: 'upcoming',
+      format,
+      date: schedule.startDate,
+      displayDate,
+      time: timeLabel,
+      venue: venue.trim(),
+      city: city.trim(),
+      posterTheme: 'purple',
+      startingPrice,
+      tickets: builtTickets,
+      popularityScore: 80,
+      createdAt: new Date().toISOString().slice(0, 10),
+      organizerName: clientName.trim() || 'TixFly Organizer',
+      organizerEmail: organizer?.email ?? 'hello@tixfly.id',
+      description:
+        description.trim() ||
+        `Presented by ${clientName.trim()}. Tickets issued with instant unique QR validation via TixFly.`,
+      highlights: [
+        'Instant unique QR e-ticket delivered via guest checkout',
+        pksData.trim()
+          ? `Registered client PKS: ${pksData.trim()}`
+          : 'Transparent 2-tier TixFly platform fee model',
+        `Microsite: ${micrositeUrl.trim() || DEFAULT_MICROSITE_URL}`,
+      ],
+      schedule: [
+        { time: 'Doors Open', title: 'QR Check-in & Entry', stage: venue.trim() },
+      ],
+      faqs: [
+        {
+          question: 'Do I need an account to buy tickets?',
+          answer: 'No. TixFly uses zero-login guest checkout with instant email e-ticket delivery.',
+        },
+      ],
+      terms: ['Tickets are valid for single-entry QR verification unless stated otherwise.'],
+      feeResponsibility,
+      activatedAddons: selectedAddons,
+    };
+
+    const existing = loadEvents();
+    saveEvents([newEvent, ...existing]);
+    clearCalculatorDraft();
+    toast.success('Event published! Redirecting to your live event page.');
+    navigate(`/events/${slug}`);
+  };
+
+  return (
+    <main className="min-h-screen bg-bg pb-24 pt-[104px]">
+      <div className="mx-auto max-w-[1040px] px-4 sm:px-6 lg:px-10">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to="/"
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:border-brand hover:text-brand"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Exit Setup</span>
+          </Link>
+
+          {!organizer && (
+            <Link
+              to="/register"
+              className="text-xs font-semibold text-brand hover:underline dark:text-lime"
+            >
+              Register / Connect Google first →
+            </Link>
+          )}
+        </div>
+
+        {/* Stepper Progress */}
+        <div className="mb-8">
+          <p className="text-xs font-bold uppercase tracking-wider text-brand dark:text-lime">
+            Personalized Event Setup
+          </p>
+          <h1 className="mt-1 text-[clamp(1.85rem,3.4vw,2.65rem)] font-extrabold tracking-[-0.03em] text-ink">
+            Create &amp; Configure Your Event
+          </h1>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            {STEPS.map((s) => {
+              const active = step === s.id;
+              const done = step > s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    if (s.id < step) goToStep(s.id);
+                  }}
+                  className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-xs font-semibold transition-all duration-200 ${
+                    active
+                      ? 'bg-brand text-white shadow-xs'
+                      : done
+                        ? 'bg-soft-lime text-[#2D6A00] dark:text-lime'
+                        : 'border border-border bg-surface text-muted'
+                  }`}
+                >
+                  {done ? <Check className="h-3.5 w-3.5" /> : <span>{s.id}.</span>}
+                  <span>{s.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="tixfly-card overflow-x-clip p-6 sm:p-8">
+          <AnimatePresence mode="wait" initial={false} custom={stepDirection}>
+            <motion.div
+              key={`wizard-step-${step}`}
+              custom={stepDirection}
+              initial={{ opacity: 0, x: stepDirection * 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: stepDirection * -20 }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            >
+          {/* Step 1: Category, Format & Audience Scale */}
+          {step === 1 && (
+            <div className="space-y-7">
+              <div>
+                <h2 className="text-lg font-extrabold text-ink">
+                  What kind of event are you organizing?
+                </h2>
+                <p className="mt-1 text-xs text-muted">
+                  TixFly uses your category, format, and scale to recommend the right existing add-on modules.
+                </p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {INDUSTRIES.map((ind) => {
+                    const active = category === ind.name;
+                    return (
+                      <button
+                        key={ind.id}
+                        type="button"
+                        onClick={() => setCategory(ind.name)}
+                        className={`flex flex-col items-start rounded-[16px] border p-4 text-left transition-all ${
+                          active
+                            ? 'border-brand bg-soft-purple/60 shadow-xs'
+                            : 'border-border bg-surface2/45 hover:border-brand/40'
+                        }`}
+                      >
+                        <p className="text-sm font-bold text-ink">{ind.shortLabel}</p>
+                        <p className="mt-1.5 text-[11px] leading-relaxed text-muted line-clamp-2">
+                          {ind.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid gap-6 border-t border-border pt-6 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted">
+                    Event Format
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {(['offline', 'online', 'hybrid'] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setFormat(f)}
+                        className={`h-10 rounded-full border px-5 text-xs font-semibold capitalize transition-all ${
+                          format === f
+                            ? 'border-brand bg-brand text-white'
+                            : 'border-border bg-surface text-ink hover:border-brand/40'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted">
+                    Expected Audience Scale
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {(
+                      [
+                        { id: 'small', label: '< 500 attendees' },
+                        { id: 'medium', label: '500 – 2,500' },
+                        { id: 'large', label: '2,500+ large' },
+                      ] as const
+                    ).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setScale(s.id)}
+                        className={`h-10 rounded-full border px-4 text-xs font-semibold transition-all ${
+                          scale === s.id
+                            ? 'border-brand bg-brand text-white'
+                            : 'border-border bg-surface text-ink hover:border-brand/40'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Step 2: Event & Client Info */}
+          {step === 2 && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-lg font-extrabold text-ink">
+                  Event Details &amp; Client Registration Info
+                </h2>
+                <p className="mt-1 text-xs text-muted">
+                  Pre-filled from your organizer profile where available.
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block sm:col-span-2">
+                  <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Event Title *
+                  </span>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Bandung Sound Showcase 2027"
+                    className="h-11 w-full rounded-[12px] border border-border bg-surface2/55 px-4 text-sm font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                </label>
+
+                <div className="sm:col-span-2">
+                  <DateTimeRangePicker value={schedule} onChange={setSchedule} />
+                </div>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Venue *
+                  </span>
+                  <input
+                    type="text"
+                    value={venue}
+                    onChange={(e) => setVenue(e.target.value)}
+                    placeholder="e.g. Sabuga Convention Hall"
+                    className="h-11 w-full rounded-[12px] border border-border bg-surface2/55 px-4 text-sm font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                    City *
+                  </span>
+                  <input
+                    type="text"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Jakarta / Bandung / Bali"
+                    className="h-11 w-full rounded-[12px] border border-border bg-surface2/55 px-4 text-sm font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                </label>
+
+                <label className="block sm:col-span-2">
+                  <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Event Description
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Briefly describe your event experience..."
+                    className="w-full rounded-[12px] border border-border bg-surface2/55 p-3.5 text-sm font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              <div className="border-t border-border pt-6">
+                <h3 className="text-sm font-bold text-ink">Client &amp; PIC Details</h3>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                      Nama Client *
+                    </span>
+                    <input
+                      type="text"
+                      value={clientName}
+                      onChange={(e) => setClientName(e.target.value)}
+                      className="h-11 w-full rounded-[12px] border border-border bg-surface2/55 px-4 text-sm font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                      Nama PIC *
+                    </span>
+                    <input
+                      type="text"
+                      value={picName}
+                      onChange={(e) => setPicName(e.target.value)}
+                      className="h-11 w-full rounded-[12px] border border-border bg-surface2/55 px-4 text-sm font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                      No WhatsApp (PIC) *
+                    </span>
+                    <input
+                      type="tel"
+                      value={picWhatsapp}
+                      onChange={(e) => setPicWhatsapp(e.target.value)}
+                      className="h-11 w-full rounded-[12px] border border-border bg-surface2/55 px-4 text-sm font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none tabular-nums"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                      Data PKS (Optional)
+                    </span>
+                    <input
+                      type="text"
+                      value={pksData}
+                      onChange={(e) => setPksData(e.target.value)}
+                      placeholder="Optional PKS ref / link"
+                      className="h-11 w-full rounded-[12px] border border-border bg-surface2/55 px-4 text-sm font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block sm:col-span-2">
+                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                      Microsite URL
+                    </span>
+                    <input
+                      type="url"
+                      value={micrositeUrl}
+                      onChange={(e) => setMicrositeUrl(e.target.value)}
+                      placeholder={DEFAULT_MICROSITE_URL}
+                      className="h-11 w-full rounded-[12px] border border-border bg-surface2/55 px-4 text-sm font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Step 3: Ticket Tiers & Platform Fee Tiering */}
+          {step === 3 && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold text-ink">
+                    Ticket Categories &amp; Fee Responsibility
+                  </h2>
+                  <p className="mt-1 text-xs text-muted">
+                    Every ticket automatically uses TixFly&apos;s 2-tier platform fee model.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={addTier}
+                  disabled={tiers.length >= 5}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-ink hover:border-brand hover:text-brand disabled:opacity-45"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Tier</span>
+                </button>
+              </div>
+
+              <PlatformFeeInfoCard />
+
+              {loadedFromSimulator && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-lime/40 bg-soft-lime/35 px-4 py-3 text-xs">
+                  <div className="flex items-center gap-2 font-semibold text-[#2D6A00] dark:text-lime">
+                    <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Auto-loaded from your Revenue Calculator simulation ({step3Simulation.ticketCount.toLocaleString('id-ID')} tickets,{' '}
+                      {feeResponsibility === 'creator' ? 'Paid by Organizer' : 'Paid by Buyer'}).
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearCalculatorDraft();
+                      setTiers(defaultTiers);
+                      setFeeResponsibility('buyer');
+                      setLoadedFromSimulator(false);
+                      toast.success('Reset to default ticket tiers.');
+                    }}
+                    className="rounded-full border border-current/25 px-3 py-1 text-[11px] font-bold transition-opacity hover:opacity-80"
+                  >
+                    Reset Default
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {tiers.map((tier, idx) => {
+                  const unitPrice = Math.max(0, Number(tier.price.replace(/\D/g, '')) || 0);
+                  const feeMeta = getUnitFeeMeta(unitPrice);
+                  return (
+                    <div
+                      key={tier.id}
+                      className="rounded-[16px] border border-border bg-surface2/55 p-4"
+                    >
+                      <div className="flex flex-wrap items-center gap-3">
+                        <input
+                          type="text"
+                          value={tier.name}
+                          onChange={(e) => updateTier(tier.id, 'name', e.target.value)}
+                          placeholder={`Tier ${idx + 1}`}
+                          className="h-10 min-w-[180px] flex-1 rounded-[12px] border border-border bg-surface px-3.5 text-sm font-semibold text-ink focus:border-brand focus:outline-none"
+                        />
+                        <span
+                          className={`rounded-full px-3 py-1 text-[11px] font-bold tabular-nums ${
+                            feeMeta.type === 'flat'
+                              ? 'bg-soft-lime text-[#2D6A00] dark:text-lime'
+                              : feeMeta.type === 'percent'
+                                ? 'bg-soft-purple text-brand dark:text-white'
+                                : 'bg-surface text-muted'
+                          }`}
+                        >
+                          {feeMeta.label}
+                        </span>
+                        {tiers.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeTier(tier.id)}
+                            aria-label="Remove tier"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted hover:text-red-500"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <label className="block">
+                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            Price (IDR)
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={tier.price}
+                            onChange={(e) => updateTier(tier.id, 'price', e.target.value)}
+                            className="h-10 w-full rounded-[12px] border border-border bg-surface px-3.5 text-sm font-bold text-ink tabular-nums focus:border-brand focus:outline-none"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            Quota
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={tier.quota}
+                            onChange={(e) => updateTier(tier.id, 'quota', e.target.value)}
+                            className="h-10 w-full rounded-[12px] border border-border bg-surface px-3.5 text-sm font-bold text-ink tabular-nums focus:border-brand focus:outline-none"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                {(
+                  [
+                    {
+                      id: 'buyer',
+                      title: 'Paid by Buyer',
+                      desc: 'Tiered platform fee is added transparently during guest checkout.',
+                    },
+                    {
+                      id: 'creator',
+                      title: 'Paid by Organizer',
+                      desc: 'Buyers pay exact ticket face value; fee is deducted from payout.',
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFeeResponsibility(opt.id)}
+                    className={`rounded-[16px] border p-4 text-left transition-all ${
+                      feeResponsibility === opt.id
+                        ? 'border-brand bg-soft-purple/60'
+                        : 'border-border bg-surface2/45 hover:border-brand/40'
+                    }`}
+                  >
+                    <p className="text-sm font-bold text-ink">{opt.title}</p>
+                    <p className="mt-1 text-xs text-muted">{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
+              {/* Live Tiered Revenue Summary synced with Calculator */}
+              <div className="rounded-[18px] border border-border bg-gradient-to-br from-[#171236] via-deep-purple to-brand p-5 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-lime">
+                      Live Simulation Summary
+                    </p>
+                    <p className="mt-1 text-2xl font-extrabold tabular-nums">
+                      {formatIDR(step3Simulation.netPayout)}
+                      <span className="ml-2 text-xs font-medium text-white/75">
+                        est. net payout
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-4 text-xs tabular-nums">
+                    <div>
+                      <p className="text-white/65">Gross Sales (GMV)</p>
+                      <p className="mt-0.5 font-bold text-white">
+                        {formatIDR(step3Simulation.subtotal)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-white/65">
+                        Tiered Fee ({feeResponsibility === 'creator' ? 'Organizer' : 'Buyer'})
+                      </p>
+                      <p className="mt-0.5 font-bold text-lime">
+                        {step3Simulation.platformFee === 0
+                          ? formatIDR(0)
+                          : `${feeResponsibility === 'creator' ? '-' : '+'}${formatIDR(step3Simulation.platformFee)}`}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-white/65">Tickets</p>
+                      <p className="mt-0.5 font-bold text-white">
+                        {step3Simulation.ticketCount.toLocaleString('id-ID')} tix
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                {(step3Simulation.flatTicketCount > 0 || step3Simulation.percentTicketCount > 0) && (
+                  <p className="mt-2.5 border-t border-white/15 pt-2.5 text-[11px] text-white/75 tabular-nums">
+                    Fee breakdown:{' '}
+                    {step3Simulation.flatTicketCount > 0 &&
+                      `${step3Simulation.flatTicketCount.toLocaleString('id-ID')} tix × ${formatIDR(pricingConfig.ticketing.flatFee)} flat`}
+                    {step3Simulation.flatTicketCount > 0 && step3Simulation.percentTicketCount > 0 && ' · '}
+                    {step3Simulation.percentTicketCount > 0 &&
+                      `${step3Simulation.percentTicketCount.toLocaleString('id-ID')} tix × ${pricingConfig.ticketing.aboveRate}%`}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Step 4: Smart Add-on Recommendation & Activation Summary */}
+          {step === 4 && (
+            <div className="space-y-7">
+              <div>
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-soft-lime px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#2D6A00] dark:text-lime">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  Matched for {category} · {format}
+                </div>
+                <h2 className="mt-3 text-lg font-extrabold text-ink">
+                  Recommended Add-on Modules
+                </h2>
+                <p className="mt-1 text-xs text-muted">
+                  Select ready-made TixFly modules to attach to this event purchase. Modules are provisioned separately after checkout.
+                </p>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {addonSuggestions.recommended.length > 0 ? (
+                    addonSuggestions.recommended.map((addon) => {
+                      const checked = selectedAddons.includes(addon.id);
+                      return (
+                        <button
+                          key={addon.id}
+                          type="button"
+                          onClick={() => toggleAddon(addon.id)}
+                          className={`flex flex-col items-start rounded-[16px] border p-4 text-left transition-all ${
+                            checked
+                              ? 'border-brand bg-soft-purple/65 shadow-xs'
+                              : 'border-border bg-surface2/50 hover:border-brand/40'
+                          }`}
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-bold text-brand dark:text-lime">
+                              {addon.label}
+                            </span>
+                            <span
+                              className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${
+                                checked
+                                  ? 'border-brand bg-brand text-white'
+                                  : 'border-muted/40 bg-surface'
+                              }`}
+                            >
+                              {checked && <Check className="h-3 w-3" />}
+                            </span>
+                          </div>
+                          <p className="mt-2.5 text-sm font-bold text-ink">{addon.name}</p>
+                          <p className="mt-0.5 text-[11px] font-semibold text-brand/90 dark:text-lime">
+                            {addon.reason}
+                          </p>
+                          <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                            {addon.description}
+                          </p>
+                          <p className="mt-3 text-xs font-extrabold text-ink tabular-nums">
+                            {formatIDR(addon.price)}{' '}
+                            <span className="font-medium text-muted">
+                              ({addon.model === 'fixed_per_ticket' ? '/ ticket' : addon.model === 'monthly' ? '/ month' : '/ event'})
+                            </span>
+                          </p>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <div className="sm:col-span-2 rounded-[14px] border border-border bg-surface2/45 px-4 py-3 text-xs text-muted">
+                      No specific auto-matched modules for this format. Browse all available TixFly modules below.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {addonSuggestions.optional.length > 0 && (
+                <div className="border-t border-border pt-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="text-sm font-bold text-ink">Other Available Add-ons</h3>
+                    <span className="text-[11px] text-muted">
+                      {addonSuggestions.optional.length} more modules available to attach
+                    </span>
+                  </div>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {addonSuggestions.optional.map((addon) => {
+                      const checked = selectedAddons.includes(addon.id);
+                      return (
+                        <button
+                          key={addon.id}
+                          type="button"
+                          onClick={() => toggleAddon(addon.id)}
+                          className={`flex flex-col items-start rounded-[14px] border p-3.5 text-left transition-all ${
+                            checked
+                              ? 'border-brand bg-soft-purple/55 shadow-xs'
+                              : 'border-border bg-surface hover:border-brand/40'
+                          }`}
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-muted">
+                              {addon.label}
+                            </span>
+                            <span
+                              className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                checked
+                                  ? 'border-brand bg-brand text-white'
+                                  : 'border-muted/40 bg-surface2'
+                              }`}
+                            >
+                              {checked && <Check className="h-2.5 w-2.5" />}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs font-bold text-ink">{addon.name}</p>
+                          <p className="mt-1 text-[11px] leading-relaxed text-muted line-clamp-2">
+                            {addon.description}
+                          </p>
+                          <p className="mt-2.5 text-xs font-bold text-brand tabular-nums dark:text-lime">
+                            {formatIDR(addon.price)}{' '}
+                            <span className="font-medium text-muted">
+                              ({addon.model === 'fixed_per_ticket' ? '/ ticket' : addon.model === 'monthly' ? '/ month' : '/ event'})
+                            </span>
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Activation Summary */}
+              <div className="rounded-[20px] bg-gradient-to-br from-[#171236] via-deep-purple to-brand p-6 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-lime">
+                      Add-on Activation Summary
+                    </p>
+                    <p className="mt-1 text-sm text-white/90">
+                      {selectedAddonObjects.length === 0
+                        ? 'Core Ticketing Only (no optional add-ons selected)'
+                        : `${selectedAddonObjects.length} module(s) attached to ${title || 'your event'}`}
+                    </p>
+                  </div>
+                  <p className="text-2xl font-extrabold tabular-nums">
+                    {formatIDR(addonTotalCost)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Footer Navigation Buttons */}
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
+            <button
+              type="button"
+              disabled={step === 1}
+              onClick={() => goToStep(Math.max(1, step - 1))}
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-5 text-xs font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:opacity-35"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Previous</span>
+            </button>
+
+            {step < 4 ? (
+              <button
+                type="button"
+                onClick={handleNext}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 text-xs font-bold text-white transition-colors hover:bg-brand-hover"
+              >
+                <span>Continue</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handlePublish}
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-lime px-7 text-sm font-extrabold text-black transition-transform hover:scale-[1.01]"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                <span>Publish Event &amp; Confirm Setup</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}

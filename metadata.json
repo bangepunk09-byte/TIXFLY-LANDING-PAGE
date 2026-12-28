@@ -1,0 +1,6 @@
+{
+  "name": "TixFly",
+  "description": "A data-driven SaaS event ticketing platform for discovering experiences, selling tickets, and managing event operations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
