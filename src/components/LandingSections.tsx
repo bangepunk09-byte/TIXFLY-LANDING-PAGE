@@ -316,27 +316,27 @@ export function EventCatalogPreview({ events }: LandingSectionsProps) {
 const HOW_IT_WORKS_STEPS = [
   {
     number: '01.',
-    title: 'Create Your Event',
+    title: 'Build Your Event Requirements',
     description:
-      'Pick your event category, enter schedule details, and get tailored operational tool recommendations automatically.',
+      'Pick your event category, enter schedule details, and get tailored modular product recommendations automatically.',
   },
   {
     number: '02.',
-    title: 'Configure Your Tickets',
+    title: 'Configure Tickets, Payments & Banks',
     description:
-      'Set ticket tiers, quotas, sales windows, and compare net payouts using the transparent cost simulator.',
+      'Set ticket tiers, quotas, and pick your preferred banks, QRIS, e-wallets, or custom payment channels upfront.',
   },
   {
     number: '03.',
-    title: 'Publish & Start Selling',
+    title: 'Send Request to TixFly',
     description:
-      'Go live in the TixFly catalog where attendees purchase instantly via guest checkout with QR e-tickets.',
+      'Submit your tailored requirement via Send Request — TixFly provisions your ticketing site, payment gateways, and modules.',
   },
   {
     number: '04.',
-    title: 'Manage Your Event',
+    title: 'Analyze Habits in 1 Database',
     description:
-      'Track revenue, attendee check-ins, active add-ons, and transaction records from one calm workspace.',
+      'Track ticket sales, POS transactions, and Gamification scores in one Customer Database for smarter future events.',
   },
 ];
 
@@ -346,27 +346,27 @@ export function HowItWorksSection() {
     ? [
         {
           number: '01.',
-          title: 'Buat Event Anda',
+          title: 'Susun Requirement Event',
           description:
-            'Pilih kategori event, masukkan jadwal, dan dapatkan rekomendasi modul operasional otomatis.',
+            'Pilih kategori event, jadwal, dan dapatkan rekomendasi modul produk operasional yang paling pas secara otomatis.',
         },
         {
           number: '02.',
-          title: 'Atur Kategori Tiket',
+          title: 'Atur Tiket, Pembayaran & Bank',
           description:
-            'Tentukan harga, kuota, jadwal penjualan, dan bandingkan hasil bersih lewat kalkulator transparan.',
+            'Tentukan kategori tiket, kuota, serta pilih bank, QRIS, e-wallet, dan kanal pembayaran custom sejak awal.',
         },
         {
           number: '03.',
-          title: 'Tayangkan & Mulai Jual',
+          title: 'Kirim Request ke Sistem',
           description:
-            'Event langsung tampil di katalog TixFly sehingga pembeli bisa checkout sebagai tamu dengan e-ticket QR instan.',
+            'Klik Send Request dengan seluruh kebutuhan yang sudah disusun — sistem TixFly langsung menyiapkan produk & modul Anda.',
         },
         {
           number: '04.',
-          title: 'Kelola Event Anda',
+          title: 'Pantau 1 Database Pelanggan',
           description:
-            'Pantau pendapatan, data peserta, add-on aktif, dan riwayat transaksi dari satu dashboard.',
+            'Data tiket, POS, dan gamifikasi menyatu dalam 1 database untuk membaca habit audiens demi event berikutnya.',
         },
       ]
     : HOW_IT_WORKS_STEPS;

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import aboutBannerImg from '../assets/images/hero_tixfly_stadium_1798460108204.jpg';
 import { PlatformFeeInfoCard } from '../components/PlatformFeeInfoCard';
+import { SmoothImage } from '../components/SmoothImage';
 import {
   AddonsIllustration,
   DiscoveryIllustration,
@@ -318,10 +319,11 @@ export function AboutPage() {
       <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-10">
         {/* Rounded Header Banner */}
         <div className="relative mb-10 overflow-hidden rounded-[28px] border border-border">
-          <img
+          <SmoothImage
             src={cms.siteCopy.aboutBannerImage || aboutBannerImg}
             alt="Packed stadium concert crowd lit by purple and lime stage beams at a TixFly-powered event"
             referrerPolicy="no-referrer"
+            wrapperClassName="w-full"
             className="h-52 w-full object-cover sm:h-64 lg:h-72"
           />
           <div

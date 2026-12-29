@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Calendar, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { CmsBlogArticle, CmsBlogCategory } from '../data/cms';
+import { SmoothImage } from '../components/SmoothImage';
 import { useCmsData } from '../hooks/useCmsData';
 import { useLanguage } from '../lib/i18n';
 
@@ -34,10 +35,11 @@ export function BlogPage() {
           </button>
 
           <div className="mt-8 overflow-hidden rounded-[24px] border border-border">
-            <img
+            <SmoothImage
               src={activeArticle.image}
               alt={activeArticle.imageAlt}
               referrerPolicy="no-referrer"
+              wrapperClassName="w-full"
               className="aspect-[16/9] w-full object-cover"
             />
           </div>
@@ -147,10 +149,11 @@ export function BlogPage() {
               className="tixfly-card group flex h-full cursor-pointer flex-col overflow-hidden"
             >
               <div className="relative aspect-[16/10] overflow-hidden bg-surface2">
-                <img
+                <SmoothImage
                   src={article.image}
                   alt={article.imageAlt}
                   referrerPolicy="no-referrer"
+                  wrapperClassName="h-full w-full"
                   className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                 />
               </div>

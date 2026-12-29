@@ -149,10 +149,15 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 /** Smooth Fade + Subtle Lift wrapper for every page switch */
 export function RouteTransition({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const transitionKey = pathname.startsWith('/products/')
+    ? '/products/:slug'
+    : pathname.startsWith('/case-studies/')
+      ? '/case-studies/:slug'
+      : pathname;
 
   return (
     <motion.div
-      key={pathname}
+      key={transitionKey}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}

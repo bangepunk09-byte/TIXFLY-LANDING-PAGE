@@ -241,6 +241,33 @@ body,
   animation-play-state: paused;
 }
 
+@keyframes tixfly-shimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.tixfly-img-shimmer {
+  background-color: var(--c-surface2);
+  overflow: hidden;
+}
+
+.tixfly-img-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(96, 67, 232, 0.08) 50%,
+    transparent 100%
+  );
+  animation: tixfly-shimmer 1.35s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 /* Circular Wipe View Transition for Light / Dark Mode Switch */
 ::view-transition-old(root),
 ::view-transition-new(root) {

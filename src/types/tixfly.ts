@@ -63,6 +63,9 @@ export interface EventItem {
   requiredFields?: Array<'fullName' | 'phone' | 'jerseySize' | 'dob'>;
   feeResponsibility: 'creator' | 'buyer';
   activatedAddons: string[];
+  paymentChannels?: string[];
+  customPaymentNote?: string;
+  requestStatus?: 'requested' | 'active';
   featured?: boolean;
 }
 

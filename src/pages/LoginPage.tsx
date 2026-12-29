@@ -194,9 +194,9 @@ export function LoginPage() {
           <button
             type="button"
             onClick={handleFillDemo}
-            className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-soft-purple text-xs font-bold text-brand transition-colors hover:bg-brand hover:text-white dark:text-white"
+            className="mt-3 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-soft-purple px-6 text-sm font-bold text-brand transition-colors hover:bg-brand hover:text-white dark:text-white"
           >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
             <span>Fill Demo Organizer Account</span>
           </button>
 

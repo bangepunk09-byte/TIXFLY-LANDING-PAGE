@@ -5,6 +5,10 @@ import { Footer } from './components/Footer';
 import { AuthModalProvider, useAuthModal } from './components/LoginModal';
 import { Navbar } from './components/Navbar';
 import { PageTransitionProvider, RouteTransition } from './components/PageTransition';
+import { preloadImages } from './components/SmoothImage';
+import { PAYMENT_CHANNELS } from './data/paymentChannels';
+import { TIXFLY_PRODUCTS } from './data/products';
+import { useCmsData } from './hooks/useCmsData';
 import { LanguageProvider } from './lib/i18n';
 import { BlogPage } from './pages/BlogPage';
 import { CaseStudyPage } from './pages/CaseStudyPage';
@@ -17,6 +21,7 @@ import { HomePage } from './pages/HomePage';
 import { AboutPage, ContactPage, IndustriesPage, SolutionsPage } from './pages/InfoPage';
 import { OrganizerDashboardPage } from './pages/OrganizerDashboardPage';
 import { PaymentPage } from './pages/PaymentPage';
+import { ProductPage } from './pages/ProductPage';
 import { TicketPage } from './pages/TicketPage';
 
 function ScrollToTop() {
@@ -34,6 +39,26 @@ function ScrollToTop() {
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [pathname, hash]);
+
+  return null;
+}
+
+function AssetPreloader() {
+  const cms = useCmsData();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      preloadImages([
+        ...PAYMENT_CHANNELS.map((c) => c.logoSrc),
+        '/assets/payment-logos/jenius.svg?v=2',
+        '/assets/payment-logos/maybank.svg?v=2',
+        '/assets/payment-logos/btn.svg?v=2',
+        ...cms.heroSlides.map((s) => s.image),
+        ...TIXFLY_PRODUCTS.map((p) => p.heroImage),
+      ]);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [cms.heroSlides]);
 
   return null;
 }
@@ -61,6 +86,7 @@ export default function App() {
         <PageTransitionProvider>
           <AuthModalProvider>
             <ScrollToTop />
+            <AssetPreloader />
             <Toaster position="top-right" richColors />
             <div className="flex min-h-screen flex-col bg-bg text-ink">
           <Navbar />
@@ -69,6 +95,8 @@ export default function App() {
               {/* Tahap 1 — Public Website & Event Catalog */}
               <Route path="/" element={<HomePage />} />
               <Route path="/events" element={<EventsPage />} />
+              <Route path="/products" element={<ProductPage />} />
+              <Route path="/products/:slug" element={<ProductPage />} />
               <Route path="/solutions" element={<SolutionsPage />} />
               <Route path="/industries" element={<IndustriesPage />} />
               <Route path="/case-studies" element={<CaseStudyPage />} />

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Mic2, Ticket } from 'lucide-react';
 import type { EventItem } from '../types/tixfly';
+import { SmoothImage } from './SmoothImage';
 
 interface EventCoverProps {
   event: Pick<EventItem, 'title' | 'coverImage' | 'posterTheme' | 'category' | 'displayDate' | 'city'>;
@@ -66,11 +67,12 @@ export function EventCover({
 
   return (
     <div className={`relative overflow-hidden bg-surface2 ${aspectClassName} ${className}`}>
-      <img
+      <SmoothImage
         src={event.coverImage}
         alt={event.title}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
+        wrapperClassName="h-full w-full"
         className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
       />
       <div

@@ -159,6 +159,21 @@ export const pricingConfig: PricingConfig = {
       ],
       tags: ['Reports', 'Attribution', 'BI Export'],
     },
+    ticketHandover: {
+      id: 'ticketHandover',
+      name: 'Ticket Handover & Verification',
+      model: 'fixed_per_event',
+      price: 1_500_000,
+      description: 'Verified booking handover with masked ID check, KTP KYC, and timed payment claim.',
+      label: 'Concerts, Banks & Corporate',
+      suitableFor: [
+        'Music & Concerts',
+        'Conference & Seminars',
+        'Brand Activation',
+        'Arena & Sports',
+      ],
+      tags: ['Anti-Scalping', 'Identity KYC', 'Claim Flow'],
+    },
   },
 };
 

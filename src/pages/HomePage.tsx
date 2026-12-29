@@ -1,4 +1,8 @@
 import { useMemo } from 'react';
+import {
+  CustomizablePaymentsSection,
+  CustomerDatabaseSection,
+} from '../components/EcosystemShowcaseSections';
 import { HeroSection } from '../components/HeroSection';
 import {
   EventCatalogPreview,
@@ -18,6 +22,8 @@ export function HomePage() {
       <EventIndustriesSection />
       <EventCatalogPreview events={events} />
       <HowItWorksSection />
+      <CustomizablePaymentsSection />
+      <CustomerDatabaseSection />
       <RevenueCalculatorSection />
       <OrganizerCtaSection />
     </main>

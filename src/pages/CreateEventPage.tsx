@@ -5,11 +5,13 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  CreditCard,
   Plus,
+  Send,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   DateTimeRangePicker,
@@ -17,9 +19,14 @@ import {
   formatTimeRangeLabel,
   type StandardizedSchedule,
 } from '../components/DateTimeRangePicker';
+import { PaymentLogoMark } from '../components/EcosystemShowcaseSections';
 import { PlatformFeeInfoCard } from '../components/PlatformFeeInfoCard';
 import { getCurrentOrganizer } from '../data/auth';
 import { INDUSTRIES } from '../data/mockEvents';
+import {
+  DEFAULT_SELECTED_PAYMENT_IDS,
+  PAYMENT_CHANNELS,
+} from '../data/paymentChannels';
 import {
   DEFAULT_MICROSITE_URL,
   calculateTieredOrderFees,
@@ -46,12 +53,11 @@ interface DraftTicketTier {
 const STEPS = [
   { id: 1, label: 'Category & Scale' },
   { id: 2, label: 'Event & Client Info' },
-  { id: 3, label: 'Tickets & Fees' },
-  { id: 4, label: 'Add-ons & Purchase' },
+  { id: 3, label: 'Tickets, Payments & Fees' },
+  { id: 4, label: 'Add-ons & Send Request' },
 ] as const;
 
 export function CreateEventPage() {
-  const navigate = useNavigate();
   const organizer = useMemo(() => getCurrentOrganizer(), []);
   const cms = useCmsData();
 
@@ -126,12 +132,30 @@ export function CreateEventPage() {
     return { ...result, netPayout, buyerTotal };
   }, [tiers, feeResponsibility]);
 
+  // Step 3 (part B) — Custom Payment Methods & Bank Setup
+  const [selectedPaymentChannels, setSelectedPaymentChannels] = useState<string[]>(
+    () => DEFAULT_SELECTED_PAYMENT_IDS,
+  );
+  const [customPaymentNote, setCustomPaymentNote] = useState('');
+
+  const togglePaymentChannel = (id: string) => {
+    setSelectedPaymentChannels((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
   // Step 4 — Smart add-on recommendations synced with live CMS catalog
   const addonSuggestions = useMemo(
     () => recommendAddonsForEvent(category, format, scale, cms.addons),
     [category, format, scale, cms.addons],
   );
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [submittedRequest, setSubmittedRequest] = useState<{
+    slug: string;
+    title: string;
+    channelsCount: number;
+    addonsCount: number;
+  } | null>(null);
 
   const estimatedTotalTickets = tiers.reduce(
     (sum, t) => sum + (Number(t.quota.replace(/\D/g, '')) || 0),
@@ -204,12 +228,16 @@ export function CreateEventPage() {
         toast.error('Add at least one ticket tier with quota greater than 0.');
         return;
       }
+      if (selectedPaymentChannels.length === 0 && !customPaymentNote.trim()) {
+        toast.error('Select at least one payment method / bank or enter a custom payment setup note.');
+        return;
+      }
     }
     goToStep(Math.min(4, step + 1));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handlePublish = () => {
+  const handleSendRequest = () => {
     const slugBase = title
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -238,7 +266,7 @@ export function CreateEventPage() {
       schedule.timezone,
     );
 
-    const newEvent: EventItem = {
+    const requestedEvent: EventItem = {
       id,
       slug,
       title: title.trim(),
@@ -279,13 +307,22 @@ export function CreateEventPage() {
       terms: ['Tickets are valid for single-entry QR verification unless stated otherwise.'],
       feeResponsibility,
       activatedAddons: selectedAddons,
+      paymentChannels: selectedPaymentChannels,
+      customPaymentNote: customPaymentNote.trim() || undefined,
+      requestStatus: 'requested',
     };
 
     const existing = loadEvents();
-    saveEvents([newEvent, ...existing]);
+    saveEvents([requestedEvent, ...existing]);
     clearCalculatorDraft();
-    toast.success('Event published! Redirecting to your live event page.');
-    navigate(`/events/${slug}`);
+    setSubmittedRequest({
+      slug,
+      title: requestedEvent.title,
+      channelsCount: selectedPaymentChannels.length,
+      addonsCount: selectedAddons.length,
+    });
+    toast.success('Request sent! TixFly system is preparing your event products & payment setup.');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
@@ -347,6 +384,60 @@ export function CreateEventPage() {
         </div>
 
         <div className="tixfly-card overflow-x-clip p-6 sm:p-8">
+          {submittedRequest ? (
+            <div className="py-6 text-center sm:py-10">
+              <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-full bg-soft-lime text-[#2D6A00] dark:bg-lime/15 dark:text-lime">
+                <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
+              </div>
+              <p className="mt-5 text-xs font-bold uppercase tracking-wider text-brand dark:text-lime">
+                Request Sent to TixFly System
+              </p>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+                {submittedRequest.title}
+              </h2>
+              <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
+                Your event requirements, selected payment methods &amp; banks ({submittedRequest.channelsCount} channels), and {submittedRequest.addonsCount} modular product(s) have been submitted. The TixFly system &amp; onboarding team will provision your environment and notify PIC {picName || 'you'} shortly.
+              </p>
+
+              <div className="mx-auto mt-7 max-w-lg rounded-[18px] border border-border bg-surface2/55 p-5 text-left text-xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Payment &amp; Banks Enabled</span>
+                  <span className="font-bold text-ink">{submittedRequest.channelsCount} channels</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Modular Products Requested</span>
+                  <span className="font-bold text-ink">
+                    {submittedRequest.addonsCount === 0
+                      ? 'Core Ticketing Only'
+                      : `${submittedRequest.addonsCount} product(s)`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Provisioning Status</span>
+                  <span className="rounded-full bg-lime px-2.5 py-0.5 text-[11px] font-extrabold text-black">
+                    Preparing Modules
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  to="/organizer"
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white hover:bg-brand-hover"
+                >
+                  <span>Go to Organizer Dashboard</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  to={`/events/${submittedRequest.slug}`}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-6 text-sm font-semibold text-ink hover:border-brand hover:text-brand"
+                >
+                  <span>Preview Event Page</span>
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <>
           <AnimatePresence mode="wait" initial={false} custom={stepDirection}>
             <motion.div
               key={`wizard-step-${step}`}
@@ -735,6 +826,80 @@ export function CreateEventPage() {
                   </button>
                 ))}
               </div>
+
+              {/* Payment Methods & Settlement Banks Configuration */}
+              <div className="border-t border-border pt-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <CreditCard className="h-4 w-4 text-brand dark:text-lime" aria-hidden="true" />
+                      <h3 className="text-sm font-extrabold text-ink">
+                        Payment Methods &amp; Preferred Banks
+                      </h3>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">
+                      Choose any payment channels &amp; banks you want active from day one, or add a custom setup request below.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPaymentChannels(PAYMENT_CHANNELS.map((c) => c.id))}
+                      className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-[11px] font-bold text-ink transition-colors hover:border-brand hover:text-brand"
+                    >
+                      Select All ({PAYMENT_CHANNELS.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPaymentChannels([])}
+                      className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-[11px] font-semibold text-muted transition-colors hover:text-ink"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                  {PAYMENT_CHANNELS.map((channel) => {
+                    const checked = selectedPaymentChannels.includes(channel.id);
+                    return (
+                      <button
+                        key={channel.id}
+                        type="button"
+                        onClick={() => togglePaymentChannel(channel.id)}
+                        aria-pressed={checked}
+                        className={`relative flex h-12 items-center justify-center rounded-[12px] border bg-white px-3 transition-all ${
+                          checked
+                            ? 'border-brand ring-2 ring-brand/30 shadow-xs'
+                            : 'border-[#EAEAEA] opacity-45 grayscale hover:opacity-80'
+                        }`}
+                      >
+                        <PaymentLogoMark channel={channel} />
+                        {checked && (
+                          <span className="absolute -right-1.5 -top-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-brand text-white shadow-xs">
+                            <Check className="h-2.5 w-2.5" aria-hidden="true" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="mt-4 block">
+                  <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                    Custom Payment Method / Settlement Bank Note (Optional)
+                  </span>
+                  <input
+                    type="text"
+                    value={customPaymentNote}
+                    onChange={(e) => setCustomPaymentNote(e.target.value)}
+                    placeholder="e.g. Settlement to Bank Mandiri Corporate, custom EDC, or specific corporate VA..."
+                    className="h-11 w-full rounded-[12px] border border-border bg-surface2/55 px-4 text-sm font-medium text-ink placeholder:text-muted/60 focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                </label>
+              </div>
+
               {/* Live Tiered Revenue Summary synced with Calculator */}
               <div className="rounded-[18px] border border-border bg-gradient-to-br from-[#171236] via-deep-purple to-brand p-5 text-white">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -909,17 +1074,21 @@ export function CreateEventPage() {
                 </div>
               )}
 
-              {/* Activation Summary */}
+              {/* Activation & Requirement Summary */}
               <div className="rounded-[20px] bg-gradient-to-br from-[#171236] via-deep-purple to-brand p-6 text-white">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider text-lime">
-                      Add-on Activation Summary
+                      Event Requirement &amp; Provisioning Summary
                     </p>
                     <p className="mt-1 text-sm text-white/90">
                       {selectedAddonObjects.length === 0
                         ? 'Core Ticketing Only (no optional add-ons selected)'
                         : `${selectedAddonObjects.length} module(s) attached to ${title || 'your event'}`}
+                    </p>
+                    <p className="mt-1 text-xs text-white/75">
+                      Payment channels configured: {selectedPaymentChannels.length} method(s)
+                      {customPaymentNote.trim() ? ' + custom bank/payment note' : ''}
                     </p>
                   </div>
                   <p className="text-2xl font-extrabold tabular-nums">
@@ -956,14 +1125,16 @@ export function CreateEventPage() {
             ) : (
               <button
                 type="button"
-                onClick={handlePublish}
+                onClick={handleSendRequest}
                 className="inline-flex h-12 items-center gap-2 rounded-full bg-lime px-7 text-sm font-extrabold text-black transition-transform hover:scale-[1.01]"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>Publish Event &amp; Confirm Setup</span>
+                <Send className="h-4 w-4" aria-hidden="true" />
+                <span>Send Request</span>
               </button>
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
     </main>

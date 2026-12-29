@@ -1,5 +1,7 @@
+import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Calendar, CheckCircle2, Layers, MapPin, Users } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { SmoothImage } from '../components/SmoothImage';
 import { useCmsData } from '../hooks/useCmsData';
 import { useLanguage } from '../lib/i18n';
 
@@ -36,10 +38,11 @@ export function CaseStudyPage() {
                 className="tixfly-card group flex flex-col overflow-hidden"
               >
                 <div className="relative aspect-[16/10] overflow-hidden bg-surface2">
-                  <img
+                  <SmoothImage
                     src={study.heroImage}
                     alt={study.heroAlt}
                     referrerPolicy="no-referrer"
+                    wrapperClassName="h-full w-full"
                     className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                   />
                 </div>
@@ -92,28 +95,38 @@ export function CaseStudyPage() {
           </Link>
 
           <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border bg-surface2/80 p-1">
-            {caseStudies.map((study) => (
-              <Link
-                key={study.slug}
-                to={`/case-studies/${study.slug}`}
-                className={`inline-flex h-9 items-center rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
-                  study.slug === activeStudy.slug
-                    ? 'bg-brand text-white shadow-xs'
-                    : 'text-ink/80 hover:text-brand'
-                }`}
-              >
-                {study.title}
-              </Link>
-            ))}
+            {caseStudies.map((study) => {
+              const isActive = study.slug === activeStudy.slug;
+              return (
+                <Link
+                  key={study.slug}
+                  to={`/case-studies/${study.slug}`}
+                  className={`relative inline-flex h-9 items-center rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-200 ${
+                    isActive ? 'text-white' : 'text-ink/80 hover:text-brand'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="case-study-segmented-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.8 }}
+                      className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">{study.title}</span>
+                </Link>
+              );
+            })}
           </div>
         </div>
 
         {/* Portfolio Hero Banner */}
         <section className="relative mt-6 overflow-hidden rounded-[28px] border border-border">
-          <img
+          <SmoothImage
             src={activeStudy.heroImage}
             alt={activeStudy.heroAlt}
             referrerPolicy="no-referrer"
+            wrapperClassName="w-full"
             className="h-[340px] w-full object-cover sm:h-[420px]"
           />
           <div
@@ -252,10 +265,11 @@ export function CaseStudyPage() {
             {activeStudy.gallery.map((photo, idx) => (
               <figure key={idx} className="tixfly-card overflow-hidden">
                 <div className="aspect-[4/3] overflow-hidden bg-surface2">
-                  <img
+                  <SmoothImage
                     src={photo.src}
                     alt={photo.alt}
                     referrerPolicy="no-referrer"
+                    wrapperClassName="h-full w-full"
                     className="h-full w-full object-cover"
                   />
                 </div>

@@ -4,6 +4,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCmsData } from '../hooks/useCmsData';
 import { localizeDefaultHeroSlide, useLanguage } from '../lib/i18n';
+import { SmoothImage } from './SmoothImage';
 
 export function HeroSection() {
   const cms = useCmsData();
@@ -76,12 +77,14 @@ export function HeroSection() {
               style={{ zIndex: isActive ? 2 : isPrev ? 1 : 0 }}
               className="absolute inset-0 will-change-[opacity,transform]"
             >
-              <img
+              <SmoothImage
                 src={s.image}
                 alt={s.headline}
+                shimmer={false}
                 loading="eager"
-                decoding="async"
+                decoding="sync"
                 referrerPolicy="no-referrer"
+                wrapperClassName="h-full w-full"
                 className="h-full w-full object-cover object-center lg:object-[center_35%]"
               />
             </motion.div>

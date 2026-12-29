@@ -15,6 +15,7 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { getCurrentOrganizer, logoutOrganizer } from '../data/auth';
+import { TIXFLY_PRODUCTS } from '../data/products';
 import type { OrganizerAccount } from '../types/tixfly';
 import { useLanguage, LanguageToggleButton } from '../lib/i18n';
 import { useAuthModal } from './LoginModal';
@@ -74,10 +75,12 @@ function getInitials(name: string): string {
 export function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const isHeroPage = location.pathname === '/';
+  const isHeroPage =
+    location.pathname === '/' || /^\/products\/[^/]+$/.test(location.pathname);
   const [scrolled, setScrolled] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileProductsOpen, setMobileProductsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [organizer, setOrganizer] = useState<OrganizerAccount | null>(() =>
@@ -170,6 +173,7 @@ export function Navbar() {
 
   useEffect(() => {
     setMobileOpen(false);
+    setMobileProductsOpen(false);
     setActiveDropdown(null);
     setAccountOpen(false);
   }, [location.pathname, location.search]);
@@ -233,7 +237,7 @@ export function Navbar() {
         {/* Zone 2: Floating rounded navigation container */}
         <nav
           aria-label="Primary navigation"
-          className={`relative hidden lg:flex h-11 items-center gap-1 rounded-full px-1.5 transition-colors duration-200 ${centerPillClasses}`}
+          className={`relative hidden lg:flex h-11 items-center gap-0.5 rounded-full px-1.5 transition-colors duration-200 ${centerPillClasses}`}
         >
           {/* Solutions */}
           <div
@@ -247,7 +251,7 @@ export function Navbar() {
                 setActiveDropdown((prev) => (prev === 'solutions' ? null : 'solutions'))
               }
               aria-expanded={activeDropdown === 'solutions'}
-              className={`inline-flex h-8 items-center gap-1 rounded-full px-4 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+              className={`inline-flex h-8 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
                 activeDropdown === 'solutions' || location.pathname === '/solutions'
                   ? activeItemClasses
                   : idleItemClasses
@@ -287,6 +291,73 @@ export function Navbar() {
             </AnimatePresence>
           </div>
 
+          {/* Product */}
+          <div
+            className="relative"
+            onMouseEnter={() => openMenu('product')}
+            onMouseLeave={scheduleClose}
+          >
+            <button
+              type="button"
+              onClick={() =>
+                setActiveDropdown((prev) => (prev === 'product' ? null : 'product'))
+              }
+              aria-expanded={activeDropdown === 'product'}
+              className={`inline-flex h-8 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+                activeDropdown === 'product' || location.pathname.startsWith('/products')
+                  ? activeItemClasses
+                  : idleItemClasses
+              }`}
+            >
+              <span>{isId ? 'Produk' : 'Product'}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                  activeDropdown === 'product' ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            <AnimatePresence>
+              {activeDropdown === 'product' && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute left-0 top-full mt-3 w-[360px] rounded-[24px] border border-border bg-surface p-2 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.18)]"
+                >
+                  <div className="space-y-0.5">
+                    {TIXFLY_PRODUCTS.map((product) => (
+                      <Link
+                        key={product.slug}
+                        to={`/products/${product.slug}`}
+                        className={`block rounded-[16px] px-4 py-2.5 transition-colors hover:bg-soft-purple ${
+                          location.pathname === `/products/${product.slug}`
+                            ? 'bg-soft-purple/75'
+                            : ''
+                        }`}
+                      >
+                        <p className="text-sm font-semibold text-ink">{product.name}</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                          {product.subtitle}
+                        </p>
+                      </Link>
+                    ))}
+                  </div>
+                  <div className="mt-1.5 border-t border-border pt-1.5">
+                    <Link
+                      to="/products"
+                      className="flex items-center justify-between rounded-[14px] px-4 py-2 text-xs font-bold text-brand transition-colors hover:bg-soft-purple dark:text-lime"
+                    >
+                      <span>{isId ? 'Lihat Semua 6 Produk' : 'View All 6 Products'}</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
           {/* Case Studies */}
           <div
             className="relative"
@@ -301,7 +372,7 @@ export function Navbar() {
                 )
               }
               aria-expanded={activeDropdown === 'case-studies'}
-              className={`inline-flex h-8 items-center gap-1 rounded-full px-4 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+              className={`inline-flex h-8 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
                 activeDropdown === 'case-studies' || location.pathname.startsWith('/case-studies')
                   ? activeItemClasses
                   : idleItemClasses
@@ -349,7 +420,7 @@ export function Navbar() {
                 document.getElementById('event-catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }
             }}
-            className={`inline-flex h-8 items-center rounded-full px-4 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+            className={`inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
               location.pathname === '/' && location.hash === '#event-catalog'
                 ? activeItemClasses
                 : idleItemClasses
@@ -360,7 +431,7 @@ export function Navbar() {
 
           <Link
             to="/blog"
-            className={`inline-flex h-8 items-center rounded-full px-4 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+            className={`inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
               location.pathname === '/blog' ? activeItemClasses : idleItemClasses
             }`}
           >
@@ -369,7 +440,7 @@ export function Navbar() {
 
           <Link
             to="/about"
-            className={`inline-flex h-8 items-center rounded-full px-4 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+            className={`inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
               location.pathname === '/about' ? activeItemClasses : idleItemClasses
             }`}
           >
@@ -528,10 +599,64 @@ export function Navbar() {
             className="border-b border-border bg-surface px-4 pb-6 pt-3 shadow-lg lg:hidden"
           >
             <nav className="flex flex-col space-y-1">
+              <Link
+                to="/solutions"
+                className={`flex h-11 items-center rounded-full px-4 text-sm font-semibold transition-colors ${
+                  location.pathname === '/solutions'
+                    ? 'bg-soft-purple text-brand'
+                    : 'text-ink hover:bg-surface2'
+                }`}
+              >
+                {isId ? 'Solusi' : 'Solutions'}
+              </Link>
+
+              {/* Mobile Product Accordion (right after Solutions) */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setMobileProductsOpen((prev) => !prev)}
+                  aria-expanded={mobileProductsOpen}
+                  className={`flex h-11 w-full items-center justify-between rounded-full px-4 text-sm font-semibold transition-colors ${
+                    location.pathname.startsWith('/products')
+                      ? 'bg-soft-purple text-brand'
+                      : 'text-ink hover:bg-surface2'
+                  }`}
+                >
+                  <span>{isId ? 'Produk' : 'Product'}</span>
+                  <ChevronDown
+                    className={`h-4 w-4 transition-transform duration-150 ${
+                      mobileProductsOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {mobileProductsOpen && (
+                  <div className="mt-1 ml-3 flex flex-col space-y-1 border-l border-border pl-3">
+                    {TIXFLY_PRODUCTS.map((product) => (
+                      <Link
+                        key={product.slug}
+                        to={`/products/${product.slug}`}
+                        className={`rounded-full px-3.5 py-2 text-xs font-semibold transition-colors ${
+                          location.pathname === `/products/${product.slug}`
+                            ? 'bg-soft-purple text-brand'
+                            : 'text-muted hover:bg-surface2 hover:text-ink'
+                        }`}
+                      >
+                        {product.name}
+                      </Link>
+                    ))}
+                    <Link
+                      to="/products"
+                      className="rounded-full px-3.5 py-2 text-xs font-bold text-brand dark:text-lime"
+                    >
+                      {isId ? 'Semua 6 Produk →' : 'All 6 Products →'}
+                    </Link>
+                  </div>
+                )}
+              </div>
+
               {[
-                { label: 'Event', to: '/#event-catalog', isEventAnchor: true },
-                { label: isId ? 'Solusi' : 'Solutions', to: '/solutions', isEventAnchor: false },
                 { label: isId ? 'Studi Kasus' : 'Case Studies', to: '/case-studies', isEventAnchor: false },
+                { label: 'Event', to: '/#event-catalog', isEventAnchor: true },
                 { label: 'Blog', to: '/blog', isEventAnchor: false },
                 { label: isId ? 'Tentang Kami' : 'About Us', to: '/about', isEventAnchor: false },
                 { label: isId ? 'Kontak' : 'Contact', to: '/contact', isEventAnchor: false },

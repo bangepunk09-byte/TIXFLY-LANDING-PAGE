@@ -92,23 +92,33 @@ export function Footer() {
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-muted">
               <li>
-                <Link to="/events" className="transition-colors hover:text-brand">
-                  {isId ? 'Katalog Event' : 'Event Catalog'}
+                <Link to="/products/tixfly-close-loop" className="transition-colors hover:text-brand">
+                  TixFly Close Loop
                 </Link>
               </li>
               <li>
-                <Link to="/solutions" className="transition-colors hover:text-brand">
-                  {isId ? 'Ticketing Inti' : 'Core Ticketing'}
+                <Link to="/products/tixfly-gamification" className="transition-colors hover:text-brand">
+                  TixFly Gamification
                 </Link>
               </li>
               <li>
-                <Link to="/solutions#addons" className="transition-colors hover:text-brand">
-                  {isId ? 'Add-on Operasional' : 'Operational Add-ons'}
+                <Link to="/products/tixfly-sport-mode" className="transition-colors hover:text-brand">
+                  TixFly Sport Mode
                 </Link>
               </li>
               <li>
-                <Link to="/register" className="transition-colors hover:text-brand">
-                  {isId ? 'Buat Event' : 'Create Event'}
+                <Link to="/products/tixfly-seatmap" className="transition-colors hover:text-brand">
+                  TixFly Seatmap
+                </Link>
+              </li>
+              <li>
+                <Link to="/products/posfly" className="transition-colors hover:text-brand">
+                  POSFly
+                </Link>
+              </li>
+              <li>
+                <Link to="/products/tixfly-handover" className="transition-colors hover:text-brand">
+                  TixFly Handover
                 </Link>
               </li>
             </ul>
