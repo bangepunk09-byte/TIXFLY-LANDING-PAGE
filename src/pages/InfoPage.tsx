@@ -130,7 +130,7 @@ export function SolutionsPage() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
-                to="/register"
+                to="/create-event"
                 className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-7 text-sm font-bold text-white transition-colors hover:bg-brand-hover"
               >
                 <span>{isId ? 'Buat Event' : 'Create Event'}</span>

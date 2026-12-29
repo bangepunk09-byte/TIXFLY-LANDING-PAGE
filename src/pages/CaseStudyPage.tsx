@@ -301,7 +301,7 @@ export function CaseStudyPage() {
               {isId ? 'Simulasi Pendapatan' : 'Simulate Revenue'}
             </Link>
             <Link
-              to="/register"
+              to="/create-event"
               className="inline-flex h-11 items-center gap-2 rounded-full bg-lime px-6 text-xs font-extrabold text-black transition-transform hover:scale-[1.02]"
             >
               <span>{isId ? 'Buat Event Anda' : 'Create Your Event'}</span>

@@ -786,7 +786,8 @@ export function Navbar() {
                     {isId ? 'Masuk' : 'Log In'}
                   </button>
                   <Link
-                    to="/register"
+                    to="/create-event"
+                    onClick={() => setMobileOpen(false)}
                     className="flex h-11 items-center justify-center gap-2 rounded-full bg-brand text-sm font-semibold text-white hover:bg-brand-hover"
                   >
                     <span>{isId ? 'Buat Event' : 'Create Event'}</span>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -6,6 +6,8 @@ import {
   Check,
   CheckCircle2,
   CreditCard,
+  Lock,
+  LogIn,
   Plus,
   Send,
   Sparkles,
@@ -23,6 +25,7 @@ import {
   type StandardizedSchedule,
 } from '../components/DateTimeRangePicker';
 import { PaymentLogoMark } from '../components/EcosystemShowcaseSections';
+import { useAuthModal } from '../components/LoginModal';
 import { PlatformFeeInfoCard } from '../components/PlatformFeeInfoCard';
 import { getCurrentOrganizer } from '../data/auth';
 import { getDefaultCheckoutFieldsForCategory } from '../data/checkoutFormTemplates';
@@ -43,11 +46,13 @@ import {
 } from '../data/pricingConfig';
 import { loadEvents, saveEvents } from '../data/storage';
 import { useCmsData } from '../hooks/useCmsData';
+import { useLanguage } from '../lib/i18n';
 import type {
   CustomCheckoutField,
   EventCategory,
   EventFormat,
   EventItem,
+  OrganizerAccount,
 } from '../types/tixfly';
 
 type AudienceScale = 'small' | 'medium' | 'large';
@@ -68,7 +73,11 @@ const getSteps = (isStandalone: boolean) =>
   ] as const;
 
 export function CreateEventPage() {
-  const organizer = useMemo(() => getCurrentOrganizer(), []);
+  const { isId } = useLanguage();
+  const { openLoginModal, openRegisterModal } = useAuthModal();
+  const [organizer, setOrganizer] = useState<OrganizerAccount | null>(() =>
+    getCurrentOrganizer(),
+  );
   const cms = useCmsData();
   const [searchParams] = useSearchParams();
   const initialMode =
@@ -120,6 +129,29 @@ export function CreateEventPage() {
   const [micrositeUrl, setMicrositeUrl] = useState(
     organizer?.micrositeUrl ?? DEFAULT_MICROSITE_URL,
   );
+
+  useEffect(() => {
+    const syncAuth = () => setOrganizer(getCurrentOrganizer());
+    window.addEventListener('tixfly-auth-change', syncAuth);
+    window.addEventListener('storage', syncAuth);
+    return () => {
+      window.removeEventListener('tixfly-auth-change', syncAuth);
+      window.removeEventListener('storage', syncAuth);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!organizer) return;
+    setClientName((prev) => prev || organizer.clientName || '');
+    setPicName((prev) => prev || organizer.picName || '');
+    setPicWhatsapp((prev) => prev || organizer.picWhatsapp || '');
+    setPksData((prev) => prev || organizer.pksData || '');
+    setMicrositeUrl((prev) =>
+      prev && prev !== DEFAULT_MICROSITE_URL
+        ? prev
+        : organizer.micrositeUrl || DEFAULT_MICROSITE_URL,
+    );
+  }, [organizer]);
 
   const defaultTiers: DraftTicketTier[] = [
     { id: 't-1', name: 'Early Bird', price: '75000', quota: '150' },
@@ -371,6 +403,59 @@ export function CreateEventPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  if (!organizer) {
+    return (
+      <main className="min-h-screen bg-bg pb-24 pt-[116px]">
+        <div className="mx-auto max-w-[560px] px-4 sm:px-6">
+          <div className="rounded-[26px] border border-border bg-surface p-8 text-center shadow-[0_24px_60px_-24px_rgba(0,0,0,0.22)] sm:p-10">
+            <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-soft-purple text-brand dark:text-lime">
+              <Lock className="h-6 w-6" aria-hidden="true" />
+            </div>
+
+            <h1 className="mt-5 text-2xl font-extrabold tracking-[-0.025em] text-ink [text-wrap:balance]">
+              {isId
+                ? 'Login Diperlukan untuk Membuat Event'
+                : 'Sign In Required to Create an Event'}
+            </h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-muted">
+              {isId
+                ? 'Akses pembuatan event, pengaturan tiket, form checkout, dan modul operasional hanya tersedia untuk akun organizer yang sudah login.'
+                : 'Event creation, ticket tier setup, custom checkout forms, and operational modules are available exclusively to signed-in organizers.'}
+            </p>
+
+            <div className="mt-7 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+              <button
+                type="button"
+                onClick={() => openLoginModal(() => {})}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white transition-colors hover:bg-brand-hover"
+              >
+                <LogIn className="h-4 w-4" aria-hidden="true" />
+                <span>{isId ? 'Masuk Sekarang' : 'Log In to Continue'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openRegisterModal(() => {})}
+                className="inline-flex h-11 items-center justify-center rounded-full border border-border bg-surface2 px-6 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand dark:hover:text-lime"
+              >
+                {isId ? 'Daftar Akun Organizer' : 'Register Organizer'}
+              </button>
+            </div>
+
+            <div className="mt-6 border-t border-border pt-5">
+              <Link
+                to="/events"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted transition-colors hover:text-brand dark:hover:text-lime"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isId ? 'Kembali ke Event Marketplace' : 'Back to Event Marketplace'}</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-bg pb-24 pt-[104px]">
       <div className="mx-auto max-w-[1040px] px-4 sm:px-6 lg:px-10">
@@ -382,15 +467,6 @@ export function CreateEventPage() {
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Exit Setup</span>
           </Link>
-
-          {!organizer && (
-            <Link
-              to="/register"
-              className="text-xs font-semibold text-brand hover:underline dark:text-lime"
-            >
-              Register / Connect Google first →
-            </Link>
-          )}
         </div>
 
         {/* Stepper Progress */}

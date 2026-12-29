@@ -441,7 +441,7 @@ export function RevenueCalculatorSection() {
 
               <div className="mt-5">
                 <Link
-                  to="/register"
+                  to="/create-event"
                   onClick={() => persistDraft(tiers, feeBearer)}
                   className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-lime px-6 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] active:scale-[0.99]"
                 >

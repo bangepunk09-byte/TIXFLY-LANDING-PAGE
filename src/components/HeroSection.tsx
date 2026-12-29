@@ -150,7 +150,7 @@ export function HeroSection() {
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3.5">
             <Link
-              to="/register"
+              to="/create-event"
               className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-bold text-black shadow-lg transition-all duration-200 hover:bg-lime active:scale-[0.98]"
             >
               <span>{isId ? 'Buat Event' : 'Create Event'}</span>

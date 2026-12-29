@@ -444,7 +444,7 @@ export function OrganizerCtaSection() {
 
           <div className="relative z-10 mt-8 shrink-0 lg:mt-0">
             <Link
-              to="/register"
+              to="/create-event"
               className="inline-flex h-13 items-center gap-2 rounded-full bg-lime px-8 text-sm font-extrabold text-black shadow-lg transition-all duration-200 hover:bg-white active:scale-[0.98]"
             >
               <span>{copy.ctaButtonLabel}</span>

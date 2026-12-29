@@ -91,7 +91,7 @@ export function BlogPage() {
                   {isId ? 'Kalkulator' : 'Calculator'}
                 </Link>
                 <Link
-                  to="/register"
+                  to="/create-event"
                   className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
                 >
                   <span>{isId ? 'Buat Event' : 'Create Event'}</span>

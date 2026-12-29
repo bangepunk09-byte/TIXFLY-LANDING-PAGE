@@ -89,6 +89,8 @@ function GoogleMark() {
 }
 
 export function AuthModalProvider({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const { isId } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<AuthModalMode>('login');
   const [afterAuthCallback, setAfterAuthCallback] = useState<(() => void) | null>(null);
@@ -125,7 +127,7 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
     };
   }, [isOpen, closeAuthModal]);
 
-  // Global interceptor so ANY <Link to="/register"> or <Link to="/login"> opens the blurred popup seamlessly
+  // Global interceptor so ANY <Link to="/register">, <Link to="/login">, or <Link to="/create-event"> (when logged out) opens the auth modal seamlessly
   useEffect(() => {
     const onDocumentClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
@@ -135,17 +137,28 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
       const anchor = target?.closest('a[href]') as HTMLAnchorElement | null;
       if (!anchor) return;
       const href = anchor.getAttribute('href');
+      if (!href) return;
       if (href === '/login') {
         e.preventDefault();
         openLoginModal();
       } else if (href === '/register') {
         e.preventDefault();
         openRegisterModal();
+      } else if (href === '/create-event' || href.startsWith('/create-event?')) {
+        if (!getCurrentOrganizer()) {
+          e.preventDefault();
+          toast.info(
+            isId
+              ? 'Silakan login terlebih dahulu untuk membuat event.'
+              : 'Please log in first to create an event.',
+          );
+          openLoginModal(() => navigate(href));
+        }
       }
     };
     document.addEventListener('click', onDocumentClick, true);
     return () => document.removeEventListener('click', onDocumentClick, true);
-  }, [openLoginModal, openRegisterModal]);
+  }, [openLoginModal, openRegisterModal, navigate, isId]);
 
   return (
     <AuthModalContext.Provider
