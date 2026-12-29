@@ -1,6 +1,7 @@
 import closeLoopHeroImg from '../assets/images/product_closeloop_hero_1798517880331.jpg';
 import gamificationHeroImg from '../assets/images/product_gamification_hero_1798517881072.jpg';
 import handoverHeroImg from '../assets/images/product_handover_hero_1798520340836.jpg';
+import photoTaggingHeroImg from '../assets/images/product_phototagging_hero_1798523231541.jpg';
 import posflyHeroImg from '../assets/images/product_posfly_hero_1798517881976.jpg';
 import seatmapHeroImg from '../assets/images/product_seatmap_hero_1798517880184.jpg';
 import sportModeHeroImg from '../assets/images/product_sportmode_hero_1798517880374.jpg';
@@ -650,6 +651,98 @@ export const TIXFLY_PRODUCTS: ProductItem[] = [
       },
     ],
     relatedCaseStudy: { slug: 'creative-conference-2027', label: 'Creative Conference 2027' },
+  },
+  {
+    slug: 'tixfly-photo-tagging',
+    name: 'TixFly Photo Tagging',
+    subtitle: 'AI Face & BIB Photo Discovery & Instant Download',
+    heroImage: photoTaggingHeroImg,
+    heroAlt: 'Marathon runner smiling while viewing AI-matched race finish photos on smartphone while official photographer shoots nearby',
+    classification: {
+      en: 'AI Event Photography Module',
+      id: 'Modul Foto Event AI (Wajah & BIB)',
+    },
+    summary: {
+      en: 'Automated event photo indexing using facial recognition and BIB number OCR — letting runners and festival guests find their moments in seconds and download high-resolution HD photos directly.',
+      id: 'Sistem pengindeksan foto event otomatis berbasis pengenalan wajah (face match) dan OCR nomor BIB — memudahkan peserta menemukan fotonya dalam hitungan detik dan langsung mengunduh file HD.',
+    },
+    featuresHeading: {
+      en: 'Core Features',
+      id: 'Fitur Inti',
+    },
+    coreValue: 'Selfie or BIB Scan. Instant Personal Gallery. Direct HD Download.',
+    idealFor: ['Arena & Sports', 'Music & Concerts', 'Brand Activation', 'Tours & Experiences'],
+    features: [
+      {
+        title: 'AI Face & Selfie Match',
+        description: {
+          en: 'Attendees snap or upload a quick selfie to pull every matching event moment accurately, even in dense festival crowds.',
+          id: 'Peserta cukup selfie untuk menemukan seluruh fotonya secara instan, bahkan di tengah keramaian panggung konser.',
+        },
+      },
+      {
+        title: 'Automatic BIB OCR Indexing',
+        description: {
+          en: 'Automatically reads runner BIB numbers across thousands of race photographs as soon as photographers upload them.',
+          id: 'Membaca dan menandai nomor BIB pelari secara otomatis dari ribuan foto segera setelah fotografer mengunggah hasil jepretan.',
+        },
+      },
+      {
+        title: 'Direct Full-Resolution Download',
+        description: {
+          en: 'Give participants seamless one-click access to download crisp, unwatermarked full-resolution HD photos from their personal album.',
+          id: 'Berikan akses satu klik bagi peserta untuk mengunduh foto HD beresolusi penuh tanpa hambatan dari galeri pribadinya.',
+        },
+      },
+      {
+        title: 'Photographer Upload Portal',
+        description: {
+          en: 'Dedicated multi-photographer batch ingestion portal with automatic timestamp sorting and zone tagging.',
+          id: 'Portal unggah batch khusus tim fotografer dengan penyortiran waktu dan zona kamera secara otomatis.',
+        },
+      },
+      {
+        title: 'Ticket & WhatsApp Delivery',
+        description: {
+          en: 'Link photo galleries directly to participant ticket IDs and send instant personal album links via WhatsApp or email.',
+          id: 'Hubungkan galeri foto langsung ke ID tiket peserta dan kirim tautan album personal otomatis lewat WhatsApp atau email.',
+        },
+      },
+      {
+        title: 'Unified Photo & Habit Telemetry',
+        description: {
+          en: 'Sync photo downloads and social sharing engagement back into the TixFly Customer Database for post-event insights.',
+          id: 'Sinkronkan riwayat unduhan dan keterlibatan galeri peserta ke dalam Customer Database terpadu untuk insight pasca-event.',
+        },
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: { en: 'Upload & Auto-Index Photos', id: 'Unggah & Indeks Foto Otomatis' },
+        detail: {
+          en: 'Event photographers batch-upload shots; AI tags faces and runner BIB numbers automatically within seconds.',
+          id: 'Fotografer mengunggah batch foto ke portal; mesin AI menandai wajah dan nomor BIB peserta secara otomatis.',
+        },
+      },
+      {
+        step: '02',
+        title: { en: 'Search via Selfie or BIB', id: 'Cari Lewat Selfie atau Nomor BIB' },
+        detail: {
+          en: 'Participants open your branded gallery, enter their BIB or scan a quick selfie, and browse every matched shot.',
+          id: 'Peserta membuka galeri event, memasukkan nomor BIB atau selfie, dan langsung melihat seluruh foto yang cocok.',
+        },
+      },
+      {
+        step: '03',
+        title: { en: 'Instant HD Photo Download', id: 'Langsung Unduh Foto HD' },
+        detail: {
+          en: 'Attendees select single frames or download their entire personal event gallery in full HD straight to their device.',
+          id: 'Peserta memilih foto satu per satu atau mengunduh seluruh album momennya dalam resolusi HD langsung ke perangkat.',
+        },
+      },
+    ],
+    relatedCaseStudy: { slug: 'jakarta-running-festival', label: 'Jakarta Running Festival' },
   },
 ];
 

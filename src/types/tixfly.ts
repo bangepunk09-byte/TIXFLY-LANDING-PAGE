@@ -66,6 +66,7 @@ export interface EventItem {
   paymentChannels?: string[];
   customPaymentNote?: string;
   requestStatus?: 'requested' | 'active';
+  setupMode?: 'ticketing' | 'standalone';
   featured?: boolean;
 }
 

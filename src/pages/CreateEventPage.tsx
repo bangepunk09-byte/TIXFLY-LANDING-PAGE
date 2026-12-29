@@ -9,9 +9,11 @@ import {
   Plus,
   Send,
   Sparkles,
+  Store,
+  Ticket,
   Trash2,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   DateTimeRangePicker,
@@ -50,19 +52,26 @@ interface DraftTicketTier {
   quota: string;
 }
 
-const STEPS = [
-  { id: 1, label: 'Category & Scale' },
-  { id: 2, label: 'Event & Client Info' },
-  { id: 3, label: 'Tickets, Payments & Fees' },
-  { id: 4, label: 'Add-ons & Send Request' },
-] as const;
+const getSteps = (isStandalone: boolean) =>
+  [
+    { id: 1, label: 'Mode & Category' },
+    { id: 2, label: 'Event & Client Info' },
+    { id: 3, label: isStandalone ? 'Payments & Banks' : 'Tickets, Payments & Fees' },
+    { id: 4, label: isStandalone ? 'Modules & Send Request' : 'Add-ons & Send Request' },
+  ] as const;
 
 export function CreateEventPage() {
   const organizer = useMemo(() => getCurrentOrganizer(), []);
   const cms = useCmsData();
+  const [searchParams] = useSearchParams();
+  const initialMode =
+    searchParams.get('mode') === 'standalone' ? 'standalone' : 'ticketing';
+  const initialModule = searchParams.get('module');
 
+  const [setupMode, setSetupMode] = useState<'ticketing' | 'standalone'>(initialMode);
   const [step, setStep] = useState(1);
   const [stepDirection, setStepDirection] = useState<1 | -1>(1);
+  const steps = useMemo(() => getSteps(setupMode === 'standalone'), [setupMode]);
 
   const goToStep = (next: number) => {
     setStepDirection(next >= step ? 1 : -1);
@@ -149,12 +158,17 @@ export function CreateEventPage() {
     () => recommendAddonsForEvent(category, format, scale, cms.addons),
     [category, format, scale, cms.addons],
   );
-  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [selectedAddons, setSelectedAddons] = useState<string[]>(() => {
+    if (initialModule) return [initialModule];
+    if (initialMode === 'standalone') return ['posSystem'];
+    return [];
+  });
   const [submittedRequest, setSubmittedRequest] = useState<{
     slug: string;
     title: string;
     channelsCount: number;
     addonsCount: number;
+    mode: 'ticketing' | 'standalone';
   } | null>(null);
 
   const estimatedTotalTickets = tiers.reduce(
@@ -223,10 +237,12 @@ export function CreateEventPage() {
       }
     }
     if (step === 3) {
-      const validTiers = tiers.filter((t) => t.name.trim() && Number(t.quota) > 0);
-      if (validTiers.length === 0) {
-        toast.error('Add at least one ticket tier with quota greater than 0.');
-        return;
+      if (setupMode === 'ticketing') {
+        const validTiers = tiers.filter((t) => t.name.trim() && Number(t.quota) > 0);
+        if (validTiers.length === 0) {
+          toast.error('Add at least one ticket tier with quota greater than 0.');
+          return;
+        }
       }
       if (selectedPaymentChannels.length === 0 && !customPaymentNote.trim()) {
         toast.error('Select at least one payment method / bank or enter a custom payment setup note.');
@@ -238,6 +254,11 @@ export function CreateEventPage() {
   };
 
   const handleSendRequest = () => {
+    if (setupMode === 'standalone' && selectedAddons.length === 0) {
+      toast.error('Select at least one standalone product module (e.g. POS System / POSFly) before sending request.');
+      return;
+    }
+
     const slugBase = title
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -245,20 +266,24 @@ export function CreateEventPage() {
     const slug = `${slugBase || 'custom-event'}-${Date.now().toString(36).slice(-4)}`;
     const id = `evt-${Date.now().toString(36)}`;
 
-    const builtTickets = tiers
-      .filter((t) => t.name.trim() && Number(t.quota) > 0)
-      .map((t, idx) => ({
-        id: `${id}-t${idx + 1}`,
-        name: t.name.trim(),
-        description: `Access pass for ${t.name.trim()}.`,
-        price: Number(t.price) || 0,
-        quota: Number(t.quota) || 100,
-        sold: 0,
-        salesStart: new Date().toISOString().slice(0, 10),
-        salesEnd: schedule.endDate,
-      }));
+    const builtTickets =
+      setupMode === 'standalone'
+        ? []
+        : tiers
+            .filter((t) => t.name.trim() && Number(t.quota) > 0)
+            .map((t, idx) => ({
+              id: `${id}-t${idx + 1}`,
+              name: t.name.trim(),
+              description: `Access pass for ${t.name.trim()}.`,
+              price: Number(t.price) || 0,
+              quota: Number(t.quota) || 100,
+              sold: 0,
+              salesStart: new Date().toISOString().slice(0, 10),
+              salesEnd: schedule.endDate,
+            }));
 
-    const startingPrice = Math.min(...builtTickets.map((t) => t.price));
+    const startingPrice =
+      builtTickets.length > 0 ? Math.min(...builtTickets.map((t) => t.price)) : 0;
     const displayDate = formatDateRangeLabel(schedule.startDate, schedule.endDate);
     const timeLabel = formatTimeRangeLabel(
       schedule.startTime,
@@ -310,6 +335,7 @@ export function CreateEventPage() {
       paymentChannels: selectedPaymentChannels,
       customPaymentNote: customPaymentNote.trim() || undefined,
       requestStatus: 'requested',
+      setupMode,
     };
 
     const existing = loadEvents();
@@ -320,6 +346,7 @@ export function CreateEventPage() {
       title: requestedEvent.title,
       channelsCount: selectedPaymentChannels.length,
       addonsCount: selectedAddons.length,
+      mode: setupMode,
     });
     toast.success('Request sent! TixFly system is preparing your event products & payment setup.');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -357,7 +384,7 @@ export function CreateEventPage() {
           </h1>
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            {STEPS.map((s) => {
+            {steps.map((s) => {
               const active = step === s.id;
               const done = step > s.id;
               return (
@@ -396,10 +423,18 @@ export function CreateEventPage() {
                 {submittedRequest.title}
               </h2>
               <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
-                Your event requirements, selected payment methods &amp; banks ({submittedRequest.channelsCount} channels), and {submittedRequest.addonsCount} modular product(s) have been submitted. The TixFly system &amp; onboarding team will provision your environment and notify PIC {picName || 'you'} shortly.
+                Your {submittedRequest.mode === 'standalone' ? 'standalone module requirement (no ticketing)' : 'event ticketing requirements'}, selected payment methods &amp; banks ({submittedRequest.channelsCount} channels), and {submittedRequest.addonsCount} modular product(s) have been submitted. The TixFly system &amp; onboarding team will provision your environment and notify PIC {picName || 'you'} shortly.
               </p>
 
               <div className="mx-auto mt-7 max-w-lg rounded-[18px] border border-border bg-surface2/55 p-5 text-left text-xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Deployment Mode</span>
+                  <span className="font-bold text-ink">
+                    {submittedRequest.mode === 'standalone'
+                      ? 'Standalone Product Only (No Ticketing)'
+                      : 'Event Ticketing + Modules'}
+                  </span>
+                </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted">Payment &amp; Banks Enabled</span>
                   <span className="font-bold text-ink">{submittedRequest.channelsCount} channels</span>
@@ -447,15 +482,71 @@ export function CreateEventPage() {
               exit={{ opacity: 0, x: stepDirection * -20 }}
               transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             >
-          {/* Step 1: Category, Format & Audience Scale */}
+          {/* Step 1: Deployment Mode, Category, Format & Audience Scale */}
           {step === 1 && (
             <div className="space-y-7">
               <div>
                 <h2 className="text-lg font-extrabold text-ink">
-                  What kind of event are you organizing?
+                  What would you like to deploy?
                 </h2>
                 <p className="mt-1 text-xs text-muted">
-                  TixFly uses your category, format, and scale to recommend the right existing add-on modules.
+                  Use TixFly with ticketing, or request standalone operational modules like POSFly or Close Loop without ticket sales.
+                </p>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setSetupMode('ticketing')}
+                    className={`flex items-start gap-3.5 rounded-[16px] border p-4 text-left transition-all ${
+                      setupMode === 'ticketing'
+                        ? 'border-brand bg-soft-purple/60 shadow-xs'
+                        : 'border-border bg-surface2/45 hover:border-brand/40'
+                    }`}
+                  >
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-white">
+                      <Ticket className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-extrabold text-ink">Ticketing + Modular Products</p>
+                      <p className="mt-1 text-xs leading-relaxed text-muted">
+                        Sell tickets online with optional cashless POS, Gamification, Seatmap, or Handover modules.
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSetupMode('standalone');
+                      if (selectedAddons.length === 0) {
+                        setSelectedAddons(['posSystem']);
+                      }
+                    }}
+                    className={`flex items-start gap-3.5 rounded-[16px] border p-4 text-left transition-all ${
+                      setupMode === 'standalone'
+                        ? 'border-brand bg-soft-purple/60 shadow-xs'
+                        : 'border-border bg-surface2/45 hover:border-brand/40'
+                    }`}
+                  >
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-lime text-black">
+                      <Store className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-extrabold text-ink">Standalone Product Only (No Ticketing)</p>
+                      <p className="mt-1 text-xs leading-relaxed text-muted">
+                        Order POSFly (Expo &amp; FnB POS), Close Loop Cashless, Gamification, or other modules on their own.
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-6">
+                <h2 className="text-lg font-extrabold text-ink">
+                  What kind of event or activation are you organizing?
+                </h2>
+                <p className="mt-1 text-xs text-muted">
+                  TixFly uses your category, format, and scale to recommend the right modular products.
                 </p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {INDUSTRIES.map((ind) => {
@@ -674,9 +765,27 @@ export function CreateEventPage() {
             </div>
           )}
 
-          {/* Step 3: Ticket Tiers & Platform Fee Tiering */}
+          {/* Step 3: Ticket Tiers & Platform Fee Tiering + Payment Setup */}
           {step === 3 && (
             <div className="space-y-6">
+              {setupMode === 'standalone' ? (
+                <div className="rounded-[18px] border border-brand/30 bg-soft-purple/45 p-5 dark:bg-brand/15">
+                  <div className="flex items-start gap-3">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-white">
+                      <Store className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 className="text-base font-extrabold text-ink">
+                        Standalone Module Mode — No Ticket Selling Setup Needed
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-muted">
+                        Ticket tiers and ticketing platform fees are skipped automatically. Select the payment channels and banks below so your POSFly / Close Loop terminals accept payments seamlessly from day one.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-extrabold text-ink">
@@ -826,9 +935,11 @@ export function CreateEventPage() {
                   </button>
                 ))}
               </div>
+                </>
+              )}
 
               {/* Payment Methods & Settlement Banks Configuration */}
-              <div className="border-t border-border pt-6">
+              <div className={setupMode === 'standalone' ? '' : 'border-t border-border pt-6'}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
@@ -901,6 +1012,7 @@ export function CreateEventPage() {
               </div>
 
               {/* Live Tiered Revenue Summary synced with Calculator */}
+              {setupMode === 'ticketing' && (
               <div className="rounded-[18px] border border-border bg-gradient-to-br from-[#171236] via-deep-purple to-brand p-5 text-white">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -950,6 +1062,7 @@ export function CreateEventPage() {
                   </p>
                 )}
               </div>
+              )}
             </div>
           )}
 
@@ -1079,12 +1192,16 @@ export function CreateEventPage() {
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider text-lime">
-                      Event Requirement &amp; Provisioning Summary
+                      {setupMode === 'standalone'
+                        ? 'Standalone Module Request Summary'
+                        : 'Event Requirement & Provisioning Summary'}
                     </p>
                     <p className="mt-1 text-sm text-white/90">
                       {selectedAddonObjects.length === 0
-                        ? 'Core Ticketing Only (no optional add-ons selected)'
-                        : `${selectedAddonObjects.length} module(s) attached to ${title || 'your event'}`}
+                        ? setupMode === 'standalone'
+                          ? 'Select at least 1 standalone product above (e.g. POS System)'
+                          : 'Core Ticketing Only (no optional add-ons selected)'
+                        : `${selectedAddonObjects.length} module(s) requested for ${title || 'your activation'}`}
                     </p>
                     <p className="mt-1 text-xs text-white/75">
                       Payment channels configured: {selectedPaymentChannels.length} method(s)

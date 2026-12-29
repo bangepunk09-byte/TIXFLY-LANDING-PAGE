@@ -48,8 +48,8 @@ type RegStep = 'form' | 'otp' | 'google-profile';
 interface AuthModalContextValue {
   isOpen: boolean;
   mode: AuthModalMode;
-  openLoginModal: () => void;
-  openRegisterModal: () => void;
+  openLoginModal: (onSuccess?: (() => void) | unknown) => void;
+  openRegisterModal: (onSuccess?: (() => void) | unknown) => void;
   closeAuthModal: () => void;
 }
 
@@ -91,19 +91,23 @@ function GoogleMark() {
 export function AuthModalProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<AuthModalMode>('login');
+  const [afterAuthCallback, setAfterAuthCallback] = useState<(() => void) | null>(null);
 
-  const openLoginModal = useCallback(() => {
+  const openLoginModal = useCallback((onSuccess?: (() => void) | unknown) => {
+    setAfterAuthCallback(() => (typeof onSuccess === 'function' ? (onSuccess as () => void) : null));
     setMode('login');
     setIsOpen(true);
   }, []);
 
-  const openRegisterModal = useCallback(() => {
+  const openRegisterModal = useCallback((onSuccess?: (() => void) | unknown) => {
+    setAfterAuthCallback(() => (typeof onSuccess === 'function' ? (onSuccess as () => void) : null));
     setMode('register');
     setIsOpen(true);
   }, []);
 
   const closeAuthModal = useCallback(() => {
     setIsOpen(false);
+    setAfterAuthCallback(null);
   }, []);
 
   // Lock scroll & close on Escape
@@ -153,6 +157,7 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
         mode={mode}
         onSwitchMode={setMode}
         onClose={closeAuthModal}
+        onAuthSuccess={afterAuthCallback}
       />
     </AuthModalContext.Provider>
   );
@@ -163,11 +168,13 @@ function AuthPopupModal({
   mode,
   onSwitchMode,
   onClose,
+  onAuthSuccess,
 }: {
   isOpen: boolean;
   mode: AuthModalMode;
   onSwitchMode: (m: AuthModalMode) => void;
   onClose: () => void;
+  onAuthSuccess: (() => void) | null;
 }) {
   const navigate = useNavigate();
   const { isId } = useLanguage();
@@ -238,9 +245,14 @@ function AuthPopupModal({
       return;
     }
     setCurrent(res.account);
+    const cb = onAuthSuccess;
     onClose();
     toast.success(`Welcome back, ${res.account.picName}!`);
-    navigate('/organizer');
+    if (cb) {
+      cb();
+    } else {
+      navigate('/organizer');
+    }
   };
 
   const handleGoogleConnect = () => {
@@ -254,9 +266,14 @@ function AuthPopupModal({
         : registerOrganizerAccount({ ...existing, avatarUrl: googleProfileAvatar });
       setCurrentOrganizerSession(enriched.id);
       setCurrent(enriched);
+      const cb = onAuthSuccess;
       onClose();
       toast.success(`Signed in with Google as ${enriched.email}`);
-      navigate('/organizer');
+      if (cb) {
+        cb();
+      } else {
+        navigate('/organizer');
+      }
       return;
     }
 
@@ -304,9 +321,14 @@ function AuthPopupModal({
       micrositeUrl: micrositeUrl.trim() || DEFAULT_MICROSITE_URL,
     });
     setCurrent(account);
+    const cb = onAuthSuccess;
     onClose();
-    toast.success('Email verified! Welcome to TixFly Event Setup.');
-    navigate('/create-event');
+    toast.success('Email verified! Welcome to TixFly.');
+    if (cb) {
+      cb();
+    } else {
+      navigate('/create-event');
+    }
   };
 
   const handleGoogleProfileSubmit = (e: FormEvent) => {
@@ -327,9 +349,14 @@ function AuthPopupModal({
       avatarUrl: googleProfileAvatar,
     });
     setCurrent(account);
+    const cb = onAuthSuccess;
     onClose();
-    toast.success('Profile saved! Let’s set up your event.');
-    navigate('/create-event');
+    toast.success('Profile saved!');
+    if (cb) {
+      cb();
+    } else {
+      navigate('/create-event');
+    }
   };
 
   const handleLogout = () => {

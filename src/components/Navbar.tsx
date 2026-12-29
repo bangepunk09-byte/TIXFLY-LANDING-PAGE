@@ -349,7 +349,7 @@ export function Navbar() {
                       to="/products"
                       className="flex items-center justify-between rounded-[14px] px-4 py-2 text-xs font-bold text-brand transition-colors hover:bg-soft-purple dark:text-lime"
                     >
-                      <span>{isId ? 'Lihat Semua 6 Produk' : 'View All 6 Products'}</span>
+                      <span>{isId ? 'Lihat Semua 7 Produk' : 'View All 7 Products'}</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </div>
@@ -648,7 +648,7 @@ export function Navbar() {
                       to="/products"
                       className="rounded-full px-3.5 py-2 text-xs font-bold text-brand dark:text-lime"
                     >
-                      {isId ? 'Semua 6 Produk →' : 'All 6 Products →'}
+                      {isId ? 'Semua 7 Produk →' : 'All 7 Products →'}
                     </Link>
                   </div>
                 )}

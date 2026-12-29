@@ -6,9 +6,11 @@ interface SmoothImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'on
   onImageLoad?: () => void;
 }
 
+const LOADED_SRC_CACHE = new Set<string>();
+
 /**
  * Smoothly decodes & reveals images without layout shift or harsh pop-in.
- * Cached images render immediately at full opacity with zero flash.
+ * Cached or preloaded images render immediately at full opacity with zero flash.
  */
 export function SmoothImage({
   src,
@@ -23,11 +25,16 @@ export function SmoothImage({
   ...rest
 }: SmoothImageProps) {
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() => Boolean(src && LOADED_SRC_CACHE.has(src)));
 
   useEffect(() => {
+    if (src && LOADED_SRC_CACHE.has(src)) {
+      setLoaded(true);
+      return;
+    }
     const el = imgRef.current;
     if (el && el.complete && el.naturalWidth > 0) {
+      if (src) LOADED_SRC_CACHE.add(src);
       setLoaded(true);
     } else {
       setLoaded(false);
@@ -35,6 +42,7 @@ export function SmoothImage({
   }, [src]);
 
   const markLoaded = () => {
+    if (src) LOADED_SRC_CACHE.add(src);
     setLoaded(true);
     onImageLoad?.();
   };
@@ -58,7 +66,7 @@ export function SmoothImage({
           setLoaded(true);
           onError?.(e);
         }}
-        className={`transition-opacity duration-300 ease-out will-change-[opacity] ${
+        className={`transition-opacity duration-200 ease-out will-change-[opacity] ${
           loaded ? 'opacity-100' : 'opacity-0'
         } ${className}`}
         {...rest}
@@ -69,14 +77,18 @@ export function SmoothImage({
 
 /**
  * Silently warms browser image cache after initial paint so hero crossfades,
- * product banners, and payment logos appear instantaneously on scroll or navigation.
+ * product banners, and simulator photos appear instantaneously on scroll or navigation.
  */
 export function preloadImages(urls: string[]): void {
   if (typeof window === 'undefined') return;
   const unique = Array.from(new Set(urls.filter(Boolean)));
   for (const url of unique) {
+    if (LOADED_SRC_CACHE.has(url)) continue;
     const img = new Image();
     img.decoding = 'async';
+    img.onload = () => {
+      LOADED_SRC_CACHE.add(url);
+    };
     img.src = url;
   }
 }

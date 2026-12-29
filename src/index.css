@@ -232,9 +232,12 @@ body,
 
 .tixfly-marquee-track {
   display: flex;
+  flex-wrap: nowrap;
   width: max-content;
-  animation: tixfly-marquee 26s linear infinite;
+  animation: tixfly-marquee 30s linear infinite;
   will-change: transform;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
 }
 
 .tixfly-marquee-wrap:hover .tixfly-marquee-track {

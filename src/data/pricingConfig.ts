@@ -174,6 +174,21 @@ export const pricingConfig: PricingConfig = {
       ],
       tags: ['Anti-Scalping', 'Identity KYC', 'Claim Flow'],
     },
+    photoTagging: {
+      id: 'photoTagging',
+      name: 'AI Photo Tagging (Face & BIB)',
+      model: 'fixed_per_event',
+      price: 2_250_000,
+      description: 'Automated selfie face-match & BIB OCR indexing with instant personal gallery & direct HD download.',
+      label: 'Marathons, Concerts & Brand Expos',
+      suitableFor: [
+        'Arena & Sports',
+        'Music & Concerts',
+        'Brand Activation',
+        'Tours & Experiences',
+      ],
+      tags: ['AI Face Match', 'BIB OCR', 'HD Download'],
+    },
   },
 };
 

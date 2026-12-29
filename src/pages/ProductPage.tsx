@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   Award,
+  Camera,
   CheckCircle2,
   Grid2x2,
   Layers,
@@ -17,6 +18,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Link, useParams } from 'react-router-dom';
 import { GamificationLiveDemo } from '../components/GamificationLiveDemo';
 import { HandoverLiveDemo } from '../components/HandoverLiveDemo';
+import { PhotoTaggingLiveDemo } from '../components/PhotoTaggingLiveDemo';
+import { SeatmapLiveDemo } from '../components/SeatmapLiveDemo';
 import { SmoothImage } from '../components/SmoothImage';
 import { TIXFLY_PRODUCTS, getProductBySlug } from '../data/products';
 import { useCmsData } from '../hooks/useCmsData';
@@ -34,6 +37,8 @@ function getProductIcon(slug: string) {
       return Grid2x2;
     case 'tixfly-handover':
       return ArrowLeftRight;
+    case 'tixfly-photo-tagging':
+      return Camera;
     case 'posfly':
     default:
       return Store;
@@ -67,13 +72,13 @@ export function ProductPage() {
               </p>
               <h1 className="mt-2 text-[clamp(2.15rem,4vw,3.35rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink">
                 {isId
-                  ? 'Satu Ekosistem Event, Enam Modul Produk Terhubung.'
-                  : 'One Event Ecosystem, Six Connected Products.'}
+                  ? 'Satu Ekosistem Event, Tujuh Modul Produk Terhubung.'
+                  : 'One Event Ecosystem, Seven Connected Products.'}
               </h1>
               <p className="mt-3 text-base leading-relaxed text-muted sm:text-lg">
                 {isId
-                  ? 'Mulai dari ticketing inti, lalu aktifkan modul pembayaran cashless, gamifikasi audiens, operasi event olahraga, denah kursi, POS tenant, hingga serah terima tiket resmi.'
-                  : 'Start with core ticketing, then activate cashless wallets, audience gamification, sports event operations, reserved seatmaps, event POS, and verified ticket handover.'}
+                  ? 'Mulai dari ticketing inti, lalu aktifkan pembayaran cashless, gamifikasi, operasi event olahraga, denah kursi, POS tenant, serah terima tiket resmi, hingga AI photo tagging.'
+                  : 'Start with core ticketing, then activate cashless wallets, gamification, sports event operations, seatmaps, event POS, verified ticket handover, and AI photo tagging.'}
               </p>
             </div>
 
@@ -265,10 +270,22 @@ export function ProductPage() {
 
                 <div className="mt-8 flex flex-wrap items-center gap-3.5">
                   <Link
-                    to="/create-event"
+                    to={
+                      activeProduct.slug === 'posfly'
+                        ? '/create-event?mode=standalone&module=posSystem'
+                        : '/create-event'
+                    }
                     className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-bold text-black whitespace-nowrap shadow-lg transition-all duration-200 hover:bg-lime active:scale-[0.98]"
                   >
-                    <span>{isId ? 'Aktifkan di Event Anda' : 'Configure for Your Event'}</span>
+                    <span>
+                      {activeProduct.slug === 'posfly'
+                        ? isId
+                          ? 'Request POSFly Saja'
+                          : 'Request POSFly Only'
+                        : isId
+                          ? 'Aktifkan di Event Anda'
+                          : 'Configure for Your Event'}
+                    </span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
 
@@ -276,7 +293,7 @@ export function ProductPage() {
                     to="/contact"
                     className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-7 text-sm font-bold text-white whitespace-nowrap shadow-[0_10px_28px_-8px_rgba(96,67,232,0.75)] transition-all duration-200 hover:bg-brand-hover active:scale-[0.98]"
                   >
-                    <span>{isId ? 'Konsultasi Tim Produk' : 'Request Product Walkthrough'}</span>
+                    <span>Request Demo</span>
                   </Link>
 
                   {activeProduct.simulatorLink && (
@@ -337,6 +354,8 @@ export function ProductPage() {
 
             {activeProduct.slug === 'tixfly-gamification' && <GamificationLiveDemo />}
             {activeProduct.slug === 'tixfly-handover' && <HandoverLiveDemo />}
+            {activeProduct.slug === 'tixfly-photo-tagging' && <PhotoTaggingLiveDemo />}
+            {activeProduct.slug === 'tixfly-seatmap' && <SeatmapLiveDemo />}
 
             {/* Core Capabilities Grid */}
             <section className="mt-12">
@@ -482,7 +501,7 @@ export function ProductPage() {
               <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
                 <div className="max-w-2xl">
                   <p className="text-xs font-bold uppercase tracking-wider text-lime">
-                    {isId ? 'Ticketing Pertama · Modul Sesuai Kebutuhan' : 'Ticketing First · Add-ons When Needed'}
+                    {isId ? 'Modular Penuh · Dengan atau Tanpa Ticketing' : 'Modular Setup · With or Without Ticketing'}
                   </p>
                   <h2 className="mt-2 text-[clamp(1.65rem,3vw,2.35rem)] font-extrabold leading-tight tracking-[-0.025em] text-white">
                     {isId
@@ -491,8 +510,8 @@ export function ProductPage() {
                   </h2>
                   <p className="mt-2.5 text-sm leading-relaxed text-white/85 sm:text-base">
                     {isId
-                      ? 'Gabungkan modul ini dengan mesin ticketing TixFly secara mulus dalam satu alur registrasi penyelenggara.'
-                      : 'Connect this module seamlessly with TixFly core ticketing inside one unified organizer setup flow.'}
+                      ? 'Gunakan bersama mesin tiket TixFly atau request khusus modul ini secara standalone (tanpa ticketing) dalam satu alur Send Request.'
+                      : 'Combine this module with TixFly ticketing or request it standalone (without ticketing) through the same Send Request setup flow.'}
                   </p>
                 </div>
 
@@ -508,7 +527,7 @@ export function ProductPage() {
                     to="/products"
                     className="inline-flex h-12 items-center gap-2 rounded-full border border-white/30 bg-white/10 px-6 text-sm font-semibold text-white whitespace-nowrap backdrop-blur-xs transition-colors hover:bg-white/20"
                   >
-                    <span>{isId ? 'Lihat Semua 6 Produk' : 'View All 6 Products'}</span>
+                    <span>{isId ? 'Lihat Semua 7 Produk' : 'View All 7 Products'}</span>
                   </Link>
                 </div>
               </div>

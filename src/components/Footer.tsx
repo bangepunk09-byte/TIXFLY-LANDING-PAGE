@@ -121,6 +121,11 @@ export function Footer() {
                   TixFly Handover
                 </Link>
               </li>
+              <li>
+                <Link to="/products/tixfly-photo-tagging" className="transition-colors hover:text-brand">
+                  TixFly Photo Tagging
+                </Link>
+              </li>
             </ul>
           </div>
 

@@ -5,6 +5,7 @@ import { Footer } from './components/Footer';
 import { AuthModalProvider, useAuthModal } from './components/LoginModal';
 import { Navbar } from './components/Navbar';
 import { PageTransitionProvider, RouteTransition } from './components/PageTransition';
+import { PHOTO_SIM_PRELOAD_ASSETS } from './components/PhotoTaggingLiveDemo';
 import { preloadImages } from './components/SmoothImage';
 import { PAYMENT_CHANNELS } from './data/paymentChannels';
 import { TIXFLY_PRODUCTS } from './data/products';
@@ -55,6 +56,7 @@ function AssetPreloader() {
         '/assets/payment-logos/btn.svg?v=2',
         ...cms.heroSlides.map((s) => s.image),
         ...TIXFLY_PRODUCTS.map((p) => p.heroImage),
+        ...PHOTO_SIM_PRELOAD_ASSETS,
       ]);
     }, 250);
     return () => window.clearTimeout(timer);

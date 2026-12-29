@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Check,
   Eye,
+  GripHorizontal,
   Search,
   Sparkles,
   TrendingUp,
@@ -231,6 +233,7 @@ const DEMO_CUSTOMERS: DemoCustomerRow[] = [
 
 export function CustomerDatabaseSection() {
   const { isId } = useLanguage();
+  const sectionRef = useRef<HTMLElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>(DEMO_CUSTOMERS[0].id);
 
@@ -248,7 +251,10 @@ export function CustomerDatabaseSection() {
     DEMO_CUSTOMERS.find((c) => c.id === selectedCustomerId) ?? DEMO_CUSTOMERS[0];
 
   return (
-    <section className="border-t border-border bg-surface2/45 py-14 lg:py-16">
+    <section
+      ref={sectionRef}
+      className="relative overflow-hidden border-t border-border bg-surface2/45 py-12 lg:py-14"
+    >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid items-center gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:gap-12">
           {/* Left Copy — Concise & standardized typography */}
@@ -271,8 +277,8 @@ export function CustomerDatabaseSection() {
             </p>
           </div>
 
-          {/* Right Customers Database + Floating Customer Habit & Detail Card */}
-          <div className="relative pb-6 sm:pb-10">
+          {/* Right Customers Database + Draggable Overlapping Habit & Detail Popup */}
+          <div className="relative">
             <div className="rounded-[24px] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
                 <div>
@@ -355,20 +361,31 @@ export function CustomerDatabaseSection() {
               </div>
             </div>
 
-            {/* Customer Habit & Detail Card cleanly spaced below table */}
-            <div className="relative z-10 mt-4 rounded-[20px] border border-brand/35 bg-surface p-5 shadow-[0_20px_50px_-14px_rgba(0,0,0,0.45)] sm:ml-auto sm:max-w-[460px]">
-              <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-brand dark:text-lime" aria-hidden="true" />
-                  <p className="text-sm font-bold text-ink">Customer Habit &amp; Detail</p>
+            {/* Compact Overlapping & Draggable Customer Habit & Detail Popup (bounded to section) */}
+            <motion.div
+              drag
+              dragConstraints={sectionRef}
+              dragElastic={0.06}
+              dragMomentum={false}
+              whileDrag={{ scale: 1.02 }}
+              className="relative z-20 mt-3 cursor-grab select-none rounded-[20px] border border-brand/40 bg-surface/95 p-4 shadow-[0_22px_52px_-12px_rgba(0,0,0,0.52)] backdrop-blur-md active:cursor-grabbing sm:-mt-40 sm:ml-auto sm:mr-0 sm:max-w-[404px]"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+                <div className="flex items-center gap-1.5">
+                  <GripHorizontal
+                    className="h-4 w-4 text-muted/80"
+                    aria-hidden="true"
+                  />
+                  <Sparkles className="h-3.5 w-3.5 text-brand dark:text-lime" aria-hidden="true" />
+                  <p className="text-xs font-bold text-ink sm:text-sm">Customer Habit &amp; Detail</p>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-lime px-3 py-1 text-xs font-extrabold text-black">
+                <span className="inline-flex items-center gap-1 rounded-full bg-lime px-2.5 py-0.5 text-[11px] font-extrabold text-black">
                   <TrendingUp className="h-3 w-3" aria-hidden="true" />
                   {activeCustomer.habitScore}
                 </span>
               </div>
 
-              <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:text-sm">
+              <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
                 <div>
                   <span className="text-muted">Name: </span>
                   <span className="font-bold text-ink">{activeCustomer.name}</span>
@@ -391,27 +408,27 @@ export function CustomerDatabaseSection() {
                 </div>
               </div>
 
-              <p className="mt-3 rounded-[12px] bg-surface2/75 px-3.5 py-2.5 text-xs leading-relaxed text-ink">
+              <p className="mt-2.5 rounded-[12px] bg-surface2/80 px-3 py-2 text-xs leading-relaxed text-ink">
                 <span className="font-bold text-brand dark:text-lime">
                   {isId ? 'Penilaian Habit: ' : 'Habit Assessment: '}
                 </span>
                 {isId ? activeCustomer.habitSummary.id : activeCustomer.habitSummary.en}
               </p>
 
-              <div className="mt-3 border-t border-border pt-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted">
-                  List Tickets ({activeCustomer.eventDate})
-                </p>
-                <div className="mt-1.5 flex items-center justify-between gap-2 text-xs sm:text-sm">
-                  <span className="truncate font-semibold text-ink">
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
+                    List Tickets · {activeCustomer.eventDate}
+                  </p>
+                  <p className="mt-0.5 truncate font-semibold text-ink">
                     {activeCustomer.eventTitle} · {activeCustomer.ticketName}
-                  </span>
-                  <span className="shrink-0 font-bold text-brand dark:text-lime">
-                    {activeCustomer.ticketStatus}
-                  </span>
+                  </p>
                 </div>
+                <span className="shrink-0 font-bold text-brand dark:text-lime">
+                  {activeCustomer.ticketStatus}
+                </span>
               </div>
-            </div>
+            </motion.div>
           </div>
         </div>
       </div>

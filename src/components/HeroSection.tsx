@@ -17,7 +17,12 @@ export function HeroSection() {
   const safePrev = slides.length > 0 ? prevIndex % slides.length : 0;
   const slide = slides[safeIndex];
   const localizedSlide = localizeDefaultHeroSlide(slide, isId);
-  const repeatedLogos = trustedLogos.length > 0 ? [...trustedLogos, ...trustedLogos] : [];
+  const marqueeBaseLogos =
+    trustedLogos.length === 0
+      ? []
+      : trustedLogos.length < 6
+        ? [...trustedLogos, ...trustedLogos]
+        : trustedLogos;
 
   const goToSlide = (nextIdx: number) => {
     setIndex((current) => {
@@ -188,33 +193,41 @@ export function HeroSection() {
           </p>
 
           <div className="tixfly-marquee-wrap relative w-full overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)]">
-            <div className="tixfly-marquee-track items-center gap-12 sm:gap-16">
-              {repeatedLogos.map((partner, idx) => (
+            <div className="tixfly-marquee-track items-center">
+              {[0, 1].map((copyIdx) => (
                 <div
-                  key={`${partner.id}-${idx}`}
-                  title={partner.category}
-                  className="flex shrink-0 select-none items-center text-white/95 transition-opacity hover:opacity-100"
+                  key={copyIdx}
+                  aria-hidden={copyIdx === 1 ? 'true' : undefined}
+                  className="flex shrink-0 items-center gap-12 pr-12 sm:gap-16 sm:pr-16"
                 >
-                  {partner.logoUrl ? (
-                    <img
-                      src={partner.logoUrl}
-                      alt={partner.name}
-                      referrerPolicy="no-referrer"
-                      className="h-7 w-auto max-w-[140px] object-contain opacity-95 transition-opacity hover:opacity-100 sm:h-8"
-                    />
-                  ) : (
-                    <span
-                      className={
-                        idx % 3 === 0
-                          ? 'text-lg font-extrabold tracking-tight text-white whitespace-nowrap'
-                          : idx % 3 === 1
-                            ? 'text-sm font-bold tracking-[0.08em] text-white uppercase whitespace-nowrap'
-                            : 'text-base font-bold tracking-[-0.02em] text-white whitespace-nowrap'
-                      }
+                  {marqueeBaseLogos.map((partner, idx) => (
+                    <div
+                      key={`${copyIdx}-${partner.id}-${idx}`}
+                      title={partner.category}
+                      className="flex shrink-0 select-none items-center text-white/95 transition-opacity hover:opacity-100"
                     >
-                      {partner.name}
-                    </span>
-                  )}
+                      {partner.logoUrl ? (
+                        <img
+                          src={partner.logoUrl}
+                          alt={copyIdx === 0 ? partner.name : ''}
+                          referrerPolicy="no-referrer"
+                          className="h-7 w-auto max-w-[140px] object-contain opacity-95 transition-opacity hover:opacity-100 sm:h-8"
+                        />
+                      ) : (
+                        <span
+                          className={
+                            idx % 3 === 0
+                              ? 'text-lg font-extrabold tracking-tight text-white whitespace-nowrap'
+                              : idx % 3 === 1
+                                ? 'text-sm font-bold tracking-[0.08em] text-white uppercase whitespace-nowrap'
+                                : 'text-base font-bold tracking-[-0.02em] text-white whitespace-nowrap'
+                          }
+                        >
+                          {partner.name}
+                        </span>
+                      )}
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
