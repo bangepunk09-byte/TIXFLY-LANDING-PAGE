@@ -64,7 +64,7 @@ export function PillDropdown({
     variant === 'surface'
       ? 'bg-surface border border-border hover:border-brand/40'
       : isFiltered
-        ? 'bg-soft-purple border border-brand/30 text-brand'
+        ? 'bg-soft-purple border border-brand/30 text-brand dark:border-lime/35 dark:text-lime'
         : 'bg-surface2 border border-transparent hover:border-brand/25 hover:bg-soft-purple/60 text-ink';
 
   return (
@@ -77,14 +77,14 @@ export function PillDropdown({
         aria-expanded={open}
         aria-controls={listboxId}
         className={`flex h-11 w-full items-center justify-between gap-2.5 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 ${triggerBase} ${
-          open ? 'border-brand ring-2 ring-brand/20 bg-surface' : ''
+          open ? 'border-brand ring-2 ring-brand/20 bg-surface dark:border-lime/50 dark:ring-lime/15' : ''
         }`}
       >
         <span className="flex min-w-0 items-center gap-2">
           {icon && (
             <span
               className={`shrink-0 transition-colors ${
-                isFiltered || open ? 'text-brand' : 'text-muted'
+                isFiltered || open ? 'text-brand dark:text-lime' : 'text-muted'
               }`}
             >
               {icon}
@@ -102,7 +102,11 @@ export function PillDropdown({
 
         <ChevronDown
           className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
-            open ? 'rotate-180 text-brand' : isFiltered ? 'text-brand' : 'text-muted'
+            open
+              ? 'rotate-180 text-brand dark:text-lime'
+              : isFiltered
+                ? 'text-brand dark:text-lime'
+                : 'text-muted'
           }`}
           aria-hidden="true"
         />
@@ -118,7 +122,7 @@ export function PillDropdown({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className={`absolute top-full z-40 mt-2 max-h-72 min-w-full w-max max-w-[280px] overflow-y-auto rounded-[22px] border border-border bg-surface p-1.5 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.18)] ${
+            className={`absolute top-full z-50 mt-2 max-h-72 min-w-full w-max max-w-[280px] overflow-y-auto rounded-[22px] border border-border bg-surface p-1.5 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.32)] ${
               align === 'right' ? 'right-0' : 'left-0'
             }`}
           >
@@ -134,13 +138,13 @@ export function PillDropdown({
                     }}
                     className={`flex w-full items-center justify-between gap-3 rounded-full px-4 py-2.5 text-left text-sm transition-colors duration-150 ${
                       isSelected
-                        ? 'bg-soft-purple font-semibold text-brand'
-                        : 'font-medium text-ink hover:bg-surface2 hover:text-brand'
+                        ? 'bg-soft-purple font-semibold text-brand dark:text-lime'
+                        : 'font-medium text-ink hover:bg-surface2 hover:text-brand dark:hover:text-white'
                     }`}
                   >
                     <span className="truncate">{option.label}</span>
                     {isSelected && (
-                      <Check className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                      <Check className="h-4 w-4 shrink-0 text-brand dark:text-lime" aria-hidden="true" />
                     )}
                   </button>
                 </li>

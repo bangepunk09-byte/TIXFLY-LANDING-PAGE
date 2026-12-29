@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -72,11 +72,52 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function HotFlameIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  const uid = useId();
+  const outerGradId = `${uid}-flame-outer`;
+  const innerGradId = `${uid}-flame-inner`;
+
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`${className} shrink-0 overflow-visible`}
+    >
+      <defs>
+        <linearGradient id={outerGradId} x1="12" y1="22" x2="12" y2="2" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FF2E00" />
+          <stop offset="48%" stopColor="#FF6B00" />
+          <stop offset="100%" stopColor="#FFC700" />
+        </linearGradient>
+        <linearGradient id={innerGradId} x1="12" y1="21" x2="12" y2="9" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FF9E00" />
+          <stop offset="55%" stopColor="#FFE14D" />
+          <stop offset="100%" stopColor="#FFFBE0" />
+        </linearGradient>
+      </defs>
+      <circle cx="15.5" cy="5.5" r="1.25" fill="#FFD43B" className="tixfly-flame-spark" />
+      <path
+        className="tixfly-flame-outer"
+        d="M12.3 2.1C12.8 5.2 10.6 7.3 9.7 9.1C8.8 10.9 9.2 12.4 9.2 12.4C7.9 11.4 7.7 9.5 7.7 9.5C5.6 11.2 4.8 13.7 5.2 16.2C5.7 19.3 8.5 21.6 12 21.6C15.9 21.6 19 18.6 19 14.7C19 10.4 15.8 6.4 12.3 2.1Z"
+        fill={`url(#${outerGradId})`}
+      />
+      <path
+        className="tixfly-flame-inner"
+        d="M12.2 10.1C12.3 12 11.1 13.1 10.7 14.3C10.3 15.4 10.7 16.4 10.7 16.4C9.9 15.9 9.8 14.8 9.8 14.8C8.8 15.7 8.5 17 8.9 18.3C9.4 19.7 10.6 20.6 12.1 20.6C14 20.6 15.5 19.1 15.5 17.2C15.5 14.8 13.9 12.4 12.2 10.1Z"
+        fill={`url(#${innerGradId})`}
+      />
+    </svg>
+  );
+}
+
 export function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const isHeroPage =
-    location.pathname === '/' || /^\/products\/[^/]+$/.test(location.pathname);
+    location.pathname === '/' ||
+    location.pathname === '/events' ||
+    /^\/products\/[^/]+$/.test(location.pathname);
   const [scrolled, setScrolled] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -215,6 +256,10 @@ export function Navbar() {
     ? 'bg-white text-black shadow-xs'
     : 'bg-surface text-brand shadow-xs';
 
+  const openDropdownClasses = useLightText
+    ? 'bg-white/20 text-white'
+    : 'bg-surface/80 text-brand';
+
   const idleItemClasses = useLightText
     ? 'text-white/95 hover:text-white hover:bg-white/15'
     : 'text-ink/80 hover:text-brand hover:bg-surface/70';
@@ -237,7 +282,7 @@ export function Navbar() {
         {/* Zone 2: Floating rounded navigation container */}
         <nav
           aria-label="Primary navigation"
-          className={`relative hidden lg:flex h-11 items-center gap-0.5 rounded-full px-1.5 transition-colors duration-200 ${centerPillClasses}`}
+          className={`relative hidden lg:flex h-11 items-center gap-1.5 rounded-full px-2 transition-colors duration-200 ${centerPillClasses}`}
         >
           {/* Solutions */}
           <div
@@ -251,10 +296,12 @@ export function Navbar() {
                 setActiveDropdown((prev) => (prev === 'solutions' ? null : 'solutions'))
               }
               aria-expanded={activeDropdown === 'solutions'}
-              className={`inline-flex h-8 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
-                activeDropdown === 'solutions' || location.pathname === '/solutions'
+              className={`inline-flex h-[30px] items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+                location.pathname === '/solutions'
                   ? activeItemClasses
-                  : idleItemClasses
+                  : activeDropdown === 'solutions'
+                    ? openDropdownClasses
+                    : idleItemClasses
               }`}
             >
               <span>{isId ? 'Solusi' : 'Solutions'}</span>
@@ -303,10 +350,12 @@ export function Navbar() {
                 setActiveDropdown((prev) => (prev === 'product' ? null : 'product'))
               }
               aria-expanded={activeDropdown === 'product'}
-              className={`inline-flex h-8 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
-                activeDropdown === 'product' || location.pathname.startsWith('/products')
+              className={`inline-flex h-[30px] items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+                location.pathname.startsWith('/products')
                   ? activeItemClasses
-                  : idleItemClasses
+                  : activeDropdown === 'product'
+                    ? openDropdownClasses
+                    : idleItemClasses
               }`}
             >
               <span>{isId ? 'Produk' : 'Product'}</span>
@@ -372,10 +421,12 @@ export function Navbar() {
                 )
               }
               aria-expanded={activeDropdown === 'case-studies'}
-              className={`inline-flex h-8 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
-                activeDropdown === 'case-studies' || location.pathname.startsWith('/case-studies')
+              className={`inline-flex h-[30px] items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+                location.pathname.startsWith('/case-studies')
                   ? activeItemClasses
-                  : idleItemClasses
+                  : activeDropdown === 'case-studies'
+                    ? openDropdownClasses
+                    : idleItemClasses
               }`}
             >
               <span>{isId ? 'Studi Kasus' : 'Case Studies'}</span>
@@ -413,25 +464,20 @@ export function Navbar() {
           </div>
 
           <Link
-            to="/#event-catalog"
-            onClick={(e) => {
-              if (location.pathname === '/') {
-                e.preventDefault();
-                document.getElementById('event-catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }
-            }}
-            className={`inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
-              location.pathname === '/' && location.hash === '#event-catalog'
+            to="/events"
+            className={`inline-flex h-[30px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+              location.pathname.startsWith('/events')
                 ? activeItemClasses
                 : idleItemClasses
             }`}
           >
-            Event
+            <HotFlameIcon className="h-[15px] w-[15px]" />
+            <span>Event</span>
           </Link>
 
           <Link
             to="/blog"
-            className={`inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+            className={`inline-flex h-[30px] items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
               location.pathname === '/blog' ? activeItemClasses : idleItemClasses
             }`}
           >
@@ -440,7 +486,7 @@ export function Navbar() {
 
           <Link
             to="/about"
-            className={`inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+            className={`inline-flex h-[30px] items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
               location.pathname === '/about' ? activeItemClasses : idleItemClasses
             }`}
           >
@@ -655,31 +701,31 @@ export function Navbar() {
               </div>
 
               {[
-                { label: isId ? 'Studi Kasus' : 'Case Studies', to: '/case-studies', isEventAnchor: false },
-                { label: 'Event', to: '/#event-catalog', isEventAnchor: true },
-                { label: 'Blog', to: '/blog', isEventAnchor: false },
-                { label: isId ? 'Tentang Kami' : 'About Us', to: '/about', isEventAnchor: false },
-                { label: isId ? 'Kontak' : 'Contact', to: '/contact', isEventAnchor: false },
-              ].map((link) => (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  onClick={(e) => {
-                    if (link.isEventAnchor && location.pathname === '/') {
-                      e.preventDefault();
-                      setMobileOpen(false);
-                      document.getElementById('event-catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }
-                  }}
-                  className={`flex h-11 items-center rounded-full px-4 text-sm font-semibold transition-colors ${
-                    location.pathname === link.to
-                      ? 'bg-soft-purple text-brand'
-                      : 'text-ink hover:bg-surface2'
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              ))}
+                { label: isId ? 'Studi Kasus' : 'Case Studies', to: '/case-studies' },
+                { label: 'Event', to: '/events' },
+                { label: 'Blog', to: '/blog' },
+                { label: isId ? 'Tentang Kami' : 'About Us', to: '/about' },
+                { label: isId ? 'Kontak' : 'Contact', to: '/contact' },
+              ].map((link) => {
+                const isActive =
+                  link.to === '/events'
+                    ? location.pathname.startsWith('/events')
+                    : location.pathname === link.to;
+                return (
+                  <Link
+                    key={link.to}
+                    to={link.to}
+                    className={`flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors ${
+                      isActive
+                        ? 'bg-soft-purple text-brand'
+                        : 'text-ink hover:bg-surface2'
+                    }`}
+                  >
+                    {link.to === '/events' && <HotFlameIcon className="h-4 w-4" />}
+                    <span>{link.label}</span>
+                  </Link>
+                );
+              })}
             </nav>
 
             <div className="mt-4 flex flex-col gap-2.5 border-t border-border pt-4">

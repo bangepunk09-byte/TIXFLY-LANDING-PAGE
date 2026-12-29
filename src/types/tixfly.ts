@@ -12,6 +12,33 @@ export type EventCategory =
 
 export type EventFormat = 'offline' | 'online' | 'hybrid';
 
+export type CheckoutFieldType =
+  | 'text'
+  | 'select'
+  | 'date'
+  | 'tel'
+  | 'checkbox'
+  | 'textarea';
+
+export interface CustomCheckoutField {
+  id: string;
+  label: string;
+  labelId?: string;
+  type: CheckoutFieldType;
+  required: boolean;
+  enabled?: boolean;
+  placeholder?: string;
+  placeholderId?: string;
+  options?: string[];
+  isCategoryDefault?: boolean;
+}
+
+export interface CheckoutResponseEntry {
+  fieldId: string;
+  label: string;
+  value: string;
+}
+
 export interface TicketCategory {
   id: string;
   name: string;
@@ -61,6 +88,7 @@ export interface EventItem {
   faqs: EventFaqItem[];
   terms: string[];
   requiredFields?: Array<'fullName' | 'phone' | 'jerseySize' | 'dob'>;
+  checkoutFields?: CustomCheckoutField[];
   feeResponsibility: 'creator' | 'buyer';
   activatedAddons: string[];
   paymentChannels?: string[];
@@ -136,6 +164,7 @@ export interface BuyerDetails {
   phone?: string;
   jerseySize?: string;
   dob?: string;
+  customResponses?: CheckoutResponseEntry[];
 }
 
 export interface OrderRecord {
@@ -187,6 +216,7 @@ export interface IssuedTicket {
   holderName: string;
   holderEmail: string;
   jerseySize?: string;
+  customMeta?: CheckoutResponseEntry[];
   status: 'valid' | 'checked-in' | 'cancelled';
   issuedAt: string;
   sequenceNumber: number;

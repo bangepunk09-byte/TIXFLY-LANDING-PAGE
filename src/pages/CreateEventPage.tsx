@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { CheckoutFormBuilder } from '../components/CheckoutFormBuilder';
 import {
   DateTimeRangePicker,
   formatDateRangeLabel,
@@ -24,6 +25,7 @@ import {
 import { PaymentLogoMark } from '../components/EcosystemShowcaseSections';
 import { PlatformFeeInfoCard } from '../components/PlatformFeeInfoCard';
 import { getCurrentOrganizer } from '../data/auth';
+import { getDefaultCheckoutFieldsForCategory } from '../data/checkoutFormTemplates';
 import { INDUSTRIES } from '../data/mockEvents';
 import {
   DEFAULT_SELECTED_PAYMENT_IDS,
@@ -41,7 +43,12 @@ import {
 } from '../data/pricingConfig';
 import { loadEvents, saveEvents } from '../data/storage';
 import { useCmsData } from '../hooks/useCmsData';
-import type { EventCategory, EventFormat, EventItem } from '../types/tixfly';
+import type {
+  CustomCheckoutField,
+  EventCategory,
+  EventFormat,
+  EventItem,
+} from '../types/tixfly';
 
 type AudienceScale = 'small' | 'medium' | 'large';
 
@@ -82,6 +89,17 @@ export function CreateEventPage() {
   const [category, setCategory] = useState<EventCategory>('Music & Concerts');
   const [format, setFormat] = useState<EventFormat>('offline');
   const [scale, setScale] = useState<AudienceScale>('medium');
+  const [checkoutFields, setCheckoutFields] = useState<CustomCheckoutField[]>(() =>
+    getDefaultCheckoutFieldsForCategory('Music & Concerts'),
+  );
+
+  const handleSelectCategory = (nextCat: EventCategory) => {
+    setCategory(nextCat);
+    setCheckoutFields((prev) => {
+      const userCustomOnly = prev.filter((f) => !f.isCategoryDefault);
+      return [...getDefaultCheckoutFieldsForCategory(nextCat), ...userCustomOnly];
+    });
+  };
 
   // Step 2 (pre-filled from Organizer Registration)
   const [title, setTitle] = useState('');
@@ -330,6 +348,7 @@ export function CreateEventPage() {
         },
       ],
       terms: ['Tickets are valid for single-entry QR verification unless stated otherwise.'],
+      checkoutFields,
       feeResponsibility,
       activatedAddons: selectedAddons,
       paymentChannels: selectedPaymentChannels,
@@ -555,7 +574,7 @@ export function CreateEventPage() {
                       <button
                         key={ind.id}
                         type="button"
-                        onClick={() => setCategory(ind.name)}
+                        onClick={() => handleSelectCategory(ind.name)}
                         className={`flex flex-col items-start rounded-[16px] border p-4 text-left transition-all ${
                           active
                             ? 'border-brand bg-soft-purple/60 shadow-xs'
@@ -1010,6 +1029,25 @@ export function CreateEventPage() {
                   />
                 </label>
               </div>
+
+              {/* Unique Category-Specific & Custom Ticket Checkout Form Builder */}
+              {setupMode === 'ticketing' && (
+                <div className="border-t border-border pt-6">
+                  <div className="mb-3">
+                    <h3 className="text-base font-extrabold text-ink">
+                      Ticket Buyer Form · {category}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Each event category comes with its own unique registration fields. Customize or add your own custom buyer questions below.
+                    </p>
+                  </div>
+                  <CheckoutFormBuilder
+                    category={category}
+                    fields={checkoutFields}
+                    onChange={setCheckoutFields}
+                  />
+                </div>
+              )}
 
               {/* Live Tiered Revenue Summary synced with Calculator */}
               {setupMode === 'ticketing' && (

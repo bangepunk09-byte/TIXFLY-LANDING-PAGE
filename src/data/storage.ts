@@ -1,5 +1,6 @@
 import { INITIAL_EVENTS } from './mockEvents';
 import type {
+  CustomCheckoutField,
   EventItem,
   IssuedTicket,
   OrderRecord,
@@ -42,6 +43,22 @@ export function getEventBySlug(slug: string): EventItem | undefined {
 
 export function getEventById(id: string): EventItem | undefined {
   return loadEvents().find((e) => e.id === id);
+}
+
+export function updateEventCheckoutFields(
+  eventId: string,
+  checkoutFields: CustomCheckoutField[],
+): EventItem | undefined {
+  const events = loadEvents();
+  const idx = events.findIndex((e) => e.id === eventId);
+  if (idx === -1) return undefined;
+  const updated: EventItem = {
+    ...events[idx],
+    checkoutFields,
+  };
+  events[idx] = updated;
+  saveEvents(events);
+  return updated;
 }
 
 export function getAvailableTicketCount(event: EventItem): number {
@@ -212,6 +229,7 @@ export function markOrderPaid(orderId: string): {
         holderName: order.buyer.fullName,
         holderEmail: order.buyer.email,
         jerseySize: order.buyer.jerseySize,
+        customMeta: order.buyer.customResponses,
         status: 'valid',
         issuedAt,
         sequenceNumber: seq,

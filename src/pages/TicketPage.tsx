@@ -245,6 +245,27 @@ export function TicketPage() {
                 </div>
               </div>
 
+              {activeTicket.customMeta && activeTicket.customMeta.length > 0 && (
+                <div className="border-t border-border pt-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                    {activeTicket.eventCategory} · Pass Details
+                  </p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {activeTicket.customMeta.slice(0, 6).map((meta) => (
+                      <div
+                        key={meta.fieldId}
+                        className="rounded-xl border border-border bg-surface2/60 px-3 py-2 text-xs"
+                      >
+                        <p className="truncate text-[10px] font-bold uppercase tracking-wider text-muted">
+                          {meta.label}
+                        </p>
+                        <p className="mt-0.5 truncate font-bold text-ink">{meta.value}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {order && (
                 <div className="border-t border-border pt-4 text-xs text-muted">
                   Paid via <strong className="text-ink">{order.paymentChannel}</strong> · Single-entry QR validation active
