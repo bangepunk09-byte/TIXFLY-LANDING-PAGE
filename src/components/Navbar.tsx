@@ -268,13 +268,13 @@ export function Navbar() {
     <header
       className={`fixed inset-x-0 top-0 z-50 transition-all duration-200 ${navBarClasses}`}
     >
-      <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between gap-6 px-4 sm:px-6 lg:px-10">
+      <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:px-10">
         {/* Zone 1: Brand wordmark */}
         <Link
           to="/"
           onClick={triggerLogoReturnHome}
           aria-label="TixFly Home"
-          className="shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-full"
+          className="shrink-0 justify-self-start focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-full"
         >
           <TixFlyLogo variant={useLightText ? 'light' : 'dark'} />
         </Link>
@@ -282,7 +282,7 @@ export function Navbar() {
         {/* Zone 2: Floating rounded navigation container */}
         <nav
           aria-label="Primary navigation"
-          className={`relative hidden lg:flex h-11 items-center gap-1.5 rounded-full px-2 transition-colors duration-200 ${centerPillClasses}`}
+          className={`relative hidden lg:flex lg:justify-self-center h-11 items-center gap-1.5 rounded-full px-2 transition-colors duration-200 ${centerPillClasses}`}
         >
           {/* Solutions */}
           <div
@@ -373,7 +373,7 @@ export function Navbar() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 6 }}
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute left-0 top-full mt-3 w-[360px] rounded-[24px] border border-border bg-surface p-2 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.18)]"
+                  className="absolute left-0 top-full mt-3 max-h-[78vh] w-[368px] overflow-y-auto rounded-[24px] border border-border bg-surface p-2 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.18)]"
                 >
                   <div className="space-y-0.5">
                     {TIXFLY_PRODUCTS.map((product) => (
@@ -398,7 +398,11 @@ export function Navbar() {
                       to="/products"
                       className="flex items-center justify-between rounded-[14px] px-4 py-2 text-xs font-bold text-brand transition-colors hover:bg-soft-purple dark:text-lime"
                     >
-                      <span>{isId ? 'Lihat Semua 7 Produk' : 'View All 7 Products'}</span>
+                      <span>
+                        {isId
+                          ? `Lihat Semua ${TIXFLY_PRODUCTS.length} Produk`
+                          : `View All ${TIXFLY_PRODUCTS.length} Products`}
+                      </span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </div>
@@ -494,8 +498,8 @@ export function Navbar() {
           </Link>
         </nav>
 
-        {/* Zone 3: Right actions — circular wipe theme switcher + EN/ID flag switcher + Log In or Account Avatar pill */}
-        <div className="hidden lg:flex items-center gap-2 shrink-0">
+        {/* Zone 3: Right actions — circular wipe theme switcher + EN/ID flag switcher + Log In or circular Account Avatar */}
+        <div className="hidden lg:flex lg:justify-self-end items-center gap-2 shrink-0">
           <ThemeToggleButton
             isDark={isDark}
             onToggle={toggleTheme}
@@ -508,11 +512,13 @@ export function Navbar() {
                 type="button"
                 onClick={() => setAccountOpen((prev) => !prev)}
                 aria-expanded={accountOpen}
-                className={`inline-flex h-11 items-center gap-2.5 rounded-full pl-1.5 pr-4 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-200 ${
+                aria-label={displayName}
+                title={displayName}
+                className={`inline-flex h-11 w-11 items-center justify-center rounded-full shrink-0 transition-all duration-200 ${
                   useLightText
                     ? 'border border-white/30 bg-white/20 text-white backdrop-blur-md hover:bg-white/30'
                     : 'border border-border bg-surface text-ink shadow-xs hover:border-brand/50'
-                }`}
+                } ${accountOpen ? 'ring-2 ring-lime/60' : ''}`}
               >
                 {organizer.avatarUrl && !avatarFailed ? (
                   <img
@@ -527,12 +533,6 @@ export function Navbar() {
                     {avatarInitials}
                   </span>
                 )}
-                <span className="max-w-[140px] truncate">{displayName}</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 opacity-80 transition-transform duration-150 ${
-                    accountOpen ? 'rotate-180' : ''
-                  }`}
-                />
               </button>
 
               <AnimatePresence>
@@ -694,7 +694,9 @@ export function Navbar() {
                       to="/products"
                       className="rounded-full px-3.5 py-2 text-xs font-bold text-brand dark:text-lime"
                     >
-                      {isId ? 'Semua 7 Produk →' : 'All 7 Products →'}
+                      {isId
+                        ? `Semua ${TIXFLY_PRODUCTS.length} Produk →`
+                        : `All ${TIXFLY_PRODUCTS.length} Products →`}
                     </Link>
                   </div>
                 )}

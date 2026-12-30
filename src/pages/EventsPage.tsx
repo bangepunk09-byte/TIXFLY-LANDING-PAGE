@@ -16,8 +16,8 @@ import {
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EventCard } from '../components/EventCard';
-import { EventCover } from '../components/EventCover';
 import { PillDropdown } from '../components/PillDropdown';
+import { preloadImages } from '../components/SmoothImage';
 import { INDUSTRIES } from '../data/mockEvents';
 import { formatIDR } from '../data/pricingConfig';
 import { loadEvents, loadTickets } from '../data/storage';
@@ -42,6 +42,7 @@ export function EventsPage() {
   const [priceRange, setPriceRange] = useState<PriceRange>('all');
   const [sortBy, setSortBy] = useState<SortOption>('popular');
   const [bannerIdx, setBannerIdx] = useState(0);
+  const [bannerDir, setBannerDir] = useState<1 | -1>(1);
   const [bannerPaused, setBannerPaused] = useState(false);
   const [ticketsDrawerOpen, setTicketsDrawerOpen] = useState(false);
 
@@ -61,20 +62,38 @@ export function EventsPage() {
   const activeBanner =
     featuredBanners[bannerIdx % Math.max(1, featuredBanners.length)] ?? events[0];
 
+  // Preload all featured banner images immediately so every transition is zero-flicker
+  useEffect(() => {
+    preloadImages(
+      featuredBanners
+        .map((b) => b.coverImage)
+        .filter((src): src is string => Boolean(src)),
+    );
+  }, [featuredBanners]);
+
   useEffect(() => {
     if (bannerPaused || featuredBanners.length <= 1) return;
     const timer = window.setInterval(() => {
+      setBannerDir(1);
       setBannerIdx((prev) => (prev + 1) % featuredBanners.length);
     }, 6000);
     return () => window.clearInterval(timer);
   }, [bannerPaused, featuredBanners.length]);
 
   const goPrevBanner = () => {
+    setBannerDir(-1);
     setBannerIdx((prev) => (prev - 1 + featuredBanners.length) % featuredBanners.length);
   };
 
   const goNextBanner = () => {
+    setBannerDir(1);
     setBannerIdx((prev) => (prev + 1) % featuredBanners.length);
+  };
+
+  const goToBanner = (idx: number) => {
+    if (idx === bannerIdx) return;
+    setBannerDir(idx > bannerIdx ? 1 : -1);
+    setBannerIdx(idx);
   };
 
   const cities = useMemo(
@@ -180,27 +199,65 @@ export function EventsPage() {
               onMouseLeave={() => setBannerPaused(false)}
               className="group relative h-[260px] w-full overflow-hidden rounded-[22px] border border-white/15 bg-[#1C1642] shadow-[0_22px_50px_-18px_rgba(0,0,0,0.6)] sm:h-[330px] sm:rounded-[26px] lg:h-[390px]"
             >
-              {/* Full-bleed Event Banner Artwork */}
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeBanner.id}
-                  initial={{ opacity: 0.25, scale: 1.02 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0.25 }}
-                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute inset-0"
-                >
-                  <EventCover event={activeBanner} aspectClassName="h-full w-full" />
-                </motion.div>
-              </AnimatePresence>
+              {/* Seamless Overlapping Banner Artwork (zero-blink, preloaded crossfade + directional glide) */}
+              <div className="absolute inset-0 overflow-hidden bg-[#161136]">
+                <AnimatePresence initial={false} custom={bannerDir}>
+                  <motion.div
+                    key={activeBanner.id}
+                    custom={bannerDir}
+                    variants={{
+                      enter: (dir: number) => ({
+                        opacity: 0,
+                        x: dir > 0 ? '4%' : '-4%',
+                        scale: 1.04,
+                        zIndex: 2,
+                      }),
+                      center: {
+                        opacity: 1,
+                        x: '0%',
+                        scale: 1,
+                        zIndex: 2,
+                      },
+                      exit: (dir: number) => ({
+                        opacity: 0.35,
+                        x: dir > 0 ? '-3%' : '3%',
+                        scale: 1.01,
+                        zIndex: 1,
+                      }),
+                    }}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{
+                      duration: 0.72,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    style={{ willChange: 'transform, opacity' }}
+                    className="absolute inset-0"
+                  >
+                    {activeBanner.coverImage ? (
+                      <img
+                        src={activeBanner.coverImage}
+                        alt={activeBanner.title}
+                        loading="eager"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="h-full w-full bg-gradient-to-br from-[#2B2450] via-[#513EDD] to-[#6043E8]" />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+              </div>
 
               {/* Measured Directional Scrim for WCAG AA Contrast */}
               <div
-                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0D0922]/92 via-[#0D0922]/55 to-[#0D0922]/15"
+                className="pointer-events-none absolute inset-0 z-[5] bg-gradient-to-r from-[#0D0922]/92 via-[#0D0922]/55 to-[#0D0922]/15"
                 aria-hidden="true"
               />
               <div
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D0922]/85 via-transparent to-[#0D0922]/25"
+                className="pointer-events-none absolute inset-0 z-[5] bg-gradient-to-t from-[#0D0922]/85 via-transparent to-[#0D0922]/25"
                 aria-hidden="true"
               />
 
@@ -217,43 +274,69 @@ export function EventsPage() {
                 </button>
               </div>
 
-              {/* Main Banner Overlay Content */}
+              {/* Main Banner Overlay Content (synchronized smooth cross-glide) */}
               <div className="relative z-10 flex h-full flex-col justify-end p-5 sm:px-16 sm:py-8 lg:px-20 lg:py-10">
-                <div className="max-w-2xl">
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-white/85">
-                    <span className="text-lime">{activeBanner.category}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">{activeBanner.displayDate}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{activeBanner.city}</span>
-                  </div>
-
-                  <h1 className="mt-2 text-[clamp(1.55rem,3.4vw,2.85rem)] font-extrabold leading-[1.06] tracking-[-0.03em] text-white [text-wrap:balance]">
-                    {activeBanner.title}
-                  </h1>
-
-                  <p className="mt-2 hidden max-w-xl line-clamp-2 text-sm text-white/80 sm:block">
-                    {activeBanner.venue}, {activeBanner.city} · {activeBanner.time}
-                  </p>
-
-                  <div className="mt-4 flex flex-wrap items-center gap-4 sm:mt-5">
-                    <Link
-                      to={`/events/${activeBanner.slug}`}
-                      className="inline-flex h-10 items-center gap-2 rounded-full bg-lime px-5 text-xs font-extrabold text-black whitespace-nowrap shrink-0 transition-transform hover:opacity-95 active:scale-[0.98] sm:h-11 sm:px-6 sm:text-sm"
+                <div className="relative max-w-2xl">
+                  <AnimatePresence initial={false} mode="popLayout" custom={bannerDir}>
+                    <motion.div
+                      key={activeBanner.id}
+                      custom={bannerDir}
+                      variants={{
+                        enter: (dir: number) => ({
+                          opacity: 0,
+                          x: dir > 0 ? 20 : -20,
+                        }),
+                        center: {
+                          opacity: 1,
+                          x: 0,
+                        },
+                        exit: (dir: number) => ({
+                          opacity: 0,
+                          x: dir > 0 ? -16 : 16,
+                        }),
+                      }}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                      style={{ willChange: 'transform, opacity' }}
                     >
-                      <span>{isId ? 'Beli Tiket' : 'Buy Tickets'}</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-white/85">
+                        <span className="text-lime">{activeBanner.category}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{activeBanner.displayDate}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeBanner.city}</span>
+                      </div>
 
-                    <div className="text-xs text-white/80 sm:text-sm">
-                      <span className="text-white/65">
-                        {isId ? 'Mulai dari ' : 'From '}
-                      </span>
-                      <strong className="font-extrabold text-white tabular-nums">
-                        {formatIDR(activeBanner.startingPrice)}
-                      </strong>
-                    </div>
-                  </div>
+                      <h1 className="mt-2 text-[clamp(1.55rem,3.4vw,2.85rem)] font-extrabold leading-[1.06] tracking-[-0.03em] text-white [text-wrap:balance]">
+                        {activeBanner.title}
+                      </h1>
+
+                      <p className="mt-2 hidden max-w-xl line-clamp-2 text-sm text-white/80 sm:block">
+                        {activeBanner.venue}, {activeBanner.city} · {activeBanner.time}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap items-center gap-4 sm:mt-5">
+                        <Link
+                          to={`/events/${activeBanner.slug}`}
+                          className="inline-flex h-10 items-center gap-2 rounded-full bg-lime px-5 text-xs font-extrabold text-black whitespace-nowrap shrink-0 transition-transform hover:opacity-95 active:scale-[0.98] sm:h-11 sm:px-6 sm:text-sm"
+                        >
+                          <span>{isId ? 'Beli Tiket' : 'Buy Tickets'}</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </Link>
+
+                        <div className="text-xs text-white/80 sm:text-sm">
+                          <span className="text-white/65">
+                            {isId ? 'Mulai dari ' : 'From '}
+                          </span>
+                          <strong className="font-extrabold text-white tabular-nums">
+                            {formatIDR(activeBanner.startingPrice)}
+                          </strong>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
               </div>
 
@@ -285,7 +368,7 @@ export function EventsPage() {
                         <button
                           key={ev.id}
                           type="button"
-                          onClick={() => setBannerIdx(idx)}
+                          onClick={() => goToBanner(idx)}
                           aria-label={`${isId ? 'Tampilkan banner' : 'Show banner'} ${ev.title}`}
                           aria-current={active ? 'true' : undefined}
                           className={`h-1.5 rounded-full transition-all duration-200 ${

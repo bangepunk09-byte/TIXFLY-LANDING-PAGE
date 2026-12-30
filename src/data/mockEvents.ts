@@ -588,4 +588,17 @@ export const HERO_SLIDES = [
     featuredTitle: 'JAKARTA RUNNING FEST',
     featuredDate: '07 Mar · Sudirman Loop',
   },
+  {
+    id: 'slide-anti-forgery',
+    headline: 'Fraud-Free Ticket Exchange, Verified Instantly with Anti Forgery ID.',
+    description:
+      'Keep every event safe from scalpers and fake IDs. Detect authentic vs. forged E-KTP cards in real time through physical security features and card specifications.',
+    image: '/src/assets/images/product_handover_hero_1798520340836.jpg',
+    statValue: '99.8%',
+    statLabel: 'E-KTP Accuracy',
+    statCaption: 'Instant Anti-Forgery Verification',
+    featuredEventSlug: 'jakarta-music-festival',
+    featuredTitle: 'ANTI FORGERY ID',
+    featuredDate: 'Verified Safe Entry',
+  },
 ];

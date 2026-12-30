@@ -126,6 +126,11 @@ export function Footer() {
                   TixFly Photo Tagging
                 </Link>
               </li>
+              <li>
+                <Link to="/products/tixfly-anti-forgery-id" className="transition-colors hover:text-brand">
+                  TixFly Anti Forgery ID
+                </Link>
+              </li>
             </ul>
           </div>
 

@@ -5,6 +5,7 @@ import photoTaggingHeroImg from '../assets/images/product_phototagging_hero_1798
 import posflyHeroImg from '../assets/images/product_posfly_hero_1798517881976.jpg';
 import seatmapHeroImg from '../assets/images/product_seatmap_hero_1798517880184.jpg';
 import sportModeHeroImg from '../assets/images/product_sportmode_hero_1798517880374.jpg';
+import antiForgeryHeroImg from '../assets/images/event_creative_conf_1798460110683.jpg';
 
 export interface ProductFeature {
   title: string;
@@ -743,6 +744,98 @@ export const TIXFLY_PRODUCTS: ProductItem[] = [
       },
     ],
     relatedCaseStudy: { slug: 'jakarta-running-festival', label: 'Jakarta Running Festival' },
+  },
+  {
+    slug: 'tixfly-anti-forgery-id',
+    name: 'TixFly Anti Forgery ID',
+    subtitle: 'E-KTP Authenticity Detection & Fraud-Free Ticket Exchange',
+    heroImage: antiForgeryHeroImg,
+    heroAlt: 'Event security and ticket exchange verification counter ensuring authentic attendee identification',
+    classification: {
+      en: 'Identity Security & Anti-Fraud Module',
+      id: 'Modul Keamanan Identitas & Anti-Fraud',
+    },
+    summary: {
+      en: 'Physical identity authenticity detected in an instant. Verify genuine vs. forged E-KTP cards through physical security features and official card specifications — guaranteeing safe, fraudster-free ticket exchanges and gate entry.',
+      id: 'Keaslian fisik dari identitas, terdeteksi seketika. Deteksi keaslian E-KTP asli atau palsu lewat fitur keamanan fisik dan spesifikasi kartu secara cepat dan akurat — menjamin penukaran tiket dan akses event bebas fraudster.',
+    },
+    featuresHeading: {
+      en: 'Core Security Capabilities',
+      id: 'Kapabilitas Keamanan Inti',
+    },
+    coreValue: 'Real E-KTP Verified Instantly. Fake IDs & Ticket Fraudsters Stopped at the Counter.',
+    idealFor: ['Music & Concerts', 'Arena & Sports', 'Conference & Seminars', 'Brand Activation'],
+    features: [
+      {
+        title: 'Physical Security Feature Inspection',
+        description: {
+          en: 'Detects authentic E-KTP physical security markers including microtext patterns, Garuda emblem sheen, and polycarbonate layering in real time.',
+          id: 'Mendeteksi fitur keamanan fisik E-KTP asli termasuk pola mikroteks, kilau lambang Garuda, dan lapisan polikarbonat secara real-time.',
+        },
+      },
+      {
+        title: 'Card Specification Verification',
+        description: {
+          en: 'Validates official E-KTP dimensions, typography kerning, layout proportions, and 16-digit NIK regional & birth-date structure automatically.',
+          id: 'Memvalidasi dimensi resmi kartu, presisi tipografi, proporsi tata letak, serta struktur 16 digit NIK wilayah & tanggal lahir secara otomatis.',
+        },
+      },
+      {
+        title: 'Anti-Spoofing & Edit Detection',
+        description: {
+          en: 'Instantly flags photocopies, laminated printouts, Photoshop-edited KTP images, and smartphone screen-replay attempts used by scalpers.',
+          id: 'Langsung mendeteksi fotokopi, hasil cetak laminasi, KTP hasil editan digital, maupun foto layar HP yang sering dipakai calo atau fraudster.',
+        },
+      },
+      {
+        title: 'Biometric Face-to-ID Match',
+        description: {
+          en: 'Matches the attendee’s live face directly against the verified E-KTP portrait so only the rightful ticket owner can redeem the wristband.',
+          id: 'Mencocokkan wajah pengunjung secara langsung dengan foto pada E-KTP asli agar hanya pemilik sah tiket yang bisa menukar gelang.',
+        },
+      },
+      {
+        title: 'Safe Ticket & Wristband Exchange Lock',
+        description: {
+          en: 'Binds verified E-KTP status directly to the QR ticket redemption counter — automatically approving genuine holders and blocking duplicate or forged claims.',
+          id: 'Mengunci status E-KTP terverifikasi langsung ke loket penukaran tiket & gelang — menyetujui pemilik asli dan memblokir klaim ganda atau palsu.',
+        },
+      },
+      {
+        title: 'Real-Time Fraud Alert & Audit Log',
+        description: {
+          en: 'Records every verification outcome, blocked forgery attempt, and counter operator timestamp inside a tamper-proof event security log.',
+          id: 'Mencatat setiap hasil verifikasi, percobaan pemalsuan yang diblokir, dan waktu scan petugas dalam log keamanan event yang akurat.',
+        },
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: { en: 'Scan Physical E-KTP & Ticket QR', id: 'Scan E-KTP Fisik & QR Tiket' },
+        detail: {
+          en: 'At the ticket exchange booth, staff scan the attendee’s QR e-ticket and physical E-KTP using any camera-equipped counter device.',
+          id: 'Di loket penukaran tiket, petugas memindai QR e-ticket beserta kartu E-KTP fisik pengunjung lewat perangkat kamera loket.',
+        },
+      },
+      {
+        step: '02',
+        title: { en: 'Instant Physical & Spec Authenticity Check', id: 'Deteksi Keaslian Fisik & Spesifikasi Kartu' },
+        detail: {
+          en: 'Anti Forgery ID inspects physical security features, card specifications, anti-spoofing signals, and face match within milliseconds.',
+          id: 'Sistem Anti Forgery ID memeriksa fitur keamanan fisik, spesifikasi kartu, anti-spoofing, dan kecocokan wajah dalam hitungan milidetik.',
+        },
+      },
+      {
+        step: '03',
+        title: { en: 'Approve Genuine Holder or Block Fraudster', id: 'Setujui Pemilik Asli atau Blokir Fraudster' },
+        detail: {
+          en: 'Verified attendees receive their wristband immediately, while forged or mismatched IDs trigger an instant counter lock alert.',
+          id: 'Pengunjung terverifikasi langsung menerima gelang masuk, sementara KTP palsu atau tidak cocok otomatis diblokir di loket.',
+        },
+      },
+    ],
+    relatedCaseStudy: { slug: 'jakarta-music-festival', label: 'Jakarta Music Festival' },
   },
 ];
 

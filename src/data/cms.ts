@@ -4,6 +4,7 @@ import runningFestImg from '../assets/images/event_running_festival_179846010858
 import urbanExpoImg from '../assets/images/event_urban_expo_1798460107740.jpg';
 import wellnessFestImg from '../assets/images/event_wellness_fest_1798460109664.jpg';
 import stadiumHeroImg from '../assets/images/hero_tixfly_stadium_1798460108204.jpg';
+import handoverHeroImg from '../assets/images/product_handover_hero_1798520340836.jpg';
 import { HERO_SLIDES, PARTNER_LOGOS } from './mockEvents';
 import { pricingConfig } from './pricingConfig';
 import type { AddonConfig } from '../types/tixfly';
@@ -106,6 +107,7 @@ export const CMS_IMAGE_PRESETS = [
   { label: 'Creative Conference', url: creativeConfImg },
   { label: 'Urban Expo', url: urbanExpoImg },
   { label: 'Wellness Gathering', url: wellnessFestImg },
+  { label: 'Safe Ticket Exchange', url: handoverHeroImg },
 ] as const;
 
 export const DEFAULT_CMS_DATA: CmsData = {
@@ -113,7 +115,7 @@ export const DEFAULT_CMS_DATA: CmsData = {
     id: s.id,
     headline: s.headline,
     description: s.description,
-    image: s.image,
+    image: s.id === 'slide-anti-forgery' ? handoverHeroImg : s.image,
   })),
   siteCopy: {
     ctaHeadline: 'Ready to Create Your Next Event?',
@@ -350,11 +352,21 @@ export function loadCmsData(): CmsData {
     const raw = window.localStorage.getItem(CMS_STORAGE_KEY);
     if (!raw) return DEFAULT_CMS_DATA;
     const parsed = JSON.parse(raw) as Partial<CmsData>;
+    const parsedSlides =
+      Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0
+        ? parsed.heroSlides
+        : DEFAULT_CMS_DATA.heroSlides;
+
+    const antiForgeryDefault = DEFAULT_CMS_DATA.heroSlides.find(
+      (s) => s.id === 'slide-anti-forgery',
+    );
+    const mergedHeroSlides =
+      antiForgeryDefault && !parsedSlides.some((s) => s.id === 'slide-anti-forgery')
+        ? [...parsedSlides, antiForgeryDefault]
+        : parsedSlides;
+
     return {
-      heroSlides:
-        Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0
-          ? parsed.heroSlides
-          : DEFAULT_CMS_DATA.heroSlides,
+      heroSlides: mergedHeroSlides,
       siteCopy: {
         ...DEFAULT_CMS_DATA.siteCopy,
         ...(parsed.siteCopy ?? {}),

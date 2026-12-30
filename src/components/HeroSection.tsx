@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, ChevronLeft, ChevronRight, Compass } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Compass, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCmsData } from '../hooks/useCmsData';
 import { localizeDefaultHeroSlide, useLanguage } from '../lib/i18n';
@@ -164,6 +164,15 @@ export function HeroSection() {
               <span>{isId ? 'Jelajahi Event' : 'Explore Events'}</span>
               <Compass className="h-4 w-4" aria-hidden="true" />
             </button>
+            {slide?.id === 'slide-anti-forgery' && (
+              <Link
+                to="/products/tixfly-anti-forgery-id"
+                className="inline-flex h-12 items-center gap-2 rounded-full border border-lime/45 bg-white/15 px-6 text-sm font-bold text-lime backdrop-blur-md transition-all duration-200 hover:bg-lime hover:text-black active:scale-[0.98]"
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <span>{isId ? 'Coba Anti Forgery ID' : 'Explore Anti Forgery ID'}</span>
+              </Link>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5">

@@ -138,6 +138,26 @@ export function localizeDefaultHeroSlide(
 ): { headline: string; description: string } {
   if (!isId) return { headline: slide.headline, description: slide.description };
   const MAP: Record<string, { headline: string; description: string }> = {
+    'Own Your Platform, Expand Your Audience, Scale Your Growth.': {
+      headline: 'Miliki Platform Sendiri, Perluas Audiens, Tumbuhkan Event Anda.',
+      description:
+        'Ekosistem berbasis data untuk ticketing, engagement audiens, dan operasional event dalam satu tempat.',
+    },
+    'Move Ten Thousand Guests Through Every Gate Without Friction.': {
+      headline: 'Akses Masuk Lancar untuk Puluhan Ribu Pengunjung Tanpa Hambatan.',
+      description:
+        'Validasi QR super cepat, routing multi-zona, dan pantauan penjualan real-time yang dirancang untuk konser & festival.',
+    },
+    'Race Day Check-In, Jersey Packs, and Bag Drop in One Flow.': {
+      headline: 'Check-In Lomba, Pengambilan Jersey, dan Bag Drop dalam Satu Alur.',
+      description:
+        'Berikan pengalaman terhubung bagi pelari dan sponsor mulai dari registrasi online hingga garis finis.',
+    },
+    'Fraud-Free Ticket Exchange, Verified Instantly with Anti Forgery ID.': {
+      headline: 'Penukaran Tiket Aman Tanpa Fraudster, Terverifikasi Anti Forgery ID.',
+      description:
+        'Jamin keamanan event Anda dari calo dan identitas palsu. Deteksi keaslian fisik E-KTP asli atau palsu seketika lewat fitur keamanan fisik dan spesifikasi kartu.',
+    },
     'One Ecosystem for Ticketing and Every Event Experience.': {
       headline: 'Satu Ekosistem untuk Tiket dan Setiap Pengalaman Event.',
       description:

@@ -9,6 +9,7 @@ import {
   Grid2x2,
   Layers,
   LayoutGrid,
+  ShieldCheck,
   Sparkles,
   Store,
   Timer,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Link, useParams } from 'react-router-dom';
+import { AntiForgeryLiveDemo } from '../components/AntiForgeryLiveDemo';
 import { GamificationLiveDemo } from '../components/GamificationLiveDemo';
 import { HandoverLiveDemo } from '../components/HandoverLiveDemo';
 import { PhotoTaggingLiveDemo } from '../components/PhotoTaggingLiveDemo';
@@ -39,6 +41,8 @@ function getProductIcon(slug: string) {
       return ArrowLeftRight;
     case 'tixfly-photo-tagging':
       return Camera;
+    case 'tixfly-anti-forgery-id':
+      return ShieldCheck;
     case 'posfly':
     default:
       return Store;
@@ -72,13 +76,13 @@ export function ProductPage() {
               </p>
               <h1 className="mt-2 text-[clamp(2.15rem,4vw,3.35rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink">
                 {isId
-                  ? 'Satu Ekosistem Event, Tujuh Modul Produk Terhubung.'
-                  : 'One Event Ecosystem, Seven Connected Products.'}
+                  ? 'Satu Ekosistem Event, Delapan Modul Produk Terhubung.'
+                  : 'One Event Ecosystem, Eight Connected Products.'}
               </h1>
               <p className="mt-3 text-base leading-relaxed text-muted sm:text-lg">
                 {isId
-                  ? 'Mulai dari ticketing inti, lalu aktifkan pembayaran cashless, gamifikasi, operasi event olahraga, denah kursi, POS tenant, serah terima tiket resmi, hingga AI photo tagging.'
-                  : 'Start with core ticketing, then activate cashless wallets, gamification, sports event operations, seatmaps, event POS, verified ticket handover, and AI photo tagging.'}
+                  ? 'Mulai dari ticketing inti, lalu aktifkan pembayaran cashless, gamifikasi, operasi event olahraga, denah kursi, POS tenant, serah terima tiket resmi, AI photo tagging, hingga deteksi E-KTP Anti Forgery ID.'
+                  : 'Start with core ticketing, then activate cashless wallets, gamification, sports event operations, seatmaps, event POS, verified ticket handover, AI photo tagging, and Anti Forgery ID verification.'}
               </p>
             </div>
 
@@ -356,6 +360,7 @@ export function ProductPage() {
             {activeProduct.slug === 'tixfly-handover' && <HandoverLiveDemo />}
             {activeProduct.slug === 'tixfly-photo-tagging' && <PhotoTaggingLiveDemo />}
             {activeProduct.slug === 'tixfly-seatmap' && <SeatmapLiveDemo />}
+            {activeProduct.slug === 'tixfly-anti-forgery-id' && <AntiForgeryLiveDemo />}
 
             {/* Core Capabilities Grid */}
             <section className="mt-12">
@@ -527,7 +532,11 @@ export function ProductPage() {
                     to="/products"
                     className="inline-flex h-12 items-center gap-2 rounded-full border border-white/30 bg-white/10 px-6 text-sm font-semibold text-white whitespace-nowrap backdrop-blur-xs transition-colors hover:bg-white/20"
                   >
-                    <span>{isId ? 'Lihat Semua 7 Produk' : 'View All 7 Products'}</span>
+                    <span>
+                      {isId
+                        ? `Lihat Semua ${TIXFLY_PRODUCTS.length} Produk`
+                        : `View All ${TIXFLY_PRODUCTS.length} Products`}
+                    </span>
                   </Link>
                 </div>
               </div>
