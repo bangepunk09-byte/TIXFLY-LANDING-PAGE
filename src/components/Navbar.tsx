@@ -498,8 +498,25 @@ export function Navbar() {
           </Link>
         </nav>
 
-        {/* Zone 3: Right actions — circular wipe theme switcher + EN/ID flag switcher + Log In or circular Account Avatar */}
+        {/* Zone 3: Right actions — Live Event Simulator + theme switcher + EN/ID flag switcher + Log In or circular Account Avatar */}
         <div className="hidden lg:flex lg:justify-self-end items-center gap-2 shrink-0">
+          <Link
+            to="/simulator"
+            aria-label={isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}
+            title={isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}
+            className={`inline-flex h-11 w-11 xl:w-auto items-center justify-center gap-1.5 rounded-full xl:px-4 text-[13px] font-bold whitespace-nowrap shrink-0 transition-all duration-200 ${
+              location.pathname === '/simulator'
+                ? 'bg-lime text-black shadow-[0_6px_18px_-6px_rgba(198,255,52,0.55)]'
+                : useLightText
+                  ? 'border border-lime/55 bg-lime/15 text-lime backdrop-blur-md hover:border-lime hover:bg-lime hover:text-black'
+                  : 'border border-brand/25 bg-soft-purple/80 text-brand hover:border-brand hover:bg-brand hover:text-white dark:border-lime/40 dark:bg-lime/15 dark:text-lime dark:hover:border-lime dark:hover:bg-lime dark:hover:text-black'
+            }`}
+          >
+            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="hidden xl:inline">
+              {isId ? 'Simulasi Event' : 'Live Simulator'}
+            </span>
+          </Link>
           <ThemeToggleButton
             isDark={isDark}
             onToggle={toggleTheme}
@@ -575,13 +592,6 @@ export function Navbar() {
                         <PlusCircle className="h-4 w-4 text-brand dark:text-lime" />
                         <span>{isId ? 'Buat Event Baru' : 'Create New Event'}</span>
                       </Link>
-                      <Link
-                        to="/simulator"
-                        className="flex items-center gap-2.5 rounded-[14px] bg-soft-purple/60 px-3.5 py-2.5 text-sm font-bold text-brand transition-colors hover:bg-brand hover:text-white dark:bg-lime/12 dark:text-lime dark:hover:bg-lime dark:hover:text-black"
-                      >
-                        <Sparkles className="h-4 w-4 shrink-0" />
-                        <span>{isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}</span>
-                      </Link>
                     </div>
 
                     <div className="border-t border-border pt-1.5">
@@ -612,6 +622,20 @@ export function Navbar() {
 
         {/* Mobile controls */}
         <div className="flex items-center gap-2 lg:hidden">
+          <Link
+            to="/simulator"
+            aria-label={isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}
+            title={isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}
+            className={`inline-flex h-11 w-11 items-center justify-center rounded-full shrink-0 transition-all duration-200 ${
+              location.pathname === '/simulator'
+                ? 'bg-lime text-black'
+                : useLightText
+                  ? 'border border-lime/55 bg-lime/15 text-lime backdrop-blur-md hover:bg-lime hover:text-black'
+                  : 'border border-brand/25 bg-soft-purple/80 text-brand dark:border-lime/40 dark:bg-lime/15 dark:text-lime'
+            }`}
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          </Link>
           <ThemeToggleButton
             isDark={isDark}
             onToggle={toggleTheme}
