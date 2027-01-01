@@ -1701,6 +1701,9 @@ export function buildVoxelSeaIslet(
     opacity: 0.86,
   });
   foamMat.depthWrite = false;
+  foamMat.polygonOffset = true;
+  foamMat.polygonOffsetFactor = -1;
+  foamMat.polygonOffsetUnits = -1;
   const foamSegs = 10;
   for (let i = 0; i < foamSegs; i++) {
     const ang = (i / foamSegs) * Math.PI * 2;
@@ -1798,6 +1801,9 @@ export function buildFloatingIslandUnderbelly(
   const cellD = (halfD * 2) / countZ;
   const spanY = Math.max(0.95, topY - waterY);
 
+  const avoidWaterPlane = (y: number, minGap = 0.16) =>
+    Math.abs(y - waterY) < minGap ? (y >= waterY ? waterY + minGap : waterY - minGap) : y;
+
   const placeEdgeCliff = (
     cx: number,
     cz: number,
@@ -1808,9 +1814,10 @@ export function buildFloatingIslandUnderbelly(
     idx: number,
     edgeBias: number,
   ) => {
-    // Distinct staggered topY strictly below topY so columns NEVER touch the island rim or each other!
-    const colTopY = topY - 0.04 - (idx % 3) * 0.09;
-    const drop = Math.max(0.75, spanY * (0.78 + rand() * 0.34 + edgeBias * 0.22));
+    // Distinct staggered topY strictly below topY and clear of waterY so columns NEVER coplanar-fight!
+    const colTopY = avoidWaterPlane(topY - 0.04 - (idx % 3) * 0.09, 0.14);
+    const minSubmergedDrop = colTopY - (waterY - 0.48);
+    const drop = Math.max(0.78, minSubmergedDrop, spanY * (0.86 + rand() * 0.34 + edgeBias * 0.22));
     const bottomY = colTopY - drop;
     const col = cliffColors[(idx + Math.floor(rand() * 2)) % cliffColors.length];
     addLegoBrick(parent, tracker, mats, cx, bottomY, cz, bw, drop, bd, col, {
@@ -1823,7 +1830,7 @@ export function buildFloatingIslandUnderbelly(
     if (rand() > 0.38) {
       const toothThick = 0.44 + rand() * 0.28;
       const toothH = Math.max(0.45, drop * (0.36 + rand() * 0.26));
-      const toothTopY = colTopY - 0.2 - rand() * 0.24;
+      const toothTopY = avoidWaterPlane(colTopY - 0.2 - rand() * 0.24, 0.14);
       const tw = outDirX !== 0 ? toothThick : Math.max(0.6, bw * 0.52);
       const td = outDirZ !== 0 ? toothThick : Math.max(0.6, bd * 0.52);
       const tx = cx + outDirX * (bw * 0.5 + toothThick * 0.5 + 0.02);
@@ -1870,8 +1877,8 @@ export function buildFloatingIslandUnderbelly(
     [halfW + cornerSize * 0.5 + 0.08, halfD + cornerSize * 0.5 + 0.08, 4],
   ];
   for (const [cx, cz, idx] of corners) {
-    const colTopY = topY - 0.14 - (idx % 2) * 0.08;
-    const drop = Math.max(0.75, spanY * (0.85 + rand() * 0.25));
+    const colTopY = avoidWaterPlane(topY - 0.14 - (idx % 2) * 0.08, 0.14);
+    const drop = Math.max(0.78, colTopY - (waterY - 0.48), spanY * (0.88 + rand() * 0.25));
     addLegoBrick(
       parent,
       tracker,
@@ -1887,9 +1894,9 @@ export function buildFloatingIslandUnderbelly(
     );
   }
 
-  // 2. Stepped central tapering pedestal tiers strictly BELOW the island plinth skirt
-  const tierStartY = topY - 0.88;
-  const depthTotal = Math.max(2.2, tierStartY - waterY + 1.35);
+  // 2. Stepped central tapering pedestal tiers tucked cleanly BELOW the island plinth & NEVER coplanar with waterY
+  const tierStartY = avoidWaterPlane(topY - 0.36, 0.2);
+  const depthTotal = Math.max(2.2, tierStartY - waterY + 1.55);
   const tiers = [
     { scaleW: 0.9, scaleD: 0.9, yOff: 0.34, col: TIX_LEGO.TERRACOTTA },
     { scaleW: 0.72, scaleD: 0.72, yOff: 0.68, col: TIX_LEGO.TERRACOTTA_DARK },
@@ -1897,7 +1904,7 @@ export function buildFloatingIslandUnderbelly(
   ];
   let prevY = tierStartY;
   for (const t of tiers) {
-    const targetY = tierStartY - depthTotal * t.yOff;
+    const targetY = avoidWaterPlane(tierStartY - depthTotal * t.yOff, 0.18);
     const h = Math.max(0.38, prevY - targetY);
     addLegoBrick(
       parent,
@@ -1923,13 +1930,16 @@ export function buildFloatingIslandUnderbelly(
     opacity: 0.84,
   });
   foamMat.depthWrite = false;
+  foamMat.polygonOffset = true;
+  foamMat.polygonOffsetFactor = -1;
+  foamMat.polygonOffsetUnits = -1;
   const foamPad = 2.65;
   const foamStride = 2.5;
   let fIdx = 0;
   for (let x = -halfW - 1.2; x <= halfW + 1.2; x += foamStride) {
     const wF = 1.65 + rand() * 0.45;
     const dF = 0.68 + rand() * 0.42;
-    const fy = waterY + 0.04 + (fIdx % 4) * 0.008;
+    const fy = waterY + 0.052 + (fIdx % 4) * 0.008;
     const mFront = new THREE.Mesh(mats.getBoxGeo(wF, 0.05, dF), foamMat);
     mFront.position.set(x, fy, halfD + foamPad + (rand() - 0.5) * 0.35);
     const mBack = new THREE.Mesh(mats.getBoxGeo(wF, 0.05, dF), foamMat);
@@ -1940,7 +1950,7 @@ export function buildFloatingIslandUnderbelly(
   for (let z = -halfD - 1.2; z <= halfD + 1.2; z += foamStride) {
     const dF = 1.65 + rand() * 0.45;
     const wF = 0.68 + rand() * 0.42;
-    const fy = waterY + 0.042 + (fIdx % 4) * 0.008;
+    const fy = waterY + 0.054 + (fIdx % 4) * 0.008;
     const mLeft = new THREE.Mesh(mats.getBoxGeo(wF, 0.05, dF), foamMat);
     mLeft.position.set(-halfW - foamPad + (rand() - 0.5) * 0.35, fy, z);
     const mRight = new THREE.Mesh(mats.getBoxGeo(wF, 0.05, dF), foamMat);

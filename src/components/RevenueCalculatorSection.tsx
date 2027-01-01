@@ -26,8 +26,7 @@ interface TierRow {
 type FeeBearer = 'organizer' | 'buyer';
 
 const INITIAL_TIERS: TierRow[] = [
-  { id: 'tier-1', name: 'Early Bird', price: '85000', quantity: '150' },
-  { id: 'tier-2', name: 'General Admission', price: '150000', quantity: '200' },
+  { id: 'tier-1', name: '', price: '', quantity: '' },
 ];
 
 export function RevenueCalculatorSection() {
@@ -82,9 +81,9 @@ export function RevenueCalculatorSection() {
       ...tiers,
       {
         id: `tier-${Date.now()}-${nextIndex}`,
-        name: nextIndex === 3 ? 'VIP Pass' : `Tier ${nextIndex}`,
-        price: nextIndex === 3 ? '350000' : '100000',
-        quantity: nextIndex === 3 ? '80' : '100',
+        name: '',
+        price: '',
+        quantity: '',
       },
     ];
     setTiers(nextTiers);
@@ -149,7 +148,7 @@ export function RevenueCalculatorSection() {
             className="inline-flex h-10 items-center gap-2 self-start rounded-full border border-border bg-surface2/70 px-4 text-xs font-semibold text-ink transition-colors hover:border-brand hover:text-brand sm:self-auto"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{isId ? 'Reset Contoh' : 'Reset Example'}</span>
+            <span>{isId ? 'Kosongkan' : 'Clear All'}</span>
           </button>
         </ScrollReveal>
 
@@ -200,7 +199,11 @@ export function RevenueCalculatorSection() {
                         type="text"
                         value={tier.name}
                         onChange={(e) => updateTier(tier.id, 'name', e.target.value)}
-                        placeholder={`Ticket Tier ${idx + 1}`}
+                        placeholder={
+                          isId
+                            ? `Kategori Tiket ${idx + 1} (mis. Early Bird)`
+                            : `Ticket Category ${idx + 1} (e.g. Early Bird)`
+                        }
                         aria-label={`Ticket tier ${idx + 1} name`}
                         className="h-10 w-full rounded-[12px] border border-border bg-surface px-3.5 text-sm font-semibold text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none"
                       />

@@ -441,6 +441,16 @@ function buildSinglePurpleFnbTent(
   vendor.group.rotation.y = 0.08;
   tent.add(vendor.group);
 
+  // Invisible hit proxy for instant direct 3D clicking on any F&B tent
+  const hitProxy = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(2.55, 2.75, 2.55)),
+    tracker.trackMat(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  hitProxy.position.set(0, 1.38, 0);
+  hitProxy.userData.fnbTenant = spec;
+  tent.add(hitProxy);
+  tent.userData.fnbHitProxy = hitProxy;
+
   return tent;
 }
 
@@ -456,7 +466,7 @@ export function addSixPurpleFnbTenants(
   faceTex: THREE.CanvasTexture,
   maxAnisotropy: number,
   groundY = 0.42,
-): void {
+): THREE.Object3D[] {
   // Sleek symmetrical dining patio strips beneath the West (3) & East (3) F&B courts
   [-8.4, 8.4].forEach((cx) => {
     mats.addContactShadow(worldGroup, cx, groundY, 10.8, 8.9, 3.05, 0.42);
@@ -479,11 +489,16 @@ export function addSixPurpleFnbTenants(
     obstacles.addBox(cx, 10.8, 7.6, 2.0, 0.12);
   });
 
+  const hitTargets: THREE.Object3D[] = [];
   FNB_TENANTS.forEach((spec, idx) => {
     const tent = buildSinglePurpleFnbTent(spec, tracker, mats, faceTex, maxAnisotropy, idx);
     tent.position.set(spec.x, groundY + 0.08, spec.z);
     worldGroup.add(tent);
+    if (tent.userData.fnbHitProxy instanceof THREE.Object3D) {
+      hitTargets.push(tent.userData.fnbHitProxy);
+    }
   });
+  return hitTargets;
 }
 
 /**

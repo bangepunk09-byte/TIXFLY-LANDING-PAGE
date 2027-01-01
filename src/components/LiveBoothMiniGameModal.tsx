@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
@@ -32,10 +33,18 @@ import {
   type SpenderLeaderboardEntry,
 } from '../lib/liveEventStore';
 import { FNB_TENANTS, type FnbTenantSpec } from './legoVenueSurroundings';
-import { AntiForgeryLiveDemo } from './AntiForgeryLiveDemo';
-import { HandoverLiveDemo } from './HandoverLiveDemo';
-import { PhotoTaggingLiveDemo } from './PhotoTaggingLiveDemo';
-import { SeatmapLiveDemo } from './SeatmapLiveDemo';
+const GameAntiForgeryMini = lazyWithRetry(() =>
+  import('./GameAntiForgeryMini').then((m) => ({ default: m.GameAntiForgeryMini })),
+);
+const GameHandoverMini = lazyWithRetry(() =>
+  import('./GameHandoverMini').then((m) => ({ default: m.GameHandoverMini })),
+);
+const GamePhotoTaggingMini = lazyWithRetry(() =>
+  import('./GamePhotoTaggingMini').then((m) => ({ default: m.GamePhotoTaggingMini })),
+);
+const GameSeatmapMini = lazyWithRetry(() =>
+  import('./GameSeatmapMini').then((m) => ({ default: m.GameSeatmapMini })),
+);
 import {
   AnalyticsMiniGame,
   BagDropMiniGame,
@@ -384,6 +393,15 @@ export function LiveBoothMiniGameModal({
   const isId = langId === 'id';
   const mod = moduleId ? GAME_MODULES[moduleId] : null;
   const isVerifiedSignedIn = Boolean(user && user.emailVerified);
+  const [pickedFnbTenant, setPickedFnbTenant] = useState<FnbTenantSpec | null>(
+    activeFnbTenant ?? null,
+  );
+
+  useEffect(() => {
+    setPickedFnbTenant(activeFnbTenant ?? null);
+  }, [activeFnbTenant, isOpen, moduleId]);
+
+  const effectiveFnbTenant = pickedFnbTenant ?? activeFnbTenant ?? null;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -394,19 +412,19 @@ export function LiveBoothMiniGameModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
-  const headerTitle = activeFnbTenant
-    ? `${activeFnbTenant.name} · POSFly`
+  const headerTitle = effectiveFnbTenant
+    ? `${effectiveFnbTenant.name} · POSFly`
     : mod?.shortName ?? '';
-  const headerSub = activeFnbTenant
-    ? activeFnbTenant.sub
+  const headerSub = effectiveFnbTenant
+    ? effectiveFnbTenant.sub
     : mod?.categoryLabel[langId] ?? '';
 
   const isGateTicketMode =
-    !activeFnbTenant && (moduleId === 'qrCheckin' || moduleId === 'multipleGates');
+    !effectiveFnbTenant && (moduleId === 'qrCheckin' || moduleId === 'multipleGates');
 
   return (
     <AnimatePresence>
-      {isOpen && (activeFnbTenant || (mod && moduleId)) && (
+      {isOpen && (effectiveFnbTenant || (mod && moduleId)) && (
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-5"
           role="dialog"
@@ -461,12 +479,12 @@ export function LiveBoothMiniGameModal({
                 <div className="flex items-center gap-2">
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wide uppercase ${
-                      activeFnbTenant
+                      effectiveFnbTenant
                         ? 'bg-[#F06529] text-white'
                         : 'bg-[#B6F51B] text-[#0F0D24]'
                     }`}
                   >
-                    {activeFnbTenant ? 'F&B TENANT' : 'LIVE EVENT'}
+                    {effectiveFnbTenant ? 'F&B BOOTH' : 'LIVE EVENT'}
                   </span>
                   <span className="text-xs font-semibold text-white/60">{headerSub}</span>
                 </div>
@@ -533,12 +551,13 @@ export function LiveBoothMiniGameModal({
                     </span>
                   </button>
                 </div>
-              ) : activeFnbTenant ? (
+              ) : effectiveFnbTenant ? (
                 <PosFlyCashierMiniGame
                   user={user}
                   isId={isId}
                   currentSpend={mySpender?.totalSpendIdr ?? 0}
-                  tenant={activeFnbTenant}
+                  tenant={effectiveFnbTenant}
+                  onSelectTenant={setPickedFnbTenant}
                 />
               ) : moduleId ? (
                 <LiveBoothBody
@@ -553,6 +572,7 @@ export function LiveBoothMiniGameModal({
                   gatePass={gatePass}
                   gatePassLoading={gatePassLoading}
                   onResetGatePass={onResetGatePass}
+                  onSelectTenant={setPickedFnbTenant}
                   onClose={onClose}
                 />
               ) : null}
@@ -577,6 +597,7 @@ function LiveBoothBody({
   gatePass,
   gatePassLoading,
   onResetGatePass,
+  onSelectTenant,
   onClose,
 }: {
   moduleId: GameModuleId;
@@ -590,6 +611,7 @@ function LiveBoothBody({
   gatePass: GatePassDoc | null;
   gatePassLoading: boolean;
   onResetGatePass?: () => Promise<void>;
+  onSelectTenant: (tenant: FnbTenantSpec) => void;
   onClose: () => void;
 }) {
   if (moduleId === 'gamification') {
@@ -606,6 +628,7 @@ function LiveBoothBody({
       <PosFlyMerchantHub
         isId={isId}
         currentSpend={mySpender?.totalSpendIdr ?? 0}
+        onSelectTenant={onSelectTenant}
         onClose={onClose}
       />
     );
@@ -635,14 +658,18 @@ function LiveBoothBody({
   ) {
     return (
       <div className="space-y-4">
-        <div className="overflow-hidden rounded-2xl bg-white text-slate-900">
-          <div className="p-2 sm:p-3">
-            {moduleId === 'antiForgery' && <AntiForgeryLiveDemo />}
-            {moduleId === 'handover' && <HandoverLiveDemo />}
-            {moduleId === 'photoTagging' && <PhotoTaggingLiveDemo />}
-            {moduleId === 'seatmap' && <SeatmapLiveDemo />}
-          </div>
-        </div>
+        <Suspense
+          fallback={
+            <div className="flex min-h-[220px] items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-xs font-semibold text-white/60">
+              {isId ? 'Memuat simulator...' : 'Loading simulator...'}
+            </div>
+          }
+        >
+          {moduleId === 'antiForgery' && <GameAntiForgeryMini isId={isId} />}
+          {moduleId === 'handover' && <GameHandoverMini isId={isId} />}
+          {moduleId === 'photoTagging' && <GamePhotoTaggingMini isId={isId} />}
+          {moduleId === 'seatmap' && <GameSeatmapMini isId={isId} />}
+        </Suspense>
         <ClaimBonusBar
           user={user}
           isId={isId}
@@ -790,10 +817,12 @@ function GateTicketPhoneScanPanel({
 function PosFlyMerchantHub({
   isId,
   currentSpend,
+  onSelectTenant,
   onClose,
 }: {
   isId: boolean;
   currentSpend: number;
+  onSelectTenant: (tenant: FnbTenantSpec) => void;
   onClose: () => void;
 }) {
   return (
@@ -801,45 +830,43 @@ function PosFlyMerchantHub({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F06529]/35 bg-[#F06529]/12 px-4 py-3.5">
         <div>
           <div className="text-xs font-extrabold text-[#FFB185]">
-            {isId ? 'POSFly Merchant Hub' : 'POSFly Merchant Hub'}
+            POSFly Merchant Hub
           </div>
           <p className="mt-0.5 text-xs text-white/80">
             {isId
-              ? 'Untuk melakukan pembelian F&B, jalan langsung ke salah satu dari 6 booth tenda F&B ungu di dalam arena!'
-              : 'To place an order, walk directly to any of the 6 purple F&B tents inside the arena!'}
+              ? 'Pilih tenant di bawah untuk langsung beli, atau klik langsung tenda F&B ungu di dalam arena 3D.'
+              : 'Select any tenant below to order now, or click any purple F&B booth directly inside the 3D arena.'}
           </p>
         </div>
         <div className="text-right">
           <div className="text-[10px] font-bold uppercase text-white/60">
             {isId ? 'Total Belanja Kamu' : 'Your Total Spend'}
           </div>
-          <div className="text-lg font-black text-white">{formatRp(currentSpend)}</div>
+          <div className="text-lg font-black text-white tabular-nums">{formatRp(currentSpend)}</div>
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {FNB_TENANTS.map((tenant) => (
-          <div
+          <button
             key={tenant.id}
-            className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3.5"
+            type="button"
+            onClick={() => onSelectTenant(tenant)}
+            className="group flex items-start justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3.5 text-left transition hover:border-[#F06529]/65 hover:bg-white/10"
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#6043E8]/30 text-[#D9FF7A]">
-              <Store className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-black text-white">{tenant.name}</div>
-              <div className="text-[11px] font-semibold text-white/60">{tenant.sub}</div>
-              <div className="mt-1 text-[10px] font-bold text-[#FDBA74]">
-                {tenant.x < 0
-                  ? isId
-                    ? 'Area F&B Kiri (Barat)'
-                    : 'West F&B Row'
-                  : isId
-                    ? 'Area F&B Kanan (Timur)'
-                    : 'East F&B Row'}
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#6043E8]/30 text-[#D9FF7A] transition group-hover:bg-[#F06529] group-hover:text-white">
+                <Store className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-black text-white">{tenant.name}</div>
+                <div className="truncate text-[11px] font-semibold text-white/60">{tenant.sub}</div>
+                <div className="mt-1 text-[10px] font-bold text-[#FDBA74]">
+                  {isId ? 'Pesan langsung →' : 'Order now →'}
+                </div>
               </div>
             </div>
-          </div>
+          </button>
         ))}
       </div>
 
@@ -847,10 +874,9 @@ function PosFlyMerchantHub({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex items-center gap-2 rounded-2xl bg-[#F06529] px-6 py-2.5 text-sm font-black text-white shadow-lg transition hover:brightness-110"
+          className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-5 py-2 text-xs font-bold text-white/80 transition hover:bg-white/10 hover:text-white"
         >
-          <ShoppingBag className="h-4 w-4" />
-          <span>{isId ? 'Jalan ke Booth F&B Sekarang' : 'Walk to F&B Booths'}</span>
+          <span>{isId ? 'Kembali ke Arena 3D' : 'Back to 3D Arena'}</span>
         </button>
       </div>
     </div>
@@ -862,11 +888,13 @@ function PosFlyCashierMiniGame({
   isId,
   currentSpend,
   tenant,
+  onSelectTenant,
 }: {
   user: User;
   isId: boolean;
   currentSpend: number;
   tenant: FnbTenantSpec;
+  onSelectTenant: (tenant: FnbTenantSpec) => void;
 }) {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
@@ -956,6 +984,26 @@ function PosFlyCashierMiniGame({
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {FNB_TENANTS.map((t) => {
+          const active = t.id === tenant.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => onSelectTenant(t)}
+              className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition whitespace-nowrap ${
+                active
+                  ? 'border-[#F06529] bg-[#F06529] text-white'
+                  : 'border-white/10 bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {t.name}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#F06529]/30 bg-[#F06529]/10 px-4 py-3">
           <div>

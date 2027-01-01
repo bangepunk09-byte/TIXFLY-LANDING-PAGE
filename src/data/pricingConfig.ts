@@ -321,7 +321,7 @@ export interface CalculatorDraft {
   updatedAt: number;
 }
 
-const CALCULATOR_DRAFT_KEY = 'tixfly_calculator_draft_v1';
+const CALCULATOR_DRAFT_KEY = 'tixfly_calculator_draft_v2';
 
 export function saveCalculatorDraft(draft: Omit<CalculatorDraft, 'updatedAt'>): void {
   try {

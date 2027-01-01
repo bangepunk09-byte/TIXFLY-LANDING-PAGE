@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 import {
   ArrowRight,
   Award,
@@ -11,12 +12,14 @@ import {
   ChevronUp,
   Coins,
   Compass,
+  Crosshair,
   ExternalLink,
   Eye,
   FerrisWheel,
   FileBarChart2,
   Flame,
   Footprints,
+  Gamepad2,
   LayoutGrid,
   Lock,
   LogIn,
@@ -27,6 +30,7 @@ import {
   Minimize2,
   Moon,
   Music,
+  Orbit,
   Pause,
   Pin,
   Play,
@@ -52,8 +56,7 @@ import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { useCreateEventModal } from './CreateEventModal';
 import { useAuthModal } from './LoginModal';
-import { LiveLeaderboardDrawer } from './LiveLeaderboardDrawer';
-import { MobileWalkControls } from './MobileWalkControls';
+import { GameControllerHud, GamepadLegendPopover } from './GameControllerHud';
 import { playCelebrationFanfare, spawnConfettiBurst } from '../lib/celebration';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -95,21 +98,29 @@ import {
 import { createResourceTracker, type ObstacleBox } from './legoBrickPrimitives';
 import { createVoxelSkyDome, updateProceduralMappingTime } from './proceduralVoxelMapping';
 import { createSsaoPipeline, type SsaoPipeline } from './ssaoPostProcess';
-import { EventWorldReportModal } from './EventWorldReportModal';
 import { useLiveEventAuth } from './LiveEventAuthContext';
-import {
-  getLiveEventTicketCode,
-  LiveBoothMiniGameModal,
-  MyTicketModal,
-} from './LiveBoothMiniGameModal';
 import { FNB_TENANTS, type FnbTenantSpec } from './legoVenueSurroundings';
 import {
   createFreshGatePass,
   createOrGetGatePass,
+  getLiveEventTicketCode,
   recordLiveEventPoints,
   subscribeGatePass,
   type GatePassDoc,
 } from '../lib/liveEventStore';
+
+const EventWorldReportModal = lazyWithRetry(() =>
+  import('./EventWorldReportModal').then((m) => ({ default: m.EventWorldReportModal })),
+);
+const LiveBoothMiniGameModal = lazyWithRetry(() =>
+  import('./LiveBoothMiniGameModal').then((m) => ({ default: m.LiveBoothMiniGameModal })),
+);
+const MyTicketModal = lazyWithRetry(() =>
+  import('./LiveBoothMiniGameModal').then((m) => ({ default: m.MyTicketModal })),
+);
+const LiveLeaderboardDrawer = lazyWithRetry(() =>
+  import('./LiveLeaderboardDrawer').then((m) => ({ default: m.LiveLeaderboardDrawer })),
+);
 
 interface ActiveModuleInstance {
   moduleId: GameModuleId;
@@ -258,7 +269,18 @@ export function EventWorldGame() {
   const [activeModuleTab, setActiveModuleTab] = useState<ModuleCategoryTab>('commerce');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [controlsCollapsed, setControlsCollapsed] = useState(true);
-  const [walkMode, setWalkMode] = useState(false);
+  const [navMode, setNavMode] = useState<'orbit' | 'walk' | 'drone'>('orbit');
+  const walkMode = navMode === 'walk';
+  const droneMode = navMode === 'drone';
+  const [showOnScreenSticks, setShowOnScreenSticks] = useState(true);
+  const [showGamepadLegend, setShowGamepadLegend] = useState(false);
+  const [gamepadInfo, setGamepadInfo] = useState<{ connected: boolean; name: string | null }>({
+    connected: false,
+    name: null,
+  });
+  const droneAltSpanRef = useRef<HTMLSpanElement | null>(null);
+  const droneSpeedSpanRef = useRef<HTMLSpanElement | null>(null);
+  const droneHorizonRef = useRef<HTMLDivElement | null>(null);
 
   // Interactive 3D Station Field-Case Inspection State
   const [hoveredModuleId, setHoveredModuleId] = useState<GameModuleId | null>(null);
@@ -479,16 +501,62 @@ export function EventWorldGame() {
     prevTopPointsUidRef.current = topPoints;
   }, [isId, liveUser?.uid, pointsBoard]);
 
-  const handleMobileWalkKeys = useCallback(
-    (next: { KeyW: boolean; KeyS: boolean; KeyA: boolean; KeyD: boolean }) => {
-      if (!threeHandlesRef.current) return;
-      threeHandlesRef.current.keysPressed.KeyW = next.KeyW;
-      threeHandlesRef.current.keysPressed.KeyS = next.KeyS;
-      threeHandlesRef.current.keysPressed.KeyA = next.KeyA;
-      threeHandlesRef.current.keysPressed.KeyD = next.KeyD;
-    },
-    [],
-  );
+  const handleTouchLeftStick = useCallback((x: number, y: number) => {
+    if (!threeHandlesRef.current) return;
+    threeHandlesRef.current.touchInput.moveX = x;
+    threeHandlesRef.current.touchInput.moveY = y;
+  }, []);
+
+  const handleTouchRightStick = useCallback((x: number, y: number) => {
+    if (!threeHandlesRef.current) return;
+    threeHandlesRef.current.touchInput.lookX = x;
+    threeHandlesRef.current.touchInput.lookY = y;
+  }, []);
+
+  const handleTouchAltitude = useCallback((dir: number) => {
+    if (!threeHandlesRef.current) return;
+    threeHandlesRef.current.touchInput.altDir = dir;
+  }, []);
+
+  const handleTouchBoost = useCallback((active: boolean) => {
+    if (!threeHandlesRef.current) return;
+    threeHandlesRef.current.touchInput.boost = active;
+  }, []);
+
+  useEffect(() => {
+    const syncConnectedGamepad = (announce: boolean) => {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      let found: Gamepad | null = null;
+      for (let i = 0; i < pads.length; i++) {
+        const p = pads[i];
+        if (p && p.connected) {
+          found = p;
+          if (/dualsense|ps5|wireless controller|sony/i.test(p.id)) break;
+        }
+      }
+      setGamepadInfo({
+        connected: Boolean(found),
+        name: found ? found.id.replace(/\s*\(STANDARD GAMEPAD.*?\)/i, '').trim() : null,
+      });
+      if (announce && found) {
+        toast.success(
+          isId
+            ? `Kontroler terhubung: ${found.id.slice(0, 32)}`
+            : `Controller connected: ${found.id.slice(0, 32)}`,
+        );
+      }
+    };
+
+    syncConnectedGamepad(false);
+    const onConnect = () => syncConnectedGamepad(true);
+    const onDisconnect = () => syncConnectedGamepad(false);
+    window.addEventListener('gamepadconnected', onConnect);
+    window.addEventListener('gamepaddisconnected', onDisconnect);
+    return () => {
+      window.removeEventListener('gamepadconnected', onConnect);
+      window.removeEventListener('gamepaddisconnected', onDisconnect);
+    };
+  }, [isId]);
 
   const availableModules = useMemo(() => getModulesForEventType(eventType), [eventType]);
   const availableModuleIds = useMemo(
@@ -597,7 +665,9 @@ export function EventWorldGame() {
     hoveredMapBiome,
     placedModules,
     simulationMode,
+    navMode,
     walkMode,
+    droneMode,
     controlsCollapsed,
     visibleVisitorCount,
     hoveredModuleId,
@@ -613,7 +683,9 @@ export function EventWorldGame() {
     hoveredMapBiome,
     placedModules,
     simulationMode,
+    navMode,
     walkMode,
+    droneMode,
     controlsCollapsed,
     visibleVisitorCount,
     hoveredModuleId,
@@ -642,6 +714,17 @@ export function EventWorldGame() {
     cameraGoalTarget: THREE.Vector3 | null;
     walkYaw: number;
     walkPitch: number;
+    droneVel: THREE.Vector3;
+    droneRoll: number;
+    touchInput: {
+      moveX: number;
+      moveY: number;
+      lookX: number;
+      lookY: number;
+      altDir: number;
+      boost: boolean;
+    };
+    prevGpButtons: boolean[];
     keysPressed: Record<string, boolean>;
     nightMix: number;
     builtArenaKey: string;
@@ -709,7 +792,7 @@ export function EventWorldGame() {
       if (!h || viewMode !== 'arena') return;
       const plot = BIOMES[selectedBiome].plots.find((p) => p.moduleId === moduleId);
       if (!plot) return;
-      setWalkMode(false);
+      setNavMode('orbit');
       h.cameraGoalTarget = new THREE.Vector3(plot.x, 2.75, plot.z);
       const offsetX = plot.x >= 0 ? 8.2 : -8.2;
       h.cameraGoalPos = new THREE.Vector3(
@@ -945,12 +1028,15 @@ export function EventWorldGame() {
     rebuildJabodetabekMap(langId);
   }, [langId, rebuildJabodetabekMap]);
 
-  // Handle Walk Mode toggle -> camera glide
+  // Handle Navigation Mode toggle (Orbit / Walk / Drone) -> camera glide
   useEffect(() => {
     const h = threeHandlesRef.current;
     if (!h || viewMode !== 'arena') return;
-    h.controls.enabled = !walkMode;
-    if (walkMode) {
+    h.controls.enabled = navMode === 'orbit';
+    h.droneVel.set(0, 0, 0);
+    h.droneRoll = 0;
+    h.camera.up.set(0, 1, 0);
+    if (navMode === 'walk') {
       setHoveredModuleId(null);
       setPinnedModuleId(null);
       const spawnZ = gateUnlockedRef.current ? 14.5 : 19.6;
@@ -959,11 +1045,18 @@ export function EventWorldGame() {
       h.cameraGoalTarget = null;
       h.walkYaw = 0;
       h.walkPitch = -0.04;
+    } else if (navMode === 'drone') {
+      setHoveredModuleId(null);
+      setPinnedModuleId(null);
+      h.cameraGoalPos = new THREE.Vector3(0, 13.5, 22.0);
+      h.cameraGoalTarget = null;
+      h.walkYaw = 0;
+      h.walkPitch = -0.32;
     } else {
       h.cameraGoalPos = ISO_CAM_POS.clone();
       h.cameraGoalTarget = ISO_CAM_TARGET.clone();
     }
-  }, [walkMode, viewMode]);
+  }, [navMode, viewMode]);
 
   // Initialize Three.js WebGL scene once on mount
   useEffect(() => {
@@ -1130,6 +1223,17 @@ export function EventWorldGame() {
       cameraGoalTarget: null as THREE.Vector3 | null,
       walkYaw: 0,
       walkPitch: -0.05,
+      droneVel: new THREE.Vector3(),
+      droneRoll: 0,
+      touchInput: {
+        moveX: 0,
+        moveY: 0,
+        lookX: 0,
+        lookY: 0,
+        altDir: 0,
+        boost: false,
+      },
+      prevGpButtons: new Array<boolean>(20).fill(false),
       keysPressed: {} as Record<string, boolean>,
       nightMix: 0,
       builtArenaKey: '',
@@ -1179,9 +1283,26 @@ export function EventWorldGame() {
       return null;
     };
 
+    const getHitFnbFromEvent = (e: PointerEvent): FnbTenantSpec | null => {
+      const snap = sceneStateRef.current;
+      const targets = handlesObj.worldAnim?.fnbHitTargets;
+      if (snap.viewMode !== 'arena' || !targets || targets.length === 0) {
+        return null;
+      }
+      const rect = canvas.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(targets, false);
+      if (hits.length > 0) {
+        return (hits[0].object.userData.fnbTenant as FnbTenantSpec) ?? null;
+      }
+      return null;
+    };
+
     const getHitModuleFromEvent = (e: PointerEvent): GameModuleId | null => {
       const snap = sceneStateRef.current;
-      if (snap.viewMode !== 'arena' || snap.walkMode || snap.simulationMode !== 'tixfly') {
+      if (snap.viewMode !== 'arena' || snap.navMode !== 'orbit' || snap.simulationMode !== 'tixfly') {
         return null;
       }
       hitProxiesScratch.length = 0;
@@ -1208,7 +1329,7 @@ export function EventWorldGame() {
     const onPointerDown = (e: PointerEvent) => {
       pointerDownX = e.clientX;
       pointerDownY = e.clientY;
-      if (sceneStateRef.current.viewMode === 'arena' && sceneStateRef.current.walkMode) {
+      if (sceneStateRef.current.viewMode === 'arena' && sceneStateRef.current.navMode !== 'orbit') {
         draggingLook = true;
         lastPtrX = e.clientX;
         lastPtrY = e.clientY;
@@ -1229,7 +1350,7 @@ export function EventWorldGame() {
         return;
       }
 
-      if (snap.walkMode) {
+      if (snap.navMode !== 'orbit') {
         canvas.style.cursor = 'move';
         return;
       }
@@ -1238,8 +1359,9 @@ export function EventWorldGame() {
       if (now - lastHoverCheckMs < 36) return;
       lastHoverCheckMs = now;
 
+      const hitFnb = getHitFnbFromEvent(e);
       const hitMod = getHitModuleFromEvent(e);
-      canvas.style.cursor = hitMod ? 'pointer' : 'grab';
+      canvas.style.cursor = hitMod || hitFnb ? 'pointer' : 'grab';
       if (hitMod !== snap.hoveredModuleId) {
         setHoveredModuleId(hitMod);
       }
@@ -1252,16 +1374,17 @@ export function EventWorldGame() {
     };
 
     const onWindowPointerMove = (e: PointerEvent) => {
-      if (!draggingLook || !sceneStateRef.current.walkMode) return;
+      if (!draggingLook || sceneStateRef.current.navMode === 'orbit') return;
       const dx = e.clientX - lastPtrX;
       const dy = e.clientY - lastPtrY;
       lastPtrX = e.clientX;
       lastPtrY = e.clientY;
       handlesObj.walkYaw -= dx * 0.0045;
+      const maxPitch = sceneStateRef.current.navMode === 'drone' ? 1.05 : 0.45;
       handlesObj.walkPitch = THREE.MathUtils.clamp(
         handlesObj.walkPitch - dy * 0.0035,
-        -0.45,
-        0.45,
+        -maxPitch,
+        maxPitch,
       );
     };
 
@@ -1280,13 +1403,26 @@ export function EventWorldGame() {
         return;
       }
 
-      if (snap.viewMode === 'arena' && !snap.walkMode && snap.simulationMode === 'tixfly') {
-        const hitMod = getHitModuleFromEvent(e);
-        if (hitMod) {
-          setPinnedModuleId((prev) => (prev === hitMod ? null : hitMod));
-          playProceduralChime(snap.soundEnabled, 'pin');
-        } else {
+      if (snap.viewMode === 'arena') {
+        // Direct click on any of the 6 purple F&B booths opens POSFly Cashier right away (Orbit, Walk, or Drone)
+        const hitFnb = getHitFnbFromEvent(e);
+        if (hitFnb) {
           setPinnedModuleId(null);
+          setHoveredModuleId(null);
+          setLiveGameModuleId(null);
+          setActiveFnbTenant(hitFnb);
+          playProceduralChime(snap.soundEnabled, 'pin');
+          return;
+        }
+
+        if (snap.navMode === 'orbit' && snap.simulationMode === 'tixfly') {
+          const hitMod = getHitModuleFromEvent(e);
+          if (hitMod) {
+            setPinnedModuleId((prev) => (prev === hitMod ? null : hitMod));
+            playProceduralChime(snap.soundEnabled, 'pin');
+          } else {
+            setPinnedModuleId(null);
+          }
         }
       }
     };
@@ -1313,7 +1449,7 @@ export function EventWorldGame() {
       if (
         e.code === 'KeyE' &&
         sceneStateRef.current.viewMode === 'arena' &&
-        sceneStateRef.current.walkMode
+        sceneStateRef.current.navMode !== 'orbit'
       ) {
         if (nearbyFnbRef.current) {
           e.preventDefault();
@@ -1989,94 +2125,283 @@ export function EventWorldGame() {
         }
       }
 
-      // Camera Controls (Map Orbit / Arena Orbit / Arena Walk Mode)
-      if (stateSnap.viewMode === 'arena' && stateSnap.walkMode && anim) {
-        const moveSpeed = 7.2 * delta;
-        const keys = handlesObj.keysPressed;
-        let fwd = 0;
-        let strafe = 0;
-        if (!liveGameOpenRef.current) {
-          if (keys.KeyW || keys.ArrowUp) fwd += 1;
-          if (keys.KeyS || keys.ArrowDown) fwd -= 1;
-          if (keys.KeyA || keys.ArrowLeft) strafe -= 1;
-          if (keys.KeyD || keys.ArrowRight) strafe += 1;
-        }
-
-        if (handlesObj.cameraGoalPos) {
-          camera.position.lerp(handlesObj.cameraGoalPos, 1 - Math.exp(-8 * delta));
-          if (camera.position.distanceTo(handlesObj.cameraGoalPos) < 0.15) {
-            handlesObj.cameraGoalPos = null;
+      // Poll PS5 DualSense / Standard Gamepad API (zero extra RAF loops)
+      let gpLx = 0;
+      let gpLy = 0;
+      let gpRx = 0;
+      let gpRy = 0;
+      let gpL2 = 0;
+      let gpR2 = 0;
+      let gpL1 = false;
+      let gpR1 = false;
+      if (typeof navigator.getGamepads === 'function') {
+        const pads = navigator.getGamepads();
+        let activePad: Gamepad | null = null;
+        for (let i = 0; i < pads.length; i++) {
+          const p = pads[i];
+          if (p && p.connected) {
+            activePad = p;
+            if (/dualsense|ps5|wireless controller|sony/i.test(p.id)) break;
           }
-        } else {
-          const sinY = Math.sin(handlesObj.walkYaw);
-          const cosY = Math.cos(handlesObj.walkYaw);
-          const stepX = (-sinY * fwd + cosY * strafe) * moveSpeed;
-          const stepZ = (-cosY * fwd - sinY * strafe) * moveSpeed;
-          const rawX = THREE.MathUtils.clamp(camera.position.x + stepX, -22.5, 22.5);
-          let rawZ = THREE.MathUtils.clamp(camera.position.z + stepZ, -19.0, 20.6);
+        }
+        if (activePad) {
+          const deadzone = (v: number) => (Math.abs(v) < 0.13 ? 0 : (v - Math.sign(v) * 0.13) / 0.87);
+          gpLx = deadzone(activePad.axes[0] ?? 0);
+          gpLy = deadzone(activePad.axes[1] ?? 0);
+          gpRx = deadzone(activePad.axes[2] ?? 0);
+          gpRy = deadzone(activePad.axes[3] ?? 0);
+          gpL2 = activePad.buttons[6]?.value ?? 0;
+          gpR2 = activePad.buttons[7]?.value ?? 0;
+          gpL1 = Boolean(activePad.buttons[4]?.pressed);
+          gpR1 = Boolean(activePad.buttons[5]?.pressed);
 
-          // Soft South Gate barrier until user scans their QR e-ticket
-          if (!gateUnlockedRef.current && camera.position.z >= 16.9 && rawZ < 17.2 && Math.abs(rawX) < 5.0) {
-            rawZ = 17.2;
-            const nowMs = performance.now();
-            if (nowMs - lastGateToastMsRef.current > 3500) {
-              lastGateToastMsRef.current = nowMs;
-              toast.info(
-                liveBoardPayloadRef.current.langId === 'id'
-                  ? 'Tekan E untuk tampilkan Tiket QR, lalu scan pakai HP!'
-                  : 'Press E to show your QR Ticket, then scan with your phone!',
-              );
+          // D-Pad digital assist on Left Stick
+          if (activePad.buttons[12]?.pressed) gpLy = -1;
+          if (activePad.buttons[13]?.pressed) gpLy = 1;
+          if (activePad.buttons[14]?.pressed) gpLx = -1;
+          if (activePad.buttons[15]?.pressed) gpLx = 1;
+
+          const edgePressed = (idx: number) => {
+            const nowP = Boolean(activePad.buttons[idx]?.pressed);
+            const wasP = handlesObj.prevGpButtons[idx] ?? false;
+            handlesObj.prevGpButtons[idx] = nowP;
+            return nowP && !wasP;
+          };
+
+          const crossHit = edgePressed(0);
+          const circleHit = edgePressed(1);
+          const squareHit = edgePressed(2);
+          const triHit = edgePressed(3);
+          const r3Hit = edgePressed(11);
+
+          if (stateSnap.viewMode === 'arena') {
+            if (triHit && !liveGameOpenRef.current) {
+              setNavMode((m) => (m === 'orbit' ? 'walk' : m === 'walk' ? 'drone' : 'orbit'));
+              playProceduralChime(stateSnap.soundEnabled, 'pin');
+            }
+            if (squareHit && !liveGameOpenRef.current) {
+              setTimeOfDay((t) => (t === 'day' ? 'night' : 'day'));
+              playProceduralChime(stateSnap.soundEnabled, 'pin');
+            }
+            if (r3Hit && !liveGameOpenRef.current) {
+              setNavMode('orbit');
+              handlesObj.cameraGoalPos = ISO_CAM_POS.clone();
+              handlesObj.cameraGoalTarget = ISO_CAM_TARGET.clone();
+              playProceduralChime(stateSnap.soundEnabled, 'pin');
+            }
+            if (crossHit && !liveGameOpenRef.current && stateSnap.navMode !== 'orbit') {
+              if (nearbyFnbRef.current) {
+                setLiveGameModuleId(null);
+                setActiveFnbTenant(nearbyFnbRef.current);
+              } else if (nearbyModuleRef.current) {
+                setActiveFnbTenant(null);
+                setLiveGameModuleId(nearbyModuleRef.current);
+              }
+            }
+            if (circleHit) {
+              if (liveGameOpenRef.current) {
+                setLiveGameModuleId(null);
+                setActiveFnbTenant(null);
+                setShowMyTicketModal(false);
+              } else if (stateSnap.navMode !== 'orbit') {
+                setNavMode('orbit');
+                playProceduralChime(stateSnap.soundEnabled, 'pin');
+              }
             }
           }
+        }
+      }
 
-          const camRes = anim.obstacles.resolve(rawX, rawZ, 0.45, activeModuleBoxes);
-          camera.position.x = camRes.x;
-          camera.position.z = camRes.z;
-          const targetEyeY = groundHeightAt(stateSnap.biomeId, camRes.x, camRes.z) + 1.75;
-          camera.position.y = THREE.MathUtils.damp(camera.position.y, targetEyeY, 10, delta);
+      // Camera Controls (Map Orbit / Arena Orbit / Arena Walk Mode / Arena Drone FPV Mode)
+      if (stateSnap.viewMode === 'arena' && (stateSnap.navMode === 'walk' || stateSnap.navMode === 'drone') && anim) {
+        const isDrone = stateSnap.navMode === 'drone';
+        const keys = handlesObj.keysPressed;
+        const touch = handlesObj.touchInput;
+        let kbFwd = 0;
+        let kbStrafe = 0;
+        let kbYaw = 0;
+        let kbAlt = 0;
+        if (!liveGameOpenRef.current) {
+          if (keys.KeyW || keys.ArrowUp) kbFwd += 1;
+          if (keys.KeyS || keys.ArrowDown) kbFwd -= 1;
+          if (keys.KeyA || keys.ArrowLeft) kbStrafe -= 1;
+          if (keys.KeyD || keys.ArrowRight) kbStrafe += 1;
+          if (isDrone) {
+            if (keys.KeyQ) kbYaw += 1;
+            if (keys.KeyE) kbYaw -= 1;
+            if (keys.Space || keys.KeyR) kbAlt += 1;
+            if (keys.KeyC || keys.KeyF || keys.ControlLeft) kbAlt -= 1;
+          }
         }
 
-        // Proximity check for both 6 purple F&B tenants (POSFly ordering) and TixFly booths
+        const analogFwd = liveGameOpenRef.current
+          ? 0
+          : THREE.MathUtils.clamp(kbFwd - touch.moveY - gpLy, -1.25, 1.25);
+        const analogStrafe = liveGameOpenRef.current
+          ? 0
+          : THREE.MathUtils.clamp(kbStrafe + touch.moveX + gpLx, -1.25, 1.25);
+        const boostActive =
+          !liveGameOpenRef.current &&
+          (Boolean(keys.ShiftLeft || keys.ShiftRight) || touch.boost || gpR1 || (!isDrone && gpR2 > 0.35));
+
+        // Virtual Right Stick + Gamepad Right Stick camera rotation
+        if (!liveGameOpenRef.current) {
+          const lookYawRate = touch.lookX * 2.1 + gpRx * 2.35 - kbYaw * 1.65;
+          const lookPitchRate = touch.lookY * 1.45 + gpRy * 1.65;
+          if (Math.abs(lookYawRate) > 0.001) {
+            handlesObj.walkYaw -= lookYawRate * delta;
+          }
+          if (Math.abs(lookPitchRate) > 0.001) {
+            const maxPitch = isDrone ? 1.05 : 0.45;
+            handlesObj.walkPitch = THREE.MathUtils.clamp(
+              handlesObj.walkPitch - lookPitchRate * delta,
+              -maxPitch,
+              maxPitch,
+            );
+          }
+        }
+
+        if (isDrone) {
+          if (handlesObj.cameraGoalPos) {
+            camera.position.lerp(handlesObj.cameraGoalPos, 1 - Math.exp(-7.5 * delta));
+            if (camera.position.distanceTo(handlesObj.cameraGoalPos) < 0.2) {
+              handlesObj.cameraGoalPos = null;
+            }
+          } else {
+            const maxHorizontal = boostActive ? 20.5 : 11.8;
+            const maxVertical = boostActive ? 12.0 : 8.2;
+            const sinY = Math.sin(handlesObj.walkYaw);
+            const cosY = Math.cos(handlesObj.walkYaw);
+            const desiredVx = (-sinY * analogFwd + cosY * analogStrafe) * maxHorizontal;
+            const desiredVz = (-cosY * analogFwd - sinY * analogStrafe) * maxHorizontal;
+            const altInput = liveGameOpenRef.current
+              ? 0
+              : THREE.MathUtils.clamp(kbAlt + touch.altDir + (gpR2 - gpL2) - (gpL1 ? 0.8 : 0), -1.2, 1.2);
+            const desiredVy = altInput * maxVertical;
+
+            handlesObj.droneVel.x = THREE.MathUtils.damp(handlesObj.droneVel.x, desiredVx, 6.2, delta);
+            handlesObj.droneVel.y = THREE.MathUtils.damp(handlesObj.droneVel.y, desiredVy, 6.8, delta);
+            handlesObj.droneVel.z = THREE.MathUtils.damp(handlesObj.droneVel.z, desiredVz, 6.2, delta);
+
+            camera.position.x = THREE.MathUtils.clamp(
+              camera.position.x + handlesObj.droneVel.x * delta,
+              -38.0,
+              38.0,
+            );
+            camera.position.z = THREE.MathUtils.clamp(
+              camera.position.z + handlesObj.droneVel.z * delta,
+              -34.0,
+              38.0,
+            );
+            const floorY = groundHeightAt(stateSnap.biomeId, camera.position.x, camera.position.z) + 1.35;
+            camera.position.y = THREE.MathUtils.clamp(
+              camera.position.y + handlesObj.droneVel.y * delta,
+              floorY,
+              42.0,
+            );
+
+            // Subtle FPV banking tilt on strafe/turn
+            const targetRoll = THREE.MathUtils.clamp(
+              -analogStrafe * 0.075 - (touch.lookX + gpRx) * 0.035,
+              -0.11,
+              0.11,
+            );
+            handlesObj.droneRoll = THREE.MathUtils.damp(handlesObj.droneRoll, targetRoll, 7.5, delta);
+
+            if (droneAltSpanRef.current) {
+              droneAltSpanRef.current.textContent = `${camera.position.y.toFixed(1)}m`;
+            }
+            if (droneSpeedSpanRef.current) {
+              const spd = handlesObj.droneVel.length();
+              droneSpeedSpanRef.current.textContent = `${spd.toFixed(1)} m/s`;
+            }
+            if (droneHorizonRef.current) {
+              const deg = (handlesObj.droneRoll * 180) / Math.PI;
+              droneHorizonRef.current.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+            }
+          }
+        } else {
+          camera.up.set(0, 1, 0);
+          const moveSpeed = (boostActive ? 10.6 : 7.2) * delta;
+          if (handlesObj.cameraGoalPos) {
+            camera.position.lerp(handlesObj.cameraGoalPos, 1 - Math.exp(-8 * delta));
+            if (camera.position.distanceTo(handlesObj.cameraGoalPos) < 0.15) {
+              handlesObj.cameraGoalPos = null;
+            }
+          } else {
+            const sinY = Math.sin(handlesObj.walkYaw);
+            const cosY = Math.cos(handlesObj.walkYaw);
+            const stepX = (-sinY * analogFwd + cosY * analogStrafe) * moveSpeed;
+            const stepZ = (-cosY * analogFwd - sinY * analogStrafe) * moveSpeed;
+            const rawX = THREE.MathUtils.clamp(camera.position.x + stepX, -22.5, 22.5);
+            let rawZ = THREE.MathUtils.clamp(camera.position.z + stepZ, -19.0, 20.6);
+
+            // Soft South Gate barrier until user scans their QR e-ticket
+            if (!gateUnlockedRef.current && camera.position.z >= 16.9 && rawZ < 17.2 && Math.abs(rawX) < 5.0) {
+              rawZ = 17.2;
+              const nowMs = performance.now();
+              if (nowMs - lastGateToastMsRef.current > 3500) {
+                lastGateToastMsRef.current = nowMs;
+                toast.info(
+                  liveBoardPayloadRef.current.langId === 'id'
+                    ? 'Tekan E untuk tampilkan Tiket QR, lalu scan pakai HP!'
+                    : 'Press E to show your QR Ticket, then scan with your phone!',
+                );
+              }
+            }
+
+            const camRes = anim.obstacles.resolve(rawX, rawZ, 0.45, activeModuleBoxes);
+            camera.position.x = camRes.x;
+            camera.position.z = camRes.z;
+            const targetEyeY = groundHeightAt(stateSnap.biomeId, camRes.x, camRes.z) + 1.75;
+            camera.position.y = THREE.MathUtils.damp(camera.position.y, targetEyeY, 10, delta);
+          }
+        }
+
+        // Proximity check for both 6 purple F&B tenants (direct POSFly ordering) and TixFly booths
+        const canInteractAtHeight =
+          !isDrone || camera.position.y - groundHeightAt(stateSnap.biomeId, camera.position.x, camera.position.z) < 6.8;
         let closestMod: GameModuleId | null = null;
         let closestFnb: FnbTenantSpec | null = null;
         let closestDistSq = 4.9 * 4.9;
+        let fnbBestDistSq = 4.25 * 4.25;
 
-        // Check F&B tenants first (player stands in front or behind tent)
-        let fnbBestDistSq = 3.55 * 3.55;
-        for (let i = 0; i < FNB_TENANTS.length; i++) {
-          const t = FNB_TENANTS[i];
-          const dx = camera.position.x - t.x;
-          const dz = camera.position.z - (t.z - 1.1);
-          const dSq = dx * dx + dz * dz;
-          if (dSq < fnbBestDistSq) {
-            fnbBestDistSq = dSq;
-            closestFnb = t;
-          }
-        }
-
-        if (stateSnap.simulationMode === 'tixfly') {
-          const activePlots = BIOMES[stateSnap.biomeId].plots;
-          for (let i = 0; i < activePlots.length; i++) {
-            const p = activePlots[i];
-            if (!stateSnap.placedModules.includes(p.moduleId)) continue;
-            const dx = camera.position.x - p.x;
-            const dz = camera.position.z - p.z;
+        if (canInteractAtHeight) {
+          for (let i = 0; i < FNB_TENANTS.length; i++) {
+            const t = FNB_TENANTS[i];
+            const dx = camera.position.x - t.x;
+            const dz = camera.position.z - (t.z - 0.8);
             const dSq = dx * dx + dz * dz;
-            if (dSq < closestDistSq) {
-              closestDistSq = dSq;
-              closestMod = p.moduleId;
+            if (dSq < fnbBestDistSq) {
+              fnbBestDistSq = dSq;
+              closestFnb = t;
             }
           }
-        }
 
-        // If gate is still locked and player is standing near South Gate arch, prioritize gate scan prompt
-        if (!gateUnlockedRef.current && camera.position.z >= 15.6 && Math.abs(camera.position.x) < 5.2) {
-          closestMod = 'qrCheckin';
-          closestFnb = null;
-        } else if (closestFnb && (!closestMod || fnbBestDistSq < closestDistSq * 0.9)) {
-          closestMod = null;
-        } else {
-          closestFnb = null;
+          if (stateSnap.simulationMode === 'tixfly') {
+            const activePlots = BIOMES[stateSnap.biomeId].plots;
+            for (let i = 0; i < activePlots.length; i++) {
+              const p = activePlots[i];
+              if (!stateSnap.placedModules.includes(p.moduleId)) continue;
+              const dx = camera.position.x - p.x;
+              const dz = camera.position.z - p.z;
+              const dSq = dx * dx + dz * dz;
+              if (dSq < closestDistSq) {
+                closestDistSq = dSq;
+                closestMod = p.moduleId;
+              }
+            }
+          }
+
+          // If gate is still locked and player is standing near South Gate arch, prioritize gate scan prompt in Walk Mode
+          if (!isDrone && !gateUnlockedRef.current && camera.position.z >= 15.6 && Math.abs(camera.position.x) < 5.2) {
+            closestMod = 'qrCheckin';
+            closestFnb = null;
+          } else if (closestFnb && (!closestMod || fnbBestDistSq < closestDistSq * 0.95)) {
+            closestMod = null;
+          } else {
+            closestFnb = null;
+          }
         }
 
         if (closestMod !== nearbyModuleRef.current) {
@@ -2088,6 +2413,18 @@ export function EventWorldGame() {
           setNearbyFnbTenant(closestFnb);
         }
 
+        if (isDrone) {
+          const sinY = Math.sin(handlesObj.walkYaw);
+          const cosY = Math.cos(handlesObj.walkYaw);
+          camera.up.set(
+            cosY * Math.sin(handlesObj.droneRoll),
+            Math.cos(handlesObj.droneRoll),
+            -sinY * Math.sin(handlesObj.droneRoll),
+          );
+        } else {
+          camera.up.set(0, 1, 0);
+        }
+
         _lookTarget.set(
           camera.position.x - Math.sin(handlesObj.walkYaw) * Math.cos(handlesObj.walkPitch) * 6,
           camera.position.y + Math.sin(handlesObj.walkPitch) * 6,
@@ -2095,6 +2432,23 @@ export function EventWorldGame() {
         );
         camera.lookAt(_lookTarget);
       } else {
+        camera.up.set(0, 1, 0);
+        // Allow PS5 DualSense sticks to smoothly pan/orbit in Overview mode too
+        if (stateSnap.viewMode === 'arena' && !liveGameOpenRef.current && (gpLx || gpLy || gpRx || gpRy || gpR2 || gpL2)) {
+          const yawTurn = (gpRx * 1.45 + gpLx * 0.8) * delta;
+          if (Math.abs(yawTurn) > 0.0005) {
+            const offset = camera.position.clone().sub(controls.target);
+            offset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yawTurn);
+            camera.position.copy(controls.target).add(offset);
+          }
+          const zoomDelta = (gpLy * 14 + (gpL2 - gpR2) * 14 + gpRy * 9) * delta;
+          if (Math.abs(zoomDelta) > 0.001) {
+            const dir = camera.position.clone().sub(controls.target);
+            const nextLen = THREE.MathUtils.clamp(dir.length() + zoomDelta, controls.minDistance, controls.maxDistance);
+            dir.setLength(nextLen);
+            camera.position.copy(controls.target).add(dir);
+          }
+        }
         if (handlesObj.cameraGoalPos && handlesObj.cameraGoalTarget) {
           const alpha = 1 - Math.exp(-7 * delta);
           camera.position.lerp(handlesObj.cameraGoalPos, alpha);
@@ -2411,15 +2765,15 @@ export function EventWorldGame() {
     });
   }, [spenderBoard, pointsBoard, liveUser, langId, selectedBiome, eventType, viewMode]);
 
-  // Clear nearby prompts whenever exiting walk mode
+  // Clear nearby prompts whenever returning to orbit overview
   useEffect(() => {
-    if (!walkMode) {
+    if (navMode === 'orbit') {
       nearbyModuleRef.current = null;
       nearbyFnbRef.current = null;
       setNearbyModuleId(null);
       setNearbyFnbTenant(null);
     }
-  }, [walkMode]);
+  }, [navMode]);
 
   const toggleModuleInEcosystem = (moduleId: GameModuleId) => {
     if (!isModuleAllowedForEventType(moduleId, eventType)) return;
@@ -2460,13 +2814,13 @@ export function EventWorldGame() {
     setShowImpactModal(false);
     setControlsCollapsed(true);
     setTimeOfDay('day');
-    setWalkMode(false);
+    setNavMode('orbit');
     setViewMode('arena');
     playProceduralChime(soundEnabled, 'solve');
   };
 
   const returnToJabodetabekMap = () => {
-    setWalkMode(false);
+    setNavMode('orbit');
     setHoveredModuleId(null);
     setPinnedModuleId(null);
     setShowImpactModal(false);
@@ -2475,7 +2829,7 @@ export function EventWorldGame() {
   };
 
   const resetCameraToIso = () => {
-    setWalkMode(false);
+    setNavMode('orbit');
     setPinnedModuleId(null);
     setHoveredModuleId(null);
     if (threeHandlesRef.current) {
@@ -2827,7 +3181,7 @@ export function EventWorldGame() {
   return (
     <div
       ref={placeholderRef}
-      className="relative h-[calc(100vh-88px)] min-h-[650px] w-full"
+      className="relative mx-auto aspect-video w-full max-w-[min(100%,calc((100dvh-108px)*16/9))] min-h-[260px]"
     >
       <div
         aria-hidden="true"
@@ -3577,9 +3931,9 @@ export function EventWorldGame() {
           {/* SIMPLIFIED BOTTOM BAR + COLLAPSIBLE ECOSYSTEM DRAWER              */}
           {/* ================================================================= */}
           <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center px-3">
-            {/* Walk Mode Proximity Interaction Prompt — stacked cleanly above bottom bar */}
+            {/* Walk / Drone Proximity Interaction Prompt — stacked cleanly above bottom bar */}
             {viewMode === 'arena' &&
-              walkMode &&
+              (walkMode || droneMode) &&
               (nearbyFnbTenant || nearbyModuleId) &&
               !liveGameModuleId &&
               !activeFnbTenant &&
@@ -3634,7 +3988,7 @@ export function EventWorldGame() {
               className={`mb-2 w-full max-w-[1060px] overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                 controlsCollapsed
                   ? 'pointer-events-none max-h-0 opacity-0'
-                  : 'pointer-events-auto max-h-[420px] opacity-100'
+                  : 'pointer-events-auto max-h-[min(380px,62%)] opacity-100'
               }`}
             >
               <div className="w-full rounded-[20px] border border-border bg-surface/95 p-3 text-ink shadow-[0_20px_50px_-14px_rgba(0,0,0,0.45)] backdrop-blur-md">
@@ -3791,19 +4145,57 @@ export function EventWorldGame() {
 
             {/* Always-Visible Slim Bottom Control Bar */}
             <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/80 bg-surface/92 p-1 text-ink shadow-lg backdrop-blur-md">
-              <button
-                type="button"
-                onClick={() => setWalkMode((v) => !v)}
-                title={walkMode ? (isId ? 'Keluar Mode Jalan' : 'Exit Walk Mode') : isId ? 'Mode Jalan (WASD)' : 'Walk Mode (WASD)'}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
-                  walkMode
-                    ? 'bg-brand text-white'
-                    : 'text-ink hover:bg-surface2'
-                }`}
-              >
-                <Footprints className={`h-3.5 w-3.5 ${walkMode ? 'text-lime' : ''}`} aria-hidden="true" />
-                <span>{walkMode ? (isId ? 'Keluar Jalan' : 'Exit Walk') : isId ? 'Jalan' : 'Walk'}</span>
-              </button>
+              {/* 3-Way Camera Mode Segmented Control: Overview | Walk | Drone */}
+              <div className="flex items-center gap-0.5 rounded-full bg-surface2/85 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavMode('orbit');
+                    playProceduralChime(soundEnabled, 'pin');
+                  }}
+                  title={isId ? 'Kamera Overview' : 'Overview Camera'}
+                  className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                    navMode === 'orbit'
+                      ? 'bg-brand text-white'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  <Orbit className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">{isId ? 'Overview' : 'Orbit'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavMode((m) => (m === 'walk' ? 'orbit' : 'walk'));
+                    playProceduralChime(soundEnabled, 'pin');
+                  }}
+                  title={isId ? 'Mode Jalan (WASD / Joystik / PS5)' : 'Walk Mode (WASD / Joystick / PS5)'}
+                  className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                    walkMode
+                      ? 'bg-brand text-white'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  <Footprints className={`h-3.5 w-3.5 ${walkMode ? 'text-lime' : ''}`} aria-hidden="true" />
+                  <span>{isId ? 'Jalan' : 'Walk'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavMode((m) => (m === 'drone' ? 'orbit' : 'drone'));
+                    playProceduralChime(soundEnabled, 'pin');
+                  }}
+                  title={isId ? 'Kamera Drone FPV (Joystik / Space-C / PS5)' : 'Drone FPV Camera (Joystick / Space-C / PS5)'}
+                  className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                    droneMode
+                      ? 'bg-brand text-white'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  <Crosshair className={`h-3.5 w-3.5 ${droneMode ? 'text-lime' : ''}`} aria-hidden="true" />
+                  <span>Drone</span>
+                </button>
+              </div>
 
               <span className="h-4 w-px bg-border" aria-hidden="true" />
 
@@ -3811,7 +4203,7 @@ export function EventWorldGame() {
                 type="button"
                 onClick={() => setControlsCollapsed((v) => !v)}
                 aria-label={controlsCollapsed ? 'Show ecosystem dock' : 'Hide ecosystem dock'}
-                className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                className={`inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
                   !controlsCollapsed
                     ? 'bg-brand/15 text-brand dark:text-lime'
                     : 'text-ink hover:bg-surface2'
@@ -3827,7 +4219,57 @@ export function EventWorldGame() {
                 </span>
               </button>
 
+              {(walkMode || droneMode) && (
+                <>
+                  <span className="h-4 w-px bg-border" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={() => setShowOnScreenSticks((v) => !v)}
+                    aria-pressed={showOnScreenSticks}
+                    title={
+                      showOnScreenSticks
+                        ? isId
+                          ? 'Sembunyikan Joystik Layar'
+                          : 'Hide Virtual Joysticks'
+                        : isId
+                          ? 'Tampilkan Joystik Layar'
+                          : 'Show Virtual Joysticks'
+                    }
+                    className={`inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                      showOnScreenSticks
+                        ? 'bg-lime text-black'
+                        : 'text-muted hover:bg-surface2 hover:text-ink'
+                    }`}
+                  >
+                    <span>{isId ? 'Joystik' : 'Sticks'}</span>
+                  </button>
+                </>
+              )}
+
               <span className="h-4 w-px bg-border" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={() => setShowGamepadLegend((v) => !v)}
+                aria-pressed={showGamepadLegend}
+                title={
+                  gamepadInfo.connected
+                    ? `PS5 DualSense / Gamepad: ${gamepadInfo.name ?? 'Connected'}`
+                    : isId
+                      ? 'Panduan Kontroler & Stik PS5'
+                      : 'PS5 DualSense & Controls Guide'
+                }
+                className={`inline-flex h-8 items-center gap-1 rounded-full px-2 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                  gamepadInfo.connected
+                    ? 'bg-emerald-500/20 text-emerald-600 dark:text-lime'
+                    : showGamepadLegend
+                      ? 'bg-brand/15 text-brand dark:text-lime'
+                      : 'text-muted hover:bg-surface2 hover:text-ink'
+                }`}
+              >
+                <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {gamepadInfo.connected && <span className="hidden md:inline">PS5</span>}
+              </button>
 
               <button
                 type="button"
@@ -4018,82 +4460,117 @@ export function EventWorldGame() {
       )}
 
       {/* Executive Summary Report Dashboard Modal (All Features Recap) */}
-      <EventWorldReportModal
-        open={showReportSummaryModal}
-        onClose={() => setShowReportSummaryModal(false)}
-        biomeId={selectedBiome}
-        eventType={eventType}
-        crowdScale={crowdScale}
-        placedModules={placedModules}
-        simulationMode={simulationMode}
-        ecosystemImpact={ecosystemImpact}
-        manualBaseline={manualBaseline}
-        langId={langId}
-        onInspectModuleIn3D={(modId) => {
-          setSimulationMode('tixfly');
-          if (!placedModules.includes(modId)) {
-            setPlacedModules((prev) => [...prev, modId]);
-          }
-          setPinnedModuleId(modId);
-          focusCameraOnZone(modId);
-        }}
-        onLaunchCreateEvent={handleProceedToCreateEvent}
-      />
+      {showReportSummaryModal && (
+        <Suspense fallback={null}>
+          <EventWorldReportModal
+            open={showReportSummaryModal}
+            onClose={() => setShowReportSummaryModal(false)}
+            biomeId={selectedBiome}
+            eventType={eventType}
+            crowdScale={crowdScale}
+            placedModules={placedModules}
+            simulationMode={simulationMode}
+            ecosystemImpact={ecosystemImpact}
+            manualBaseline={manualBaseline}
+            langId={langId}
+            onInspectModuleIn3D={(modId) => {
+              setSimulationMode('tixfly');
+              if (!placedModules.includes(modId)) {
+                setPlacedModules((prev) => [...prev, modId]);
+              }
+              setPinnedModuleId(modId);
+              focusCameraOnZone(modId);
+            }}
+            onLaunchCreateEvent={handleProceedToCreateEvent}
+          />
+        </Suspense>
+      )}
 
       {/* Digital Live Event E-Ticket QR Modal */}
-      <MyTicketModal
-        isOpen={showMyTicketModal}
-        onClose={() => setShowMyTicketModal(false)}
-        user={liveUser}
-        gateUnlocked={gateUnlocked}
-        gatePass={gatePass}
-        gatePassLoading={gatePassLoading}
-        langId={langId}
-        onResetGatePass={handleResetGatePass}
-      />
+      {showMyTicketModal && (
+        <Suspense fallback={null}>
+          <MyTicketModal
+            isOpen={showMyTicketModal}
+            onClose={() => setShowMyTicketModal(false)}
+            user={liveUser}
+            gateUnlocked={gateUnlocked}
+            gatePass={gatePass}
+            gatePassLoading={gatePassLoading}
+            langId={langId}
+            onResetGatePass={handleResetGatePass}
+          />
+        </Suspense>
+      )}
 
       {/* Interactive Live Event Booth & F&B Mini-Game Modal (Google-auth gated) */}
-      <LiveBoothMiniGameModal
-        moduleId={liveGameModuleId}
-        activeFnbTenant={activeFnbTenant}
-        isOpen={liveGameModuleId !== null || activeFnbTenant !== null}
-        onClose={() => {
-          setLiveGameModuleId(null);
-          setActiveFnbTenant(null);
-        }}
-        user={liveUser}
-        isSigningIn={isLiveSigningIn}
-        onSignInGoogle={signInWithGoogle}
-        langId={langId}
-        mySpender={mySpender}
-        myPoints={myPoints}
-        spenderBoard={spenderBoard}
-        pointsBoard={pointsBoard}
-        gateUnlocked={gateUnlocked}
-        gatePass={gatePass}
-        gatePassLoading={gatePassLoading}
-        onResetGatePass={handleResetGatePass}
-      />
-      {/* Mobile / Tablet Virtual Joystick (Walk Mode only) */}
+      {(liveGameModuleId !== null || activeFnbTenant !== null) && (
+        <Suspense fallback={null}>
+          <LiveBoothMiniGameModal
+            moduleId={liveGameModuleId}
+            activeFnbTenant={activeFnbTenant}
+            isOpen={liveGameModuleId !== null || activeFnbTenant !== null}
+            onClose={() => {
+              setLiveGameModuleId(null);
+              setActiveFnbTenant(null);
+            }}
+            user={liveUser}
+            isSigningIn={isLiveSigningIn}
+            onSignInGoogle={signInWithGoogle}
+            langId={langId}
+            mySpender={mySpender}
+            myPoints={myPoints}
+            spenderBoard={spenderBoard}
+            pointsBoard={pointsBoard}
+            gateUnlocked={gateUnlocked}
+            gatePass={gatePass}
+            gatePassLoading={gatePassLoading}
+            onResetGatePass={handleResetGatePass}
+          />
+        </Suspense>
+      )}
+      {/* Dual Mobile-Game Style Virtual Joysticks & FPV Drone HUD (Walk & Drone modes) */}
       {viewMode === 'arena' &&
-        walkMode &&
+        (navMode === 'walk' || navMode === 'drone') &&
         !liveGameModuleId &&
         !activeFnbTenant &&
         !showMyTicketModal &&
         !showLeaderboardModal && (
-          <MobileWalkControls onKeysChange={handleMobileWalkKeys} />
+          <GameControllerHud
+            mode={navMode}
+            isId={isId}
+            showSticks={showOnScreenSticks}
+            altSpanRef={droneAltSpanRef}
+            speedSpanRef={droneSpeedSpanRef}
+            horizonRef={droneHorizonRef}
+            onLeftStickChange={handleTouchLeftStick}
+            onRightStickChange={handleTouchRightStick}
+            onAltitudeChange={handleTouchAltitude}
+            onBoostChange={handleTouchBoost}
+          />
         )}
 
+      {viewMode === 'arena' && showGamepadLegend && (
+        <GamepadLegendPopover
+          isId={isId}
+          connectedName={gamepadInfo.name}
+          onClose={() => setShowGamepadLegend(false)}
+        />
+      )}
+
       {/* Live Top 10 Leaderboard & Personal Activity History */}
-      <LiveLeaderboardDrawer
-        isOpen={showLeaderboardModal}
-        onClose={() => setShowLeaderboardModal(false)}
-        user={liveUser}
-        isId={isId}
-        spenderBoard={spenderBoard}
-        pointsBoard={pointsBoard}
-        onOpenLogin={() => openLoginModal()}
-      />
+      {showLeaderboardModal && (
+        <Suspense fallback={null}>
+          <LiveLeaderboardDrawer
+            isOpen={showLeaderboardModal}
+            onClose={() => setShowLeaderboardModal(false)}
+            user={liveUser}
+            isId={isId}
+            spenderBoard={spenderBoard}
+            pointsBoard={pointsBoard}
+            onOpenLogin={() => openLoginModal()}
+          />
+        </Suspense>
+      )}
       </section>
     </div>
   );

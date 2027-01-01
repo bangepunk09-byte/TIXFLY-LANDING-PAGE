@@ -592,3 +592,8 @@ export async function verifyGatePass(
     handleFirestoreError(error, OperationType.UPDATE, `gate_passes/${passId}`);
   }
 }
+
+export function getLiveEventTicketCode(uid: string): string {
+  return `TIX-${uid.slice(0, 6).toUpperCase()}-26`;
+}
+

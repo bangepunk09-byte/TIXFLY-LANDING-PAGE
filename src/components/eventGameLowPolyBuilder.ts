@@ -84,6 +84,7 @@ export interface AnimatedWorldHandles {
   volumetricShafts: VolumetricLightShaftHandle[];
   volumetricDust: VolumetricDustHandle;
   leaderboardScreens: StageLeaderboardScreensHandle;
+  fnbHitTargets: THREE.Object3D[];
   disposables: {
     geometries: THREE.BufferGeometry[];
     materials: THREE.Material[];
@@ -1074,7 +1075,15 @@ export function buildLowPolyBiomeWorld(
   // =========================================================================
   // 3B. 6 NEAT PURPLE POP-UP F&B TENANT BOOTHS (3 WEST + 3 EAST) IN EVERY VENUE
   // =========================================================================
-  addSixPurpleFnbTenants(worldGroup, tracker, mats, obstacles, faceTex, maxAnisotropy, 0.42);
+  const fnbHitTargets = addSixPurpleFnbTenants(
+    worldGroup,
+    tracker,
+    mats,
+    obstacles,
+    faceTex,
+    maxAnisotropy,
+    0.42,
+  );
 
   // =========================================================================
   // 3C. LUSH 360° VENUE SURROUNDINGS (NATURE TREES/PLANTS OR URBAN SKYLINE!)
@@ -1815,6 +1824,7 @@ export function buildLowPolyBiomeWorld(
       volumetricShafts,
       volumetricDust,
       leaderboardScreens,
+      fnbHitTargets,
       disposables: {
         geometries: tracker.geometries,
         materials: tracker.materials,

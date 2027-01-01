@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
+import { Component, Suspense, useEffect, useLayoutEffect, type ErrorInfo, type ReactNode } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Toaster } from 'sonner';
@@ -13,27 +13,28 @@ import { PageTransitionProvider, RouteTransition } from './components/PageTransi
 import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { recordWebPageView } from './data/webAnalytics';
 import { LanguageProvider } from './lib/i18n';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 import { HomePage } from './pages/HomePage';
 
-const BlogPage = lazy(() => import('./pages/BlogPage').then((m) => ({ default: m.BlogPage })));
-const CaseStudyPage = lazy(() => import('./pages/CaseStudyPage').then((m) => ({ default: m.CaseStudyPage })));
-const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
-const EventWorldPage = lazy(() => import('./pages/EventWorldPage').then((m) => ({ default: m.EventWorldPage })));
-const EventsPage = lazy(() => import('./pages/EventsPage').then((m) => ({ default: m.EventsPage })));
-const AboutPage = lazy(() => import('./pages/InfoPage').then((m) => ({ default: m.AboutPage })));
-const ContactPage = lazy(() => import('./pages/InfoPage').then((m) => ({ default: m.ContactPage })));
-const IndustriesPage = lazy(() => import('./pages/InfoPage').then((m) => ({ default: m.IndustriesPage })));
-const SolutionsPage = lazy(() => import('./pages/InfoPage').then((m) => ({ default: m.SolutionsPage })));
-const OrganizerDashboardPage = lazy(() =>
+const BlogPage = lazyWithRetry(() => import('./pages/BlogPage').then((m) => ({ default: m.BlogPage })));
+const CaseStudyPage = lazyWithRetry(() => import('./pages/CaseStudyPage').then((m) => ({ default: m.CaseStudyPage })));
+const CheckoutPage = lazyWithRetry(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
+const EventWorldPage = lazyWithRetry(() => import('./pages/EventWorldPage').then((m) => ({ default: m.EventWorldPage })));
+const EventsPage = lazyWithRetry(() => import('./pages/EventsPage').then((m) => ({ default: m.EventsPage })));
+const AboutPage = lazyWithRetry(() => import('./pages/InfoPage').then((m) => ({ default: m.AboutPage })));
+const ContactPage = lazyWithRetry(() => import('./pages/InfoPage').then((m) => ({ default: m.ContactPage })));
+const IndustriesPage = lazyWithRetry(() => import('./pages/InfoPage').then((m) => ({ default: m.IndustriesPage })));
+const SolutionsPage = lazyWithRetry(() => import('./pages/InfoPage').then((m) => ({ default: m.SolutionsPage })));
+const OrganizerDashboardPage = lazyWithRetry(() =>
   import('./pages/OrganizerDashboardPage').then((m) => ({ default: m.OrganizerDashboardPage })),
 );
-const PaymentPage = lazy(() => import('./pages/PaymentPage').then((m) => ({ default: m.PaymentPage })));
-const ProductPage = lazy(() => import('./pages/ProductPage').then((m) => ({ default: m.ProductPage })));
-const TicketBuilderPage = lazy(() =>
+const PaymentPage = lazyWithRetry(() => import('./pages/PaymentPage').then((m) => ({ default: m.PaymentPage })));
+const ProductPage = lazyWithRetry(() => import('./pages/ProductPage').then((m) => ({ default: m.ProductPage })));
+const TicketBuilderPage = lazyWithRetry(() =>
   import('./pages/TicketBuilderPage').then((m) => ({ default: m.TicketBuilderPage })),
 );
-const TicketPage = lazy(() => import('./pages/TicketPage').then((m) => ({ default: m.TicketPage })));
-const GateScannerPage = lazy(() =>
+const TicketPage = lazyWithRetry(() => import('./pages/TicketPage').then((m) => ({ default: m.TicketPage })));
+const GateScannerPage = lazyWithRetry(() =>
   import('./pages/GateScannerPage').then((m) => ({ default: m.GateScannerPage })),
 );
 
@@ -70,6 +71,45 @@ function RouteLoadingFallback() {
       <div className="h-7 w-7 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
     </div>
   );
+}
+
+class RouteErrorBoundary extends Component<
+  { children: ReactNode; resetKey: string },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  componentDidCatch(error: Error, _info: ErrorInfo) {
+    console.warn('Route chunk load issue:', error.message);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-bg px-6 text-center">
+          <p className="text-sm font-bold text-ink">Halaman gagal dimuat (koneksi / proxy sibuk).</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-full bg-brand px-5 py-2 text-xs font-bold text-white hover:opacity-90"
+          >
+            Muat Ulang Halaman
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function LoginRouteTrigger() {
@@ -151,6 +191,7 @@ function AppChrome() {
     <div className="flex min-h-screen flex-col bg-bg text-ink">
       {!isStandaloneScanner && <Navbar />}
       <RouteTransition>
+        <RouteErrorBoundary resetKey={pathname}>
         <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
           {/* Standalone Mobile Gate Scanner App (opened via phone QR scan) */}
@@ -199,6 +240,7 @@ function AppChrome() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>
+        </RouteErrorBoundary>
       </RouteTransition>
       {!isStandaloneScanner && <Footer />}
     </div>

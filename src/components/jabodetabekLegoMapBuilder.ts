@@ -210,17 +210,20 @@ export function buildJabodetabekLegoMap(
     surface: 'rock',
   });
 
-  // Floating Voxel Island Earthy-Brown Underbelly & Shoreline Foam Collar strictly BELOW y = 0.0
-  buildFloatingIslandUnderbelly(mapGroup, tracker, mats, 14.3, 9.2, -0.04, seaY, 409);
+  // Floating Voxel Island Earthy-Brown Underbelly & Shoreline Foam Collar aligned cleanly to the plinth center (-0.4, 1.5)
+  const underbellyGroup = new THREE.Group();
+  underbellyGroup.position.set(-0.4, 0, 1.5);
+  buildFloatingIslandUnderbelly(underbellyGroup, tracker, mats, 14.3, 8.9, -0.04, seaY, 409);
+  mapGroup.add(underbellyGroup);
 
   // 2. Strict Non-Overlapping Rectilinear Jabodetabek Landmass Grid!
   // Verified boundary-to-boundary seams with ZERO intersecting X/Z footprints!
   const landBlocks: MapLandBlock[] = [
-    // Row 0: Kepulauan Seribu (islands in the northern Java Sea, z <= -9.1)
-    { x: -6.8, z: -10.4, w: 2.0, h: 0.44, d: 1.6, bottomY: 0, color: TIX_LEGO.GRASS_FRESH },
-    { x: -2.6, z: -10.8, w: 1.6, h: 0.42, d: 1.4, bottomY: 0, color: TIX_LEGO.SAND_WARM },
-    { x: 2.0, z: -9.8, w: 1.8, h: 0.44, d: 1.4, bottomY: 0, color: TIX_LEGO.GRASS_BRIGHT },
-    { x: 6.8, z: -10.4, w: 1.8, h: 0.42, d: 1.4, bottomY: 0, color: TIX_LEGO.GRASS_FRESH },
+    // Row 0: Kepulauan Seribu (islands in the northern Java Sea, cleanly north of coastal cliffs & foam)
+    { x: -6.8, z: -12.9, w: 2.0, h: 0.44, d: 1.6, bottomY: 0, color: TIX_LEGO.GRASS_FRESH },
+    { x: -2.6, z: -13.3, w: 1.6, h: 0.42, d: 1.4, bottomY: 0, color: TIX_LEGO.SAND_WARM },
+    { x: 2.0, z: -12.4, w: 1.8, h: 0.44, d: 1.4, bottomY: 0, color: TIX_LEGO.GRASS_BRIGHT },
+    { x: 6.8, z: -12.9, w: 1.8, h: 0.42, d: 1.4, bottomY: 0, color: TIX_LEGO.GRASS_FRESH },
 
     // Row 1: North Coast Waterfront (z: -7.2 .. -3.6)
     { x: -10.0, z: -5.0, w: 6.4, h: 0.68, d: 2.8, bottomY: 0, color: TIX_LEGO.SAND_WARM }, // x:[-13.2,-6.8], z:[-6.4,-3.6]
@@ -297,6 +300,9 @@ export function buildJabodetabekLegoMap(
     opacity: 0.84,
   });
   foamMat.depthWrite = false;
+  foamMat.polygonOffset = true;
+  foamMat.polygonOffsetFactor = -1;
+  foamMat.polygonOffsetUnits = -1;
 
   for (let bi = 0; bi < landBlocks.length; bi++) {
     const b = landBlocks[bi];
@@ -314,14 +320,14 @@ export function buildJabodetabekLegoMap(
       uvRepeat: [Math.max(1, Math.round(b.w / 3)), Math.max(1, Math.round(b.d / 3))],
     });
 
-    // Solid earthy terracotta pedestal from sea level (-0.95) up to 0.0 + clean water-level foam collar!
-    if (b.bottomY === 0 && b.z < -8.8) {
-      addLegoBrick(mapGroup, tracker, mats, b.x, seaY - 0.06, b.z, b.w + 0.34, -seaY + 0.06, b.d + 0.34, TIX_LEGO.TERRACOTTA_DARK, {
+    // Solid earthy terracotta pedestal plunging cleanly below sea level + non-coplanar foam collar!
+    if (b.bottomY === 0 && b.z < -10.5) {
+      addLegoBrick(mapGroup, tracker, mats, b.x, seaY - 0.28, b.z, b.w + 0.34, -seaY + 0.28, b.d + 0.34, TIX_LEGO.TERRACOTTA_DARK, {
         surface: 'rock',
         castShadow: false,
       });
       const foamPlate = new THREE.Mesh(mats.getBoxGeo(b.w + 0.96, 0.05, b.d + 0.96), foamMat);
-      foamPlate.position.set(b.x, seaY + 0.04 + (bi % 3) * 0.006, b.z);
+      foamPlate.position.set(b.x, seaY + 0.05 + (bi % 3) * 0.008, b.z);
       foamPlate.receiveShadow = true;
       mapGroup.add(foamPlate);
     }
@@ -461,9 +467,9 @@ export function buildJabodetabekLegoMap(
     [0.8, 8.8, 1.62, 0.55],
     [-0.6, -2.8, 1.04, 0.46],
     [8.2, -3.0, 0.88, 0.48],
-    [-6.6, -10.3, 0.44, 0.34],
-    [2.1, -9.8, 0.44, 0.32],
-    [6.8, -10.3, 0.42, 0.34],
+    [-6.6, -12.8, 0.44, 0.34],
+    [2.1, -12.4, 0.44, 0.32],
+    [6.8, -12.8, 0.42, 0.34],
   ];
   for (let i = 0; i < gnarledOaks.length; i++) {
     const [ox, oz, oy, sc] = gnarledOaks[i];
@@ -478,7 +484,7 @@ export function buildJabodetabekLegoMap(
     [-11.8, -5.2, 0.68, 0.44],
     [-1.2, -6.2, 0.72, 0.42],
     [2.2, -6.1, 0.68, 0.4],
-    [-2.5, -10.8, 0.42, 0.34],
+    [-2.5, -13.3, 0.42, 0.34],
   ];
   for (let i = 0; i < extraPalms.length; i++) {
     const [px, pz, py, sc] = extraPalms[i];

@@ -149,9 +149,24 @@ export function LiveEventAuthProvider({ children }: { children: ReactNode }) {
       toast.success(`Welcome, ${cred.user.displayName || cred.user.email}!`);
       return cred.user;
     } catch (err) {
+      const code = (err as { code?: string } | null)?.code ?? '';
       const msg = err instanceof Error ? err.message : '';
-      if (!msg.includes('popup-closed-by-user') && !msg.includes('cancelled-popup-request')) {
-        toast.error('Google Sign-In gagal. Silakan coba lagi.');
+      if (
+        code !== 'auth/popup-closed-by-user' &&
+        code !== 'auth/cancelled-popup-request' &&
+        !msg.includes('popup-closed-by-user') &&
+        !msg.includes('cancelled-popup-request')
+      ) {
+        if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+          const host = typeof window !== 'undefined' ? window.location.hostname : 'domain ini';
+          toast.error(
+            `Domain "${host}" belum didaftarkan di Firebase Authentication → Authorized domains.`,
+          );
+        } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+          toast.error('Popup login diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.');
+        } else {
+          toast.error('Google Sign-In gagal. Silakan coba lagi.');
+        }
         console.error('Google sign-in error:', err);
       }
       return null;
