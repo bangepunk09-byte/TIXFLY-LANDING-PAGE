@@ -325,41 +325,50 @@ function parseDualSenseGamepad(pad: Gamepad): NormalizedGamepadState {
 }
 
 function createCinematicDroneCurves() {
-  // Smooth multi-stage orbital spline: South Gate Dive -> West F&B Boulevard -> Main Stage Sweep -> East Promenade -> 360deg Elevated Spiral
+  // Silky sweeping orbital spiral with wide turning radii and gentle elevation waves (zero tight bends or sudden dips)
   const posPoints = [
-    new THREE.Vector3(0.0, 5.8, 22.8),    // 0: South Gate hero reveal
-    new THREE.Vector3(-4.2, 4.7, 13.8),   // 1: Enter West plaza low
-    new THREE.Vector3(-12.2, 4.9, 5.5),   // 2: Skim past West F&B booths
-    new THREE.Vector3(-13.8, 6.8, -4.5),  // 3: Climb toward Stage Left flank
-    new THREE.Vector3(-5.5, 8.6, -12.6),  // 4: Sweep across Main Stage / VIP
-    new THREE.Vector3(6.8, 8.0, -12.0),   // 5: Stage Right banking turn
-    new THREE.Vector3(14.2, 5.5, -2.5),   // 6: East F&B & Sponsor glide
-    new THREE.Vector3(12.8, 5.2, 10.5),   // 7: South-East promenade hero exit
-    new THREE.Vector3(21.5, 13.5, 16.5),  // 8: Ascend into 360deg aerial spiral SE
-    new THREE.Vector3(23.5, 19.2, -9.5),  // 9: High NE panoramic orbit
-    new THREE.Vector3(0.0, 21.8, -24.5),  // 10: High North skyline pinnacle
-    new THREE.Vector3(-22.5, 16.4, -4.0), // 11: West sunset sweep
-    new THREE.Vector3(-15.5, 10.2, 17.5), // 12: Smooth descent back to South Gate
+    new THREE.Vector3(21.5, 14.8, 21.5),  // 0: South-East golden establishing wide
+    new THREE.Vector3(11.5, 10.6, 23.5),  // 1: Gentle descent toward South approach
+    new THREE.Vector3(0.0, 8.2, 22.0),    // 2: Sweeping pass over South Gate arch
+    new THREE.Vector3(-10.8, 7.2, 16.0),  // 3: Low West F&B boulevard glide
+    new THREE.Vector3(-16.0, 7.6, 4.5),   // 4: Wide arc past West booths & courtyard
+    new THREE.Vector3(-15.5, 9.4, -7.5),  // 5: Smooth ascent toward Stage Left wing
+    new THREE.Vector3(-6.8, 11.4, -15.2), // 6: Elevated crane sweep behind Stage Left
+    new THREE.Vector3(5.2, 11.2, -15.5),  // 7: Main Stage panorama pan
+    new THREE.Vector3(15.0, 9.2, -7.5),   // 8: Smooth descending arc along East Stage
+    new THREE.Vector3(16.5, 7.6, 4.8),    // 9: East F&B & Sponsor low glide
+    new THREE.Vector3(17.8, 10.0, 15.8),  // 10: Graceful lift out of South-East plaza
+    new THREE.Vector3(24.5, 15.2, 11.0),  // 11: Wide 360deg halo orbit SE
+    new THREE.Vector3(24.0, 18.8, -10.5), // 12: High NE aerial panorama
+    new THREE.Vector3(0.0, 20.6, -24.0),  // 13: North skyline pinnacle
+    new THREE.Vector3(-23.5, 18.4, -10.0),// 14: High NW golden sunset arc
+    new THREE.Vector3(-22.0, 15.6, 13.5), // 15: SW courtyard reveal
+    new THREE.Vector3(-3.5, 15.0, 23.5),  // 16: Seamless reconnect to SE start
   ];
 
+  // Smooth central focal trajectory so camera never whips left/right suddenly
   const lookPoints = [
-    new THREE.Vector3(0.0, 2.5, 7.5),     // 0: Look through South Gate into plaza
-    new THREE.Vector3(-5.5, 2.2, 3.0),    // 1: Frame West F&B tents & crowd
-    new THREE.Vector3(-4.0, 2.6, -4.5),   // 2: Pivot inward toward Main Stage
-    new THREE.Vector3(0.0, 3.4, -8.5),    // 3: Focus glowing stage arch
-    new THREE.Vector3(1.5, 3.1, -6.5),    // 4: Sweep across performers & audience
-    new THREE.Vector3(4.5, 2.5, -2.0),    // 5: Lead East promenade
-    new THREE.Vector3(4.0, 2.4, 3.5),     // 6: Center courtyard & booths
-    new THREE.Vector3(0.0, 2.4, 4.0),     // 7: Look across South plaza
-    new THREE.Vector3(0.0, 2.8, 0.0),     // 8: Venue core establishing lock
-    new THREE.Vector3(0.0, 3.0, -1.5),    // 9: Full festival stadium overview
-    new THREE.Vector3(0.0, 3.2, -1.0),    // 10: Full horizon overview
-    new THREE.Vector3(0.0, 2.6, 0.5),     // 11: Courtyard sunset reveal
-    new THREE.Vector3(0.0, 2.6, 6.0),     // 12: Re-align smoothly with South Gate
+    new THREE.Vector3(0.0, 2.6, 1.0),     // 0: Center courtyard anchor
+    new THREE.Vector3(-0.8, 2.5, 3.5),    // 1: South Gate entry
+    new THREE.Vector3(-1.5, 2.5, 4.5),    // 2: Plaza center
+    new THREE.Vector3(-2.5, 2.6, 1.5),    // 3: West F&B & courtyard
+    new THREE.Vector3(-2.0, 2.8, -2.5),   // 4: Lead toward Stage
+    new THREE.Vector3(0.0, 3.2, -4.5),    // 5: Stage focal zone
+    new THREE.Vector3(0.8, 3.1, -4.0),    // 6: Main Stage & audience
+    new THREE.Vector3(1.5, 3.0, -3.5),    // 7: Stage Right sweep
+    new THREE.Vector3(1.8, 2.7, -1.0),    // 8: East courtyard
+    new THREE.Vector3(1.5, 2.5, 2.0),     // 9: East booths & plaza
+    new THREE.Vector3(0.5, 2.6, 1.5),     // 10: Rising view of South plaza
+    new THREE.Vector3(0.0, 2.8, -0.5),    // 11: Full venue center
+    new THREE.Vector3(0.0, 3.0, -1.5),    // 12: Stage & venue silhouette
+    new THREE.Vector3(0.0, 3.0, -1.0),    // 13: Whole island overview
+    new THREE.Vector3(0.0, 2.8, 0.0),     // 14: Sunset overview
+    new THREE.Vector3(0.0, 2.7, 1.0),     // 15: Courtyard glow
+    new THREE.Vector3(0.0, 2.6, 1.2),     // 16: Reconnect smoothly to anchor
   ];
 
-  const posCurve = new THREE.CatmullRomCurve3(posPoints, true, 'centripetal', 0.48);
-  const lookCurve = new THREE.CatmullRomCurve3(lookPoints, true, 'centripetal', 0.48);
+  const posCurve = new THREE.CatmullRomCurve3(posPoints, true, 'centripetal', 0.5);
+  const lookCurve = new THREE.CatmullRomCurve3(lookPoints, true, 'centripetal', 0.5);
   return { posCurve, lookCurve };
 }
 
@@ -711,19 +720,24 @@ export function EventWorldGame() {
         h.cameraGoalPos = null;
         h.cameraGoalTarget = null;
         h.droneTourT = 0;
+        h.droneEntryElapsed = 0;
         h.droneVel.set(0, 0, 0);
-        const startPos = h.droneTourPosCurve.getPointAt(0);
-        const startLook = h.droneTourLookCurve.getPointAt(0);
-        if (sceneStateRef.current.navMode !== 'drone') {
-          h.droneLookCur.copy(startLook);
-        } else {
-          // Smooth handoff from current drone gaze direction
-          const curDir = new THREE.Vector3(0, 0, -1).applyQuaternion(h.camera.quaternion);
-          h.droneLookCur.copy(h.camera.position).addScaledVector(curDir, 10);
-          const curT = h.droneTourT % 1;
-          void startPos;
-          void curT;
-        }
+        h.droneRoll = 0;
+        h.droneEntryStartPos.copy(h.camera.position);
+        h.dronePosCur.copy(h.camera.position);
+        // Preserve current camera gaze target for seamless zero-jump start blend
+        const curDir = new THREE.Vector3(0, 0, -1).applyQuaternion(h.camera.quaternion);
+        const focusDist = THREE.MathUtils.clamp(
+          h.camera.position.distanceTo(ISO_CAM_TARGET),
+          10,
+          30,
+        );
+        const curLook =
+          sceneStateRef.current.navMode === 'orbit'
+            ? h.controls.target.clone()
+            : h.camera.position.clone().addScaledVector(curDir, focusDist);
+        h.droneEntryStartLook.copy(curLook);
+        h.droneLookCur.copy(curLook);
       }
       playProceduralChime(sceneStateRef.current.soundEnabled, 'solve');
       return true;
@@ -946,6 +960,10 @@ export function EventWorldGame() {
     droneVel: THREE.Vector3;
     droneRoll: number;
     droneTourT: number;
+    droneEntryElapsed: number;
+    droneEntryStartPos: THREE.Vector3;
+    droneEntryStartLook: THREE.Vector3;
+    dronePosCur: THREE.Vector3;
     droneTourPosCurve: THREE.CatmullRomCurve3;
     droneTourLookCurve: THREE.CatmullRomCurve3;
     droneLookCur: THREE.Vector3;
@@ -1471,9 +1489,13 @@ export function EventWorldGame() {
       droneVel: new THREE.Vector3(),
       droneRoll: 0,
       droneTourT: 0,
+      droneEntryElapsed: 3.2,
+      droneEntryStartPos: new THREE.Vector3(28, 21.6, 33),
+      droneEntryStartLook: new THREE.Vector3(0, 2, 0),
+      dronePosCur: new THREE.Vector3(21.5, 14.8, 21.5),
       droneTourPosCurve,
       droneTourLookCurve,
-      droneLookCur: new THREE.Vector3(0, 2.5, 5),
+      droneLookCur: new THREE.Vector3(0, 2.5, 1),
       touchInput: {
         moveX: 0,
         moveY: 0,
@@ -1737,6 +1759,8 @@ export function EventWorldGame() {
     const _lookTarget = new THREE.Vector3();
     const _autoPos = new THREE.Vector3();
     const _autoLook = new THREE.Vector3();
+    const _blendPos = new THREE.Vector3();
+    const _blendLook = new THREE.Vector3();
     const _autoTan = new THREE.Vector3();
     const _autoTanNext = new THREE.Vector3();
     const _autoRight = new THREE.Vector3();
@@ -2576,42 +2600,44 @@ export function EventWorldGame() {
         }
 
         if (isDrone && stateSnap.droneAutoPlay && !manualOverrideDetected) {
-          // Advanced multi-stage CatmullRom orbital drone tour with cosine pacing, curvature banking & breathing FOV
-          const rawPhase = handlesObj.droneTourT % 1;
-          // Slower close hero glide through South Gate/F&B/Stage (0..0.62), faster sweeping high 360 spiral (0.62..1.0)
-          const paceRate = rawPhase < 0.62 ? 0.0145 : 0.021;
-          const speedMod =
-            paceRate * (1 + 0.18 * Math.sin(rawPhase * Math.PI * 2 - Math.PI * 0.3));
-          handlesObj.droneTourT = (handlesObj.droneTourT + delta * speedMod) % 1;
+          // Quintic smoothstep entry ramp (3.2s) -> zero abrupt jump from Orbit/Walk/Drone start pose
+          handlesObj.droneEntryElapsed = Math.min(3.2, handlesObj.droneEntryElapsed + delta);
+          const et = handlesObj.droneEntryElapsed / 3.2;
+          const entryEase = et * et * et * (et * (et * 6 - 15) + 10);
+
+          // Continuous constant-arc orbital progression with subtle cosine breathing (zero step jumps)
+          const uCur = handlesObj.droneTourT % 1;
+          const baseRate = 0.0115;
+          const smoothMod = 1 + 0.1 * Math.cos(uCur * Math.PI * 2);
+          const rampSpeed = 0.18 + 0.82 * entryEase;
+          handlesObj.droneTourT = (handlesObj.droneTourT + delta * baseRate * smoothMod * rampSpeed) % 1;
           const u = handlesObj.droneTourT;
-          const uAhead = (u + 0.018) % 1;
+          const uAhead = (u + 0.024) % 1;
 
           handlesObj.droneTourPosCurve.getPointAt(u, _autoPos);
           handlesObj.droneTourLookCurve.getPointAt(u, _autoLook);
           handlesObj.droneTourPosCurve.getTangentAt(u, _autoTan);
           handlesObj.droneTourPosCurve.getTangentAt(uAhead, _autoTanNext);
 
-          const prevX = camera.position.x;
-          const prevY = camera.position.y;
-          const prevZ = camera.position.z;
+          _blendPos.copy(handlesObj.droneEntryStartPos).lerp(_autoPos, entryEase);
+          _blendLook.copy(handlesObj.droneEntryStartLook).lerp(_autoLook, entryEase);
 
-          const posAlpha = 1 - Math.exp(-4.6 * delta);
-          camera.position.lerp(_autoPos, posAlpha);
-          const minSafeY = groundHeightAt(stateSnap.biomeId, camera.position.x, camera.position.z) + 2.2;
+          // Two-stage exponential damping eliminates any micro-jerk along curve segments
+          handlesObj.dronePosCur.lerp(_blendPos, 1 - Math.exp(-3.4 * delta));
+          camera.position.lerp(handlesObj.dronePosCur, 1 - Math.exp(-4.0 * delta));
+          const minSafeY = groundHeightAt(stateSnap.biomeId, camera.position.x, camera.position.z) + 2.6;
           if (camera.position.y < minSafeY) camera.position.y = minSafeY;
 
-          const lookAlpha = 1 - Math.exp(-5.4 * delta);
-          handlesObj.droneLookCur.lerp(_autoLook, lookAlpha);
+          handlesObj.droneLookCur.lerp(_blendLook, 1 - Math.exp(-2.8 * delta));
 
-          // Real horizontal curvature roll (camera banks organically into orbital curves)
+          // Ultra-gentle studio gimbal roll (max ~1.8deg) damped smoothly
           _autoCross.crossVectors(_autoTan, _autoTanNext);
-          const curvatureRoll = THREE.MathUtils.clamp(_autoCross.y * 5.2, -0.17, 0.17);
-          handlesObj.droneRoll = THREE.MathUtils.damp(handlesObj.droneRoll, curvatureRoll, 4.2, delta);
+          const targetGymbalRoll = THREE.MathUtils.clamp(_autoCross.y * 1.4, -0.032, 0.032) * entryEase;
+          handlesObj.droneRoll = THREE.MathUtils.damp(handlesObj.droneRoll, targetGymbalRoll, 1.8, delta);
 
           _autoFwd.subVectors(handlesObj.droneLookCur, camera.position).normalize();
           _autoRight.crossVectors(_autoFwd, THREE.Object3D.DEFAULT_UP).normalize();
           _autoUp.crossVectors(_autoRight, _autoFwd).normalize();
-          // Rotate local camera up by bank angle around forward axis
           const sinR = Math.sin(handlesObj.droneRoll);
           const cosR = Math.cos(handlesObj.droneRoll);
           camera.up.set(
@@ -2621,31 +2647,17 @@ export function EventWorldGame() {
           );
           camera.lookAt(handlesObj.droneLookCur);
 
-          // Dynamic cinema lens breathing: wider 44.5deg on elevated panoramic orbit, tighter 39.2deg on F&B/stage hero glides
-          const targetFov = rawPhase >= 0.62 ? 44.2 : 39.4;
-          const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 2.8, delta);
+          // Subtle continuous cinema lens breathing (zero sudden zoom steps)
+          const targetFov = 40.0 + 1.4 * Math.sin(u * Math.PI * 2);
+          const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 1.4, delta);
           if (Math.abs(nextFov - camera.fov) > 0.02) {
             camera.fov = nextFov;
             camera.updateProjectionMatrix();
           }
 
-          // Sync walkYaw & walkPitch continuously so manual pause/override transitions without any jump
+          // Sync walkYaw & walkPitch continuously so manual pause transitions seamlessly
           handlesObj.walkYaw = Math.atan2(-_autoFwd.x, -_autoFwd.z);
           handlesObj.walkPitch = Math.asin(THREE.MathUtils.clamp(_autoFwd.y, -0.94, 0.94));
-
-          const instSpeed =
-            Math.hypot(camera.position.x - prevX, camera.position.y - prevY, camera.position.z - prevZ) /
-            Math.max(delta, 0.001);
-          if (droneAltSpanRef.current) {
-            droneAltSpanRef.current.textContent = `${camera.position.y.toFixed(1)}m`;
-          }
-          if (droneSpeedSpanRef.current) {
-            droneSpeedSpanRef.current.textContent = `${instSpeed.toFixed(1)} m/s`;
-          }
-          if (droneHorizonRef.current) {
-            const deg = (handlesObj.droneRoll * 180) / Math.PI;
-            droneHorizonRef.current.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-          }
         } else {
           // Restore standard 40deg cinema FOV when manually flying
           if (Math.abs(camera.fov - 40) > 0.05) {
@@ -4141,10 +4153,14 @@ export function EventWorldGame() {
       {/* =================================================================== */}
       {viewMode === 'arena' && (
         <>
-          {/* SLIM TOP BAR: Venue Switcher (Left) + Unified Login/Ticket, Mode, Report, Fullscreen (Right) */}
+          {/* SLIM TOP BAR: Venue Switcher (Left) + Unified Login/Ticket, Mode, Report, Fullscreen, Play (Right) */}
           <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex items-center justify-between gap-2 sm:inset-x-4 sm:top-4">
-            {/* Left Slim Pill */}
-            <div className="pointer-events-auto flex h-9 items-center gap-1 rounded-full border border-border/80 bg-surface/92 px-1.5 text-ink shadow-md backdrop-blur-md">
+            {/* Left Slim Pill (hidden during Play cinema tour for zero obstruction) */}
+            <div
+              className={`flex h-9 items-center gap-1 rounded-full border border-border/80 bg-surface/92 px-1.5 text-ink shadow-md backdrop-blur-md transition-opacity duration-200 ${
+                droneAutoPlay ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
+              }`}
+            >
               <button
                 type="button"
                 onClick={returnToJabodetabekMap}
@@ -4178,116 +4194,120 @@ export function EventWorldGame() {
 
             {/* Right Slim Cluster */}
             <div className="pointer-events-auto flex items-center gap-1.5">
-              {/* Single Unified Auth / Ticket Pill */}
-              {liveUser && liveUser.emailVerified ? (
-                <button
-                  type="button"
-                  onClick={() => setShowMyTicketModal(true)}
-                  title={isId ? 'Lihat Tiket QR & Poin' : 'View QR Ticket & Points'}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold shadow-md backdrop-blur-md transition whitespace-nowrap ${
-                    gateUnlocked
-                      ? 'border-emerald-400/50 bg-[#121024]/90 text-emerald-300 hover:bg-[#191633]'
-                      : 'border-[#B6F51B]/60 bg-[#121024]/90 text-[#D9FF7A] hover:bg-[#191633]'
-                  }`}
-                >
-                  <Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="tabular-nums">
-                    {(myPoints?.gamificationPoints ?? 0).toLocaleString('id-ID')}
-                  </span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => openLoginModal()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border/80 bg-surface/92 px-3 text-[11px] font-extrabold text-ink shadow-md backdrop-blur-md transition hover:border-brand hover:text-brand dark:hover:text-lime whitespace-nowrap"
-                >
-                  <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{isId ? 'Login' : 'Sign In'}</span>
-                </button>
+              {!droneAutoPlay && (
+                <>
+                  {/* Single Unified Auth / Ticket Pill */}
+                  {liveUser && liveUser.emailVerified ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowMyTicketModal(true)}
+                      title={isId ? 'Lihat Tiket QR & Poin' : 'View QR Ticket & Points'}
+                      className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold shadow-md backdrop-blur-md transition whitespace-nowrap ${
+                        gateUnlocked
+                          ? 'border-emerald-400/50 bg-[#121024]/90 text-emerald-300 hover:bg-[#191633]'
+                          : 'border-[#B6F51B]/60 bg-[#121024]/90 text-[#D9FF7A] hover:bg-[#191633]'
+                      }`}
+                    >
+                      <Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="tabular-nums">
+                        {(myPoints?.gamificationPoints ?? 0).toLocaleString('id-ID')}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openLoginModal()}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border/80 bg-surface/92 px-3 text-[11px] font-extrabold text-ink shadow-md backdrop-blur-md transition hover:border-brand hover:text-brand dark:hover:text-lime whitespace-nowrap"
+                    >
+                      <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{isId ? 'Login' : 'Sign In'}</span>
+                    </button>
+                  )}
+
+                  {/* Compact Mode Switch */}
+                  <div className="hidden h-9 items-center rounded-full border border-border/80 bg-surface/92 p-0.5 shadow-md backdrop-blur-md sm:flex">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSimulationMode('tixfly');
+                        playProceduralChime(soundEnabled, 'solve');
+                      }}
+                      className={`inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                        simulationMode === 'tixfly'
+                          ? 'bg-brand text-white'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      TixFly
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSimulationMode('manual');
+                        setHoveredModuleId(null);
+                        setPinnedModuleId(null);
+                        playProceduralChime(soundEnabled, 'remove');
+                      }}
+                      className={`inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                        simulationMode === 'manual'
+                          ? 'bg-red-600 text-white'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      Manual
+                    </button>
+                  </div>
+
+                  {/* Compact Leaderboard & History Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowLeaderboardModal(true);
+                      playProceduralChime(soundEnabled, 'pin');
+                    }}
+                    title={isId ? 'Leaderboard & Riwayat' : 'Leaderboard & History'}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/80 bg-surface/92 text-ink shadow-md backdrop-blur-md transition hover:border-brand hover:text-brand dark:hover:text-lime shrink-0"
+                  >
+                    <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                  </button>
+
+                  {/* Report Summary Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowReportSummaryModal(true);
+                      playProceduralChime(soundEnabled, 'pin');
+                    }}
+                    title={isId ? 'Rekap Report' : 'Report Summary'}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3 text-[11px] font-extrabold text-white shadow-md transition-opacity hover:opacity-95 whitespace-nowrap"
+                  >
+                    <FileBarChart2 className="h-3.5 w-3.5 text-lime" aria-hidden="true" />
+                    <span className="hidden md:inline">{isId ? 'Report' : 'Report'}</span>
+                  </button>
+
+                  {/* Fullscreen Toggle */}
+                  <button
+                    type="button"
+                    onClick={toggleFullscreen}
+                    aria-label={isFullscreen ? (isId ? 'Keluar Full Screen' : 'Exit Full Screen') : isId ? 'Mode Full Screen' : 'Full Screen'}
+                    aria-pressed={isFullscreen}
+                    title={isFullscreen ? (isId ? 'Keluar Full Screen (Esc)' : 'Exit Full Screen (Esc)') : isId ? 'Layar Penuh' : 'Full Screen'}
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-all shrink-0 ${
+                      isFullscreen
+                        ? 'border-lime/70 bg-brand text-lime hover:opacity-95'
+                        : 'border-border/80 bg-surface/92 text-ink hover:border-brand hover:text-brand dark:hover:text-lime'
+                    }`}
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                </>
               )}
 
-              {/* Compact Mode Switch */}
-              <div className="hidden h-9 items-center rounded-full border border-border/80 bg-surface/92 p-0.5 shadow-md backdrop-blur-md sm:flex">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSimulationMode('tixfly');
-                    playProceduralChime(soundEnabled, 'solve');
-                  }}
-                  className={`inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
-                    simulationMode === 'tixfly'
-                      ? 'bg-brand text-white'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  TixFly
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSimulationMode('manual');
-                    setHoveredModuleId(null);
-                    setPinnedModuleId(null);
-                    playProceduralChime(soundEnabled, 'remove');
-                  }}
-                  className={`inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
-                    simulationMode === 'manual'
-                      ? 'bg-red-600 text-white'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  Manual
-                </button>
-              </div>
-
-              {/* Compact Leaderboard & History Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLeaderboardModal(true);
-                  playProceduralChime(soundEnabled, 'pin');
-                }}
-                title={isId ? 'Leaderboard & Riwayat' : 'Leaderboard & History'}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/80 bg-surface/92 text-ink shadow-md backdrop-blur-md transition hover:border-brand hover:text-brand dark:hover:text-lime shrink-0"
-              >
-                <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-              </button>
-
-              {/* Report Summary Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setShowReportSummaryModal(true);
-                  playProceduralChime(soundEnabled, 'pin');
-                }}
-                title={isId ? 'Rekap Report' : 'Report Summary'}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3 text-[11px] font-extrabold text-white shadow-md transition-opacity hover:opacity-95 whitespace-nowrap"
-              >
-                <FileBarChart2 className="h-3.5 w-3.5 text-lime" aria-hidden="true" />
-                <span className="hidden md:inline">{isId ? 'Report' : 'Report'}</span>
-              </button>
-
-              {/* Fullscreen Toggle */}
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                aria-label={isFullscreen ? (isId ? 'Keluar Full Screen' : 'Exit Full Screen') : isId ? 'Mode Full Screen' : 'Full Screen'}
-                aria-pressed={isFullscreen}
-                title={isFullscreen ? (isId ? 'Keluar Full Screen (Esc)' : 'Exit Full Screen (Esc)') : isId ? 'Layar Penuh' : 'Full Screen'}
-                className={`inline-flex h-9 w-9 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-all shrink-0 ${
-                  isFullscreen
-                    ? 'border-lime/70 bg-brand text-lime hover:opacity-95'
-                    : 'border-border/80 bg-surface/92 text-ink hover:border-brand hover:text-brand dark:hover:text-lime'
-                }`}
-              >
-                {isFullscreen ? (
-                  <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-              </button>
-
-              {/* Top-Right Cinematic Orbital Drone Play Button */}
+              {/* Top-Right Cinematic Orbital Drone Play / Pause Button */}
               <button
                 type="button"
                 onClick={toggleDroneAutoTour}
@@ -4806,7 +4826,8 @@ export function EventWorldGame() {
             </div>
             </div>
 
-            {/* Always-Visible Slim Bottom Control Bar */}
+            {/* Always-Visible Slim Bottom Control Bar (hidden cleanly during Play cinema tour) */}
+            {!droneAutoPlay && (
             <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/80 bg-surface/92 p-1 text-ink shadow-lg backdrop-blur-md">
               {/* 3-Way Camera Mode Segmented Control: Overview | Walk | Drone */}
               <div className="flex items-center gap-0.5 rounded-full bg-surface2/85 p-0.5">
@@ -4954,6 +4975,7 @@ export function EventWorldGame() {
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
             </div>
+            )}
           </div>
         </>
       )}
@@ -5191,16 +5213,17 @@ export function EventWorldGame() {
           />
         </Suspense>
       )}
-      {/* Dual MLBB-Style Virtual Joysticks & FPV Drone HUD (Walk & Drone modes) */}
+      {/* Dual MLBB-Style Virtual Joysticks & FPV Drone HUD (hidden cleanly during Play auto-tour) */}
       {viewMode === 'arena' &&
         (navMode === 'walk' || navMode === 'drone') &&
+        !droneAutoPlay &&
         !liveGameModuleId &&
         !activeFnbTenant &&
         !showMyTicketModal &&
         !showLeaderboardModal && (
           <GameControllerHud
             mode={navMode}
-            autoPlay={droneAutoPlay}
+            autoPlay={false}
             isId={isId}
             showSticks={showOnScreenSticks}
             altSpanRef={droneAltSpanRef}
