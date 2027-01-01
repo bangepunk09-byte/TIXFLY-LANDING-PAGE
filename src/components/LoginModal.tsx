@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useCreateEventModal } from './CreateEventModal';
 import { PlatformFeeInfoCard } from './PlatformFeeInfoCard';
 import {
   authenticateOrganizer,
@@ -89,8 +90,6 @@ function GoogleMark() {
 }
 
 export function AuthModalProvider({ children }: { children: ReactNode }) {
-  const navigate = useNavigate();
-  const { isId } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<AuthModalMode>('login');
   const [afterAuthCallback, setAfterAuthCallback] = useState<(() => void) | null>(null);
@@ -127,7 +126,7 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
     };
   }, [isOpen, closeAuthModal]);
 
-  // Global interceptor so ANY <Link to="/register">, <Link to="/login">, or <Link to="/create-event"> (when logged out) opens the auth modal seamlessly
+  // Global interceptor so ANY <Link to="/register"> or <Link to="/login"> opens the auth modal seamlessly
   useEffect(() => {
     const onDocumentClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
@@ -144,21 +143,11 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
       } else if (href === '/register') {
         e.preventDefault();
         openRegisterModal();
-      } else if (href === '/create-event' || href.startsWith('/create-event?')) {
-        if (!getCurrentOrganizer()) {
-          e.preventDefault();
-          toast.info(
-            isId
-              ? 'Silakan login terlebih dahulu untuk membuat event.'
-              : 'Please log in first to create an event.',
-          );
-          openLoginModal(() => navigate(href));
-        }
       }
     };
     document.addEventListener('click', onDocumentClick, true);
     return () => document.removeEventListener('click', onDocumentClick, true);
-  }, [openLoginModal, openRegisterModal, navigate, isId]);
+  }, [openLoginModal, openRegisterModal]);
 
   return (
     <AuthModalContext.Provider
@@ -191,6 +180,7 @@ function AuthPopupModal({
 }) {
   const navigate = useNavigate();
   const { isId } = useLanguage();
+  const { openCreateEventModal } = useCreateEventModal();
   const [current, setCurrent] = useState<OrganizerAccount | null>(() =>
     getCurrentOrganizer(),
   );
@@ -264,7 +254,7 @@ function AuthPopupModal({
     if (cb) {
       cb();
     } else {
-      navigate('/organizer');
+      navigate('/');
     }
   };
 
@@ -285,7 +275,7 @@ function AuthPopupModal({
       if (cb) {
         cb();
       } else {
-        navigate('/organizer');
+        navigate('/');
       }
       return;
     }
@@ -340,7 +330,7 @@ function AuthPopupModal({
     if (cb) {
       cb();
     } else {
-      navigate('/create-event');
+      openCreateEventModal();
     }
   };
 
@@ -368,7 +358,7 @@ function AuthPopupModal({
     if (cb) {
       cb();
     } else {
-      navigate('/create-event');
+      openCreateEventModal();
     }
   };
 
@@ -462,13 +452,16 @@ function AuthPopupModal({
                       <span>{isId ? 'Buka Dashboard Organizer' : 'Open Organizer Dashboard'}</span>
                       <ArrowRight className="h-4 w-4" />
                     </Link>
-                    <Link
-                      to="/create-event"
-                      onClick={onClose}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        openCreateEventModal();
+                      }}
                       className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-6 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand"
                     >
                       <span>{isId ? 'Buat Event Baru' : 'Create New Event'}</span>
-                    </Link>
+                    </button>
                     <button
                       type="button"
                       onClick={handleLogout}

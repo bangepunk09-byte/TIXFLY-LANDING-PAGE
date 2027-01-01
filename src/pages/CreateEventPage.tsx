@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   CreditCard,
+  LayoutGrid,
   Lock,
   LogIn,
   Plus,
@@ -14,6 +15,7 @@ import {
   Store,
   Ticket,
   Trash2,
+  X,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -35,6 +37,10 @@ import {
   PAYMENT_CHANNELS,
 } from '../data/paymentChannels';
 import {
+  calculateAddonLineCost,
+  getAddonUnitQuantity,
+} from '../data/packageProvisioning';
+import {
   DEFAULT_MICROSITE_URL,
   calculateTieredOrderFees,
   clearCalculatorDraft,
@@ -47,6 +53,12 @@ import {
 import { loadEvents, saveEvents } from '../data/storage';
 import { useCmsData } from '../hooks/useCmsData';
 import { useLanguage } from '../lib/i18n';
+import {
+  buildTierSummaryFromZones,
+  clearEventEmbedDraft,
+  loadEventEmbedDraft,
+  type EmbeddedEventSeatmap,
+} from '../lib/seatmapLocalStore';
 import type {
   CustomCheckoutField,
   EventCategory,
@@ -83,6 +95,19 @@ export function CreateEventPage() {
   const initialMode =
     searchParams.get('mode') === 'standalone' ? 'standalone' : 'ticketing';
   const initialModule = searchParams.get('module');
+  const initialModulesParam = searchParams.get('modules');
+  const initialCategoryParam = searchParams.get('category') as EventCategory | null;
+  const initialScaleParam = searchParams.get('scale') as AudienceScale | null;
+  const initialVenueParam = searchParams.get('venue');
+  const initialCityParam = searchParams.get('city');
+  const validCategory =
+    initialCategoryParam && INDUSTRIES.some((i) => i.name === initialCategoryParam)
+      ? initialCategoryParam
+      : 'Music & Concerts';
+  const validScale: AudienceScale =
+    initialScaleParam === 'small' || initialScaleParam === 'medium' || initialScaleParam === 'large'
+      ? initialScaleParam
+      : 'medium';
 
   const [setupMode, setSetupMode] = useState<'ticketing' | 'standalone'>(initialMode);
   const [step, setStep] = useState(1);
@@ -95,11 +120,11 @@ export function CreateEventPage() {
   };
 
   // Step 1
-  const [category, setCategory] = useState<EventCategory>('Music & Concerts');
+  const [category, setCategory] = useState<EventCategory>(validCategory);
   const [format, setFormat] = useState<EventFormat>('offline');
-  const [scale, setScale] = useState<AudienceScale>('medium');
+  const [scale, setScale] = useState<AudienceScale>(validScale);
   const [checkoutFields, setCheckoutFields] = useState<CustomCheckoutField[]>(() =>
-    getDefaultCheckoutFieldsForCategory('Music & Concerts'),
+    getDefaultCheckoutFieldsForCategory(validCategory),
   );
 
   const handleSelectCategory = (nextCat: EventCategory) => {
@@ -119,8 +144,8 @@ export function CreateEventPage() {
     endTime: '22:00',
     timezone: 'WIB',
   });
-  const [venue, setVenue] = useState('');
-  const [city, setCity] = useState('Jakarta');
+  const [venue, setVenue] = useState(initialVenueParam ?? '');
+  const [city, setCity] = useState(initialCityParam ?? 'Jakarta');
   const [description, setDescription] = useState('');
   const [clientName, setClientName] = useState(organizer?.clientName ?? '');
   const [picName, setPicName] = useState(organizer?.picName ?? '');
@@ -158,13 +183,35 @@ export function CreateEventPage() {
     { id: 't-2', name: 'General Admission', price: '150000', quota: '300' },
   ];
 
-  // Step 3 — Automatically load simulation from Revenue Calculator if available
+  // Step 3 — Automatically load simulation from Revenue Calculator or embedded Seatmap Builder
+  const hasSeatmapEmbedParam = searchParams.get('seatmap') === 'embed';
   const initialDraft = useMemo(() => loadCalculatorDraft(), []);
-  const [loadedFromSimulator, setLoadedFromSimulator] = useState(Boolean(initialDraft));
+  const initialEmbedDraft = useMemo(() => loadEventEmbedDraft(), []);
+  const [embeddedSeatmap, setEmbeddedSeatmap] = useState<EmbeddedEventSeatmap | null>(
+    () => initialEmbedDraft,
+  );
+  const embedTierSummary = useMemo(
+    () => (initialEmbedDraft ? buildTierSummaryFromZones(initialEmbedDraft.zones) : []),
+    [initialEmbedDraft],
+  );
+  const preferEmbedTiers = Boolean(
+    initialEmbedDraft && embedTierSummary.length > 0 && (hasSeatmapEmbedParam || !initialDraft),
+  );
+  const [loadedFromSimulator, setLoadedFromSimulator] = useState(
+    Boolean(initialDraft && !preferEmbedTiers),
+  );
   const [feeResponsibility, setFeeResponsibility] = useState<'creator' | 'buyer'>(() =>
     initialDraft ? (initialDraft.feeBearer === 'organizer' ? 'creator' : 'buyer') : 'buyer',
   );
   const [tiers, setTiers] = useState<DraftTicketTier[]>(() => {
+    if (preferEmbedTiers) {
+      return embedTierSummary.map((t, idx) => ({
+        id: `map-${t.tier}-${idx + 1}`,
+        name: t.name,
+        price: String(t.price),
+        quota: String(t.quota),
+      }));
+    }
     if (!initialDraft) return defaultTiers;
     return initialDraft.tiers.map((t, idx) => ({
       id: t.id || `sim-${idx + 1}`,
@@ -209,15 +256,33 @@ export function CreateEventPage() {
     [category, format, scale, cms.addons],
   );
   const [selectedAddons, setSelectedAddons] = useState<string[]>(() => {
-    if (initialModule) return [initialModule];
-    if (initialMode === 'standalone') return ['posSystem'];
-    return [];
+    const base: string[] = [];
+    if (initialModulesParam) {
+      initialModulesParam
+        .split(',')
+        .map((m) => m.trim())
+        .filter(Boolean)
+        .forEach((m) => {
+          if (!base.includes(m)) base.push(m);
+        });
+    } else if (initialModule) {
+      base.push(initialModule);
+    } else if (initialMode === 'standalone') {
+      base.push('posSystem');
+    }
+    return base;
   });
+  const [addonQuantities, setAddonQuantities] = useState<Record<string, number>>(() => ({
+    manPower: pricingConfig.addons.manPower?.defaultQuantity ?? 10,
+  }));
   const [submittedRequest, setSubmittedRequest] = useState<{
+    id: string;
     slug: string;
     title: string;
     channelsCount: number;
     addonsCount: number;
+    addonCost: number;
+    addonsList: string[];
     mode: 'ticketing' | 'standalone';
   } | null>(null);
 
@@ -232,18 +297,22 @@ export function CreateEventPage() {
   }, [addonSuggestions, selectedAddons]);
 
   const addonTotalCost = useMemo(() => {
-    return selectedAddonObjects.reduce((sum, addon) => {
-      if (addon.model === 'fixed_per_ticket') {
-        return sum + addon.price * Math.max(1, estimatedTotalTickets);
-      }
-      return sum + addon.price;
-    }, 0);
-  }, [selectedAddonObjects, estimatedTotalTickets]);
+    return selectedAddonObjects.reduce(
+      (sum, addon) => sum + calculateAddonLineCost(addon, estimatedTotalTickets, addonQuantities),
+      0,
+    );
+  }, [selectedAddonObjects, estimatedTotalTickets, addonQuantities]);
 
   const toggleAddon = (id: string) => {
     setSelectedAddons((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
+  };
+
+  const setAddonHeadcount = (id: string, nextValue: number, min = 1, max = 250) => {
+    const clamped = Math.max(min, Math.min(max, Math.round(nextValue) || min));
+    setAddonQuantities((prev) => ({ ...prev, [id]: clamped }));
+    setSelectedAddons((prev) => (prev.includes(id) ? prev : [...prev, id]));
   };
 
   const addTier = () => {
@@ -383,23 +452,29 @@ export function CreateEventPage() {
       checkoutFields,
       feeResponsibility,
       activatedAddons: selectedAddons,
+      addonQuantities,
       paymentChannels: selectedPaymentChannels,
       customPaymentNote: customPaymentNote.trim() || undefined,
-      requestStatus: 'requested',
+      requestStatus: 'active',
       setupMode,
+      seatmapLayout: setupMode === 'ticketing' && embeddedSeatmap ? embeddedSeatmap : undefined,
     };
 
     const existing = loadEvents();
     saveEvents([requestedEvent, ...existing]);
     clearCalculatorDraft();
+    clearEventEmbedDraft();
     setSubmittedRequest({
+      id,
       slug,
       title: requestedEvent.title,
       channelsCount: selectedPaymentChannels.length,
       addonsCount: selectedAddons.length,
+      addonCost: addonTotalCost,
+      addonsList: selectedAddons,
       mode: setupMode,
     });
-    toast.success('Request sent! TixFly system is preparing your event products & payment setup.');
+    toast.success('Workspace provisioned! Event & modules are now synced with your Dashboard.');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -544,15 +619,26 @@ export function CreateEventPage() {
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted">Provisioning Status</span>
-                  <span className="rounded-full bg-lime px-2.5 py-0.5 text-[11px] font-extrabold text-black">
-                    Preparing Modules
+                  <span className="font-extrabold text-emerald-500">
+                    {submittedRequest.addonCost > 0
+                      ? 'Event Ready · Modules Awaiting Settlement'
+                      : 'Active & Ready in Dashboard'}
                   </span>
                 </div>
               </div>
 
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                {submittedRequest.addonCost > 0 && (
+                  <Link
+                    to={`/purchase?eventId=${submittedRequest.id}&modules=${submittedRequest.addonsList.join(',')}`}
+                    className="inline-flex h-11 items-center gap-2 rounded-full bg-lime px-6 text-sm font-extrabold text-black hover:scale-[1.01]"
+                  >
+                    <span>Pay Modules &amp; Auto-Unlock ({formatIDR(submittedRequest.addonCost)})</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                )}
                 <Link
-                  to="/organizer"
+                  to="/organizer?provisioned=1"
                   className="inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white hover:bg-brand-hover"
                 >
                   <span>Go to Organizer Dashboard</span>
@@ -904,6 +990,60 @@ export function CreateEventPage() {
 
               <PlatformFeeInfoCard />
 
+              {embeddedSeatmap && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-brand/35 bg-soft-purple/45 px-4 py-3 text-xs dark:bg-brand/15">
+                  <div className="flex items-start gap-2.5">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand text-white">
+                      <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <p className="font-extrabold text-ink">
+                        Seatmap Terpasang: {embeddedSeatmap.name}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted tabular-nums">
+                        {embeddedSeatmap.zones.length} zona · {embeddedSeatmap.totalCapacity.toLocaleString('id-ID')} total kursi · Stage {embeddedSeatmap.stageStyle}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const synced = buildTierSummaryFromZones(embeddedSeatmap.zones);
+                        if (synced.length === 0) {
+                          toast.info('Tambahkan kapasitas kursi di zona layout terlebih dulu.');
+                          return;
+                        }
+                        setTiers(
+                          synced.map((t, idx) => ({
+                            id: `map-${t.tier}-${idx + 1}`,
+                            name: t.name,
+                            price: String(t.price),
+                            quota: String(t.quota),
+                          })),
+                        );
+                        toast.success('Kuota & kategori tiket disinkronkan dari Seatmap Layout.');
+                      }}
+                      className="rounded-full border border-brand/30 bg-surface px-3 py-1.5 text-[11px] font-bold text-brand transition-colors hover:bg-brand hover:text-white dark:text-lime"
+                    >
+                      Sync Kuota
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearEventEmbedDraft();
+                        setEmbeddedSeatmap(null);
+                        toast.info('Seatmap layout dilepas dari draft event.');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-[11px] font-semibold text-muted hover:text-ink"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                      <span>Lepas</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {loadedFromSimulator && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-lime/40 bg-soft-lime/35 px-4 py-3 text-xs">
                   <div className="flex items-center gap-2 font-semibold text-[#2D6A00] dark:text-lime">
@@ -1199,12 +1339,24 @@ export function CreateEventPage() {
                   {addonSuggestions.recommended.length > 0 ? (
                     addonSuggestions.recommended.map((addon) => {
                       const checked = selectedAddons.includes(addon.id);
+                      const isPerPerson = addon.model === 'fixed_per_person';
+                      const unitQty = getAddonUnitQuantity(addon, estimatedTotalTickets, addonQuantities);
+                      const lineCost = calculateAddonLineCost(addon, estimatedTotalTickets, addonQuantities);
+                      const minQty = addon.minQuantity ?? 1;
+                      const maxQty = addon.maxQuantity ?? 250;
                       return (
-                        <button
+                        <div
                           key={addon.id}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => toggleAddon(addon.id)}
-                          className={`flex flex-col items-start rounded-[16px] border p-4 text-left transition-all ${
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              toggleAddon(addon.id);
+                            }
+                          }}
+                          className={`flex cursor-pointer flex-col items-start rounded-[16px] border p-4 text-left transition-all ${
                             checked
                               ? 'border-brand bg-soft-purple/65 shadow-xs'
                               : 'border-border bg-surface2/50 hover:border-brand/40'
@@ -1234,10 +1386,51 @@ export function CreateEventPage() {
                           <p className="mt-3 text-xs font-extrabold text-ink tabular-nums">
                             {formatIDR(addon.price)}{' '}
                             <span className="font-medium text-muted">
-                              ({addon.model === 'fixed_per_ticket' ? '/ ticket' : addon.model === 'monthly' ? '/ month' : '/ event'})
+                              ({isPerPerson
+                                ? `/ orang · ${unitQty} = ${formatIDR(lineCost)}`
+                                : addon.model === 'fixed_per_ticket'
+                                  ? '/ ticket'
+                                  : addon.model === 'monthly'
+                                    ? '/ month'
+                                    : '/ event'})
                             </span>
                           </p>
-                        </button>
+                          {isPerPerson && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="mt-2.5 flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-1.5"
+                            >
+                              <span className="text-[11px] font-bold text-muted">
+                                Jumlah Man Power:
+                              </span>
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setAddonHeadcount(addon.id, unitQty - 1, minQty, maxQty)}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-border bg-surface2 text-xs font-extrabold text-ink"
+                                >
+                                  -
+                                </button>
+                                <input
+                                  type="number"
+                                  min={minQty}
+                                  max={maxQty}
+                                  value={unitQty}
+                                  onChange={(e) => setAddonHeadcount(addon.id, Number(e.target.value), minQty, maxQty)}
+                                  className="h-6 w-12 rounded-md border border-border bg-surface2 text-center text-xs font-bold text-ink tabular-nums focus:border-brand focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setAddonHeadcount(addon.id, unitQty + 1, minQty, maxQty)}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-extrabold text-white"
+                                >
+                                  +
+                                </button>
+                                <span className="text-[10px] font-semibold text-muted">org</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       );
                     })
                   ) : (
@@ -1259,12 +1452,24 @@ export function CreateEventPage() {
                   <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {addonSuggestions.optional.map((addon) => {
                       const checked = selectedAddons.includes(addon.id);
+                      const isPerPerson = addon.model === 'fixed_per_person';
+                      const unitQty = getAddonUnitQuantity(addon, estimatedTotalTickets, addonQuantities);
+                      const lineCost = calculateAddonLineCost(addon, estimatedTotalTickets, addonQuantities);
+                      const minQty = addon.minQuantity ?? 1;
+                      const maxQty = addon.maxQuantity ?? 250;
                       return (
-                        <button
+                        <div
                           key={addon.id}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => toggleAddon(addon.id)}
-                          className={`flex flex-col items-start rounded-[14px] border p-3.5 text-left transition-all ${
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              toggleAddon(addon.id);
+                            }
+                          }}
+                          className={`flex cursor-pointer flex-col items-start rounded-[14px] border p-3.5 text-left transition-all ${
                             checked
                               ? 'border-brand bg-soft-purple/55 shadow-xs'
                               : 'border-border bg-surface hover:border-brand/40'
@@ -1291,10 +1496,48 @@ export function CreateEventPage() {
                           <p className="mt-2.5 text-xs font-bold text-brand tabular-nums dark:text-lime">
                             {formatIDR(addon.price)}{' '}
                             <span className="font-medium text-muted">
-                              ({addon.model === 'fixed_per_ticket' ? '/ ticket' : addon.model === 'monthly' ? '/ month' : '/ event'})
+                              ({isPerPerson
+                                ? `/ org · ${unitQty} = ${formatIDR(lineCost)}`
+                                : addon.model === 'fixed_per_ticket'
+                                  ? '/ ticket'
+                                  : addon.model === 'monthly'
+                                    ? '/ month'
+                                    : '/ event'})
                             </span>
                           </p>
-                        </button>
+                          {isPerPerson && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="mt-2 flex w-full items-center justify-between gap-1.5 rounded-lg border border-border bg-surface2/60 px-2 py-1"
+                            >
+                              <span className="text-[10px] font-bold text-muted">Crew:</span>
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setAddonHeadcount(addon.id, unitQty - 1, minQty, maxQty)}
+                                  className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-border bg-surface text-[11px] font-bold text-ink"
+                                >
+                                  -
+                                </button>
+                                <input
+                                  type="number"
+                                  min={minQty}
+                                  max={maxQty}
+                                  value={unitQty}
+                                  onChange={(e) => setAddonHeadcount(addon.id, Number(e.target.value), minQty, maxQty)}
+                                  className="h-5 w-10 rounded border border-border bg-surface text-center text-[11px] font-bold text-ink tabular-nums"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setAddonHeadcount(addon.id, unitQty + 1, minQty, maxQty)}
+                                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-white"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -1320,6 +1563,9 @@ export function CreateEventPage() {
                     <p className="mt-1 text-xs text-white/75">
                       Payment channels configured: {selectedPaymentChannels.length} method(s)
                       {customPaymentNote.trim() ? ' + custom bank/payment note' : ''}
+                      {setupMode === 'ticketing' && embeddedSeatmap
+                        ? ` · Seatmap: ${embeddedSeatmap.name} (${embeddedSeatmap.totalCapacity.toLocaleString('id-ID')} seats)`
+                        : ''}
                     </p>
                   </div>
                   <p className="text-2xl font-extrabold tabular-nums">

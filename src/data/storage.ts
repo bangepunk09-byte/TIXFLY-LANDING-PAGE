@@ -23,7 +23,25 @@ export function loadEvents(): EventItem[] {
       window.localStorage.setItem(EVENTS_KEY, JSON.stringify(INITIAL_EVENTS));
       return INITIAL_EVENTS;
     }
-    return parsed;
+    let mutated = false;
+    const migrated = parsed.map((ev) => {
+      if (
+        (ev.id === 'evt-jmf-2027' && ev.organizerEmail === 'hello@nusantaralive.example') ||
+        (ev.id === 'evt-wcn-2027' && ev.organizerEmail === 'shows@latenightmic.example')
+      ) {
+        mutated = true;
+        return {
+          ...ev,
+          organizerName: 'Harmoni Live Nusantara',
+          organizerEmail: 'organizer@tixfly.id',
+        };
+      }
+      return ev;
+    });
+    if (mutated) {
+      window.localStorage.setItem(EVENTS_KEY, JSON.stringify(migrated));
+    }
+    return migrated;
   } catch {
     return INITIAL_EVENTS;
   }

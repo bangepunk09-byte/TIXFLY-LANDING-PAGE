@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect, useLayoutEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { Footer } from './components/Footer';
+import { CreateEventModalProvider, useCreateEventModal } from './components/CreateEventModal';
 import { AuthModalProvider, useAuthModal } from './components/LoginModal';
 import { Navbar } from './components/Navbar';
 import { PageTransitionProvider, RouteTransition } from './components/PageTransition';
@@ -14,21 +15,21 @@ import { LanguageProvider } from './lib/i18n';
 import { BlogPage } from './pages/BlogPage';
 import { CaseStudyPage } from './pages/CaseStudyPage';
 import { CheckoutPage } from './pages/CheckoutPage';
-import { CreateEventPage } from './pages/CreateEventPage';
 import { EventDetailPage } from './pages/EventDetailPage';
-import { EventSimulatorPage } from './pages/EventSimulatorPage';
+import { EventWorldPage } from './pages/EventWorldPage';
 import { EventsPage } from './pages/EventsPage';
 import { HomePage } from './pages/HomePage';
 import { AboutPage, ContactPage, IndustriesPage, SolutionsPage } from './pages/InfoPage';
 import { OrganizerDashboardPage } from './pages/OrganizerDashboardPage';
 import { PaymentPage } from './pages/PaymentPage';
 import { ProductPage } from './pages/ProductPage';
+import { TicketBuilderPage } from './pages/TicketBuilderPage';
 import { TicketPage } from './pages/TicketPage';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hash) {
       const id = requestAnimationFrame(() => {
         const target = document.querySelector(hash);
@@ -38,7 +39,7 @@ function ScrollToTop() {
       });
       return () => cancelAnimationFrame(id);
     }
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [pathname, hash]);
 
   return null;
@@ -81,11 +82,29 @@ function RegisterRouteTrigger() {
   return <HomePage />;
 }
 
+function CreateEventRouteTrigger() {
+  const { openCreateEventModal } = useCreateEventModal();
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    const modulesRaw = searchParams.get('modules');
+    openCreateEventModal({
+      product: searchParams.get('product') || undefined,
+      module: searchParams.get('module') || undefined,
+      modules: modulesRaw ? modulesRaw.split(',').filter(Boolean) : undefined,
+      eventId: searchParams.get('eventId') || undefined,
+      mode: searchParams.get('mode') === 'standalone' ? 'standalone' : undefined,
+      seatmap: searchParams.get('seatmap') === 'embed',
+    });
+  }, [openCreateEventModal, searchParams]);
+  return <HomePage />;
+}
+
 export default function App() {
   return (
     <LanguageProvider>
       <BrowserRouter>
         <PageTransitionProvider>
+          <CreateEventModalProvider>
           <AuthModalProvider>
             <ScrollToTop />
             <AssetPreloader />
@@ -113,17 +132,26 @@ export default function App() {
               <Route path="/payment/:orderId" element={<PaymentPage />} />
               <Route path="/ticket/:ticketId" element={<TicketPage />} />
 
-              {/* Tahap 3 routes — Organizer Auth & Personalized Setup */}
+              {/* Tahap 3 routes — Organizer Auth & Popup Event Creation */}
               <Route path="/login" element={<LoginRouteTrigger />} />
               <Route path="/register" element={<RegisterRouteTrigger />} />
-              <Route path="/create-event" element={<CreateEventPage />} />
+              <Route path="/create-event" element={<CreateEventRouteTrigger />} />
               <Route path="/organizer/onboarding" element={<Navigate to="/create-event" replace />} />
 
               {/* Tahap 4 routes — Organizer Dashboard & Content Manager (CMS) */}
               <Route path="/organizer/*" element={<OrganizerDashboardPage />} />
 
-              {/* Live Event Simulator Studio (Auth-Protected) */}
-              <Route path="/simulator" element={<EventSimulatorPage />} />
+              {/* Legacy simulator route redirected to home */}
+              <Route path="/simulator" element={<Navigate to="/" replace />} />
+
+              {/* Public 3D Event World Builder & Estimator Game */}
+              <Route path="/event-world" element={<EventWorldPage />} />
+
+              {/* Package Checkout -> Popup Modal Auto-Provisioning */}
+              <Route path="/purchase" element={<CreateEventRouteTrigger />} />
+
+              {/* Print-Ready Ticket Artwork & Barcode Builder */}
+              <Route path="/ticket-builder" element={<TicketBuilderPage />} />
 
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
@@ -131,6 +159,7 @@ export default function App() {
           <Footer />
         </div>
         </AuthModalProvider>
+        </CreateEventModalProvider>
         </PageTransitionProvider>
       </BrowserRouter>
     </LanguageProvider>

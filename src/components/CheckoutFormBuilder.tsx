@@ -12,6 +12,7 @@ import {
   CATEGORY_CHECKOUT_TEMPLATES,
   getDefaultCheckoutFieldsForCategory,
 } from '../data/checkoutFormTemplates';
+import { PillDropdown } from './PillDropdown';
 import { useLanguage } from '../lib/i18n';
 import type {
   CheckoutFieldType,
@@ -283,17 +284,17 @@ export function CheckoutFormBuilder({
             className="h-9 rounded-xl border border-border bg-surface2/60 px-3 text-xs font-semibold text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none"
           />
 
-          <select
+          <PillDropdown
             value={newType}
-            onChange={(e) => setNewType(e.target.value as CheckoutFieldType)}
-            className="h-9 rounded-xl border border-border bg-surface2/60 px-3 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
-          >
-            {FIELD_TYPES.map((t) => (
-              <option key={t.id} value={t.id}>
-                {isId ? t.labelId : t.labelEn}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setNewType(val as CheckoutFieldType)}
+            ariaLabel={isId ? 'Tipe pertanyaan form' : 'Field input type'}
+            size="sm"
+            variant="surface"
+            options={FIELD_TYPES.map((t) => ({
+              value: t.id,
+              label: isId ? t.labelId : t.labelEn,
+            }))}
+          />
 
           {newType === 'select' ? (
             <input

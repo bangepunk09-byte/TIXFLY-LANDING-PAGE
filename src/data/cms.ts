@@ -206,7 +206,7 @@ export const DEFAULT_CMS_DATA: CmsData = {
       imageAlt: 'Visitors exploring a contemporary exhibition hall',
       content: [
         'An intimate weekend comedy show and a 10,000-person city marathon do not share the same operational requirements—yet legacy platforms often bundle both into rigid enterprise tiers.',
-        'Every event on TixFly starts with core ticketing: quota tracking, guest checkout, and unique QR issuance. From there, organizers switch on individual modules like multiple gate routing, seatmaps, POS, or digital certificates.',
+        'Every event on TixFly starts with core ticketing: quota tracking, guest checkout, built-in interactive seatmaps, and unique QR issuance. From there, organizers switch on individual modules like multiple gate routing, on-site Man Power crew, POS, or digital certificates.',
         'Because every add-on connects to the same ticket ID, there are no disconnected CSV exports or manual syncs between vendors.',
       ],
     },
@@ -329,10 +329,10 @@ export const DEFAULT_CMS_DATA: CmsData = {
       challenge:
         'Workshop tracks frequently overbooked while main hall seats went unallocated, and issuing verified attendance certificates manually took two weeks after the summit ended.',
       solution:
-        'Karya Design Forum combined interactive Seatmap Management for keynote tiers with Session Management for workshop tracks and automated Certificate Management triggered right after gate check-in.',
+        'Karya Design Forum paired interactive keynote seatmaps with Session Management for workshop tracks, Man Power room ushers, and automated Certificate Management triggered right after gate check-in.',
       productsUsed: [
         { name: 'Core Ticketing & Corporate Orders', type: 'Core Platform', role: 'Individual and team passes issued via instant email receipts and QR passes.' },
-        { name: 'Seatmap Management', type: 'Modular Add-on', role: 'Interactive auditorium tier selection with temporary hold locks at checkout.' },
+        { name: 'Man Power (On-Site Ushers)', type: 'Modular Add-on', role: 'Trained gate marshals and hall ushers managing delegate seating and auditorium flow.' },
         { name: 'Session Management', type: 'Modular Add-on', role: 'Per-room breakout reservation and real-time door capacity enforcement.' },
         { name: 'Certificate Management', type: 'Modular Add-on', role: 'Automated personalized PDF certificates sent to checked-in delegates.' },
         { name: 'Advanced Analytics', type: 'Modular Add-on', role: 'Session attendance heatmaps and post-conference sponsor engagement reports.' },
@@ -378,10 +378,40 @@ export function loadCmsData(): CmsData {
       solutionIllustrations: {
         ...(parsed.solutionIllustrations ?? {}),
       },
-      addons:
-        Array.isArray(parsed.addons) && parsed.addons.length > 0
-          ? parsed.addons
-          : DEFAULT_CMS_DATA.addons,
+      addons: (() => {
+        if (!Array.isArray(parsed.addons) || parsed.addons.length === 0) {
+          return DEFAULT_CMS_DATA.addons;
+        }
+        const migrated: AddonConfig[] = [];
+        const seenIds = new Set<string>();
+        for (const item of parsed.addons) {
+          if (item.id === 'seatmap' || item.id === 'manPower') {
+            if (!seenIds.has('manPower')) {
+              seenIds.add('manPower');
+              const base = pricingConfig.addons.manPower;
+              migrated.push(
+                item.id === 'manPower'
+                  ? {
+                      ...base,
+                      ...item,
+                      model: base.model,
+                      defaultQuantity: item.defaultQuantity ?? base.defaultQuantity,
+                      minQuantity: item.minQuantity ?? base.minQuantity,
+                      maxQuantity: item.maxQuantity ?? base.maxQuantity,
+                      unitLabel: item.unitLabel ?? base.unitLabel,
+                    }
+                  : { ...base, suitableFor: [...base.suitableFor], tags: [...base.tags] },
+              );
+            }
+            continue;
+          }
+          if (!seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            migrated.push(item);
+          }
+        }
+        return migrated;
+      })(),
       blogArticles:
         Array.isArray(parsed.blogArticles)
           ? parsed.blogArticles

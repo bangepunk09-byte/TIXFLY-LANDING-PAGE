@@ -1,20 +1,52 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import {
-  ChevronDown,
-  ChevronUp,
   Compass,
   Eye,
+  Footprints,
+  ImagePlus,
   Maximize2,
   Minimize2,
   RotateCcw,
+  Route,
+  SlidersHorizontal,
+  Store,
+  Users,
+  X,
 } from 'lucide-react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { useLanguage } from '../lib/i18n';
+import type { EventPropPlacement } from '../lib/eventPropCatalog';
+import type { TribuneMeta } from '../lib/seatmapLocalStore';
+import {
+  buildBalaiSarbini3D,
+  balaiSarbiniZoneWorldPose,
+  BALAI_SARBINI_DIMS,
+} from './balaiSarbini3DBuilder';
+import { placeScaledPropInGroup } from './eventProp3DBuilder';
+import {
+  buildIceBsdExpo3D,
+  iceBsdZoneWorldPose,
+  type BoothBookingStatus,
+  type ExpoBoothUnit,
+  type IceBsdExpoController,
+} from './iceBsdExpo3DBuilder';
+import {
+  buildIstoraSenayan3D,
+  istoraZoneWorldPose,
+  type IstoraCrowdController,
+} from './istora3DBuilder';
+import { createStandardSpectatorMeshes, type SpectatorPlacement } from './spectatorModel3D';
+import { createBrandedStageScreenTexture } from './stageScreenLogo';
 
-export type VenuePresetId = 'istora' | 'gbk' | 'ice-bsd' | 'custom-svg';
-export type StageLayoutStyle = 'standard' | 'catwalk' | 'center';
+export type VenuePresetId = 'istora' | 'balai-sarbini' | 'ice-bsd' | 'custom-svg';
+export type StageLayoutStyle = 'standard' | 'catwalk' | 'thrust' | 'center' | 'dual-wing';
 export type SeatTierId = 'vvip' | 'vip' | 'cat1' | 'cat2' | 'festival' | 'utility';
 
 export const TIER_COLORS: Record<
@@ -43,6 +75,7 @@ export interface ZoneSelection3D {
   structure?: ZoneStructure3D;
   isStanding?: boolean;
   capacity?: number;
+  tribuneMeta?: TribuneMeta;
 }
 
 export interface VenueZone3D {
@@ -61,17 +94,23 @@ export interface VenueZone3D {
   shape?: 'rect' | 'wedge' | 'polygon';
   /** Custom polygon vertices in 600x540 SVG viewBox coordinates */
   points?: Array<[number, number]>;
+  capacity?: number;
+  tribuneMeta?: TribuneMeta;
 }
 
 export interface Seatmap3DPovViewerProps {
   venue: VenuePresetId;
   stageStyle: StageLayoutStyle;
   zones: VenueZone3D[];
+  propItems?: EventPropPlacement[];
+  selectedPropId?: string;
   selectedZone: ZoneSelection3D;
+  courtSeating?: boolean;
   customGlbBuffer?: ArrayBuffer | null;
   customGlbName?: string;
   expanded?: boolean;
   onToggleExpand?: () => void;
+  onSelectZone?: (zoneId: string) => void;
 }
 
 interface ZoneVisualEntry {
@@ -105,18 +144,18 @@ const VENUE_BOUNDS: Record<
   istora: {
     halfW: 36,
     halfD: 42,
-    stageZ: -25,
+    stageZ: -16.8,
     stageW: 22,
-    stageD: 10.5,
-    stageH: 1.45,
+    stageD: 9.4,
+    stageH: 1.2,
   },
-  gbk: {
-    halfW: 54,
-    halfD: 54,
-    stageZ: -28,
-    stageW: 24,
-    stageD: 11,
-    stageH: 1.6,
+  'balai-sarbini': {
+    halfW: 31,
+    halfD: 31,
+    stageZ: BALAI_SARBINI_DIMS.stageZ,
+    stageW: 20.6,
+    stageD: 8.4,
+    stageH: BALAI_SARBINI_DIMS.stageH,
   },
   'ice-bsd': {
     halfW: 38,
@@ -127,97 +166,30 @@ const VENUE_BOUNDS: Record<
     stageH: 1.45,
   },
   'custom-svg': {
-    halfW: 38,
-    halfD: 44,
-    stageZ: -29,
-    stageW: 22,
-    stageD: 10.5,
-    stageH: 1.45,
+    halfW: 34,
+    halfD: 38,
+    stageZ: -21,
+    stageW: 11.6,
+    stageD: 6.2,
+    stageH: 1.25,
   },
 };
-
-const GBK_BOWL = {
-  fieldR: 32.5,
-  lowerInnerR: 33.2,
-  lowerSteps: 10,
-  lowerStepD: 1.15,
-  lowerStepH: 0.56,
-  lowerBaseY: 0.9,
-  concourseD: 2.6,
-  upperSteps: 12,
-  upperStepD: 1.2,
-  upperStepH: 0.65,
-  upperGapY: 1.2,
-};
-
-const GBK_LOWER_OUTER_R = GBK_BOWL.lowerInnerR + GBK_BOWL.lowerSteps * GBK_BOWL.lowerStepD; // 44.7
-const GBK_LOWER_TOP_Y = GBK_BOWL.lowerBaseY + GBK_BOWL.lowerSteps * GBK_BOWL.lowerStepH; // 6.5
-const GBK_UPPER_INNER_R = GBK_LOWER_OUTER_R + GBK_BOWL.concourseD; // 47.3
-const GBK_UPPER_BASE_Y = GBK_LOWER_TOP_Y + GBK_BOWL.upperGapY; // 7.7
-const GBK_UPPER_OUTER_R = GBK_UPPER_INNER_R + GBK_BOWL.upperSteps * GBK_BOWL.upperStepD; // 61.7
-const GBK_UPPER_TOP_Y = GBK_UPPER_BASE_Y + GBK_BOWL.upperSteps * GBK_BOWL.upperStepH; // 15.5
 
 const _targetPos = new THREE.Vector3();
 const _targetLook = new THREE.Vector3();
 
-function gbkTribuneSurfaceY(radius: number): number {
-  if (radius < GBK_BOWL.lowerInnerR) return 0;
-  if (radius <= GBK_LOWER_OUTER_R) {
-    const t = (radius - GBK_BOWL.lowerInnerR) / (GBK_LOWER_OUTER_R - GBK_BOWL.lowerInnerR);
-    return (
-      GBK_BOWL.lowerBaseY +
-      Math.floor(Math.min(0.999, Math.max(0, t)) * GBK_BOWL.lowerSteps) * GBK_BOWL.lowerStepH +
-      GBK_BOWL.lowerStepH
-    );
-  }
-  if (radius < GBK_UPPER_INNER_R) return GBK_LOWER_TOP_Y;
-  const t = (radius - GBK_UPPER_INNER_R) / (GBK_UPPER_OUTER_R - GBK_UPPER_INNER_R);
-  return (
-    GBK_UPPER_BASE_Y +
-    Math.floor(Math.min(0.999, Math.max(0, t)) * GBK_BOWL.upperSteps) * GBK_BOWL.upperStepH +
-    GBK_BOWL.upperStepH
-  );
-}
-
-function createStageScreenTexture(venueName: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-    grad.addColorStop(0, '#140F38');
-    grad.addColorStop(0.5, '#513EDD');
-    grad.addColorStop(1, '#1A1142');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    for (let i = 0; i < 4; i++) {
-      const x = 64 + i * 128;
-      const beam = ctx.createRadialGradient(x, 0, 8, x, 130, 150);
-      beam.addColorStop(0, i % 2 === 0 ? 'rgba(198,255,52,0.28)' : 'rgba(124,92,255,0.34)');
-      beam.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = beam;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#C6FF34';
-    ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('TIXFLY LIVE STAGE', canvas.width / 2, 92);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 38px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(venueName.toUpperCase(), canvas.width / 2, 140);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.78)';
-    ctx.font = '600 13px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('ZONE 3D SIGHTLINE PREVIEW', canvas.width / 2, 182);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+function createStageScreenTexture(
+  venueName: string,
+  onReady?: () => void,
+  aspectRatio = 8.4 / 4.4,
+): THREE.CanvasTexture {
+  return createBrandedStageScreenTexture({
+    title: venueName,
+    subtitle: 'Zone 3D Sightline Preview',
+    maxAniso: 4,
+    aspectRatio,
+    onReady,
+  });
 }
 
 function resolveZoneStructure(z: {
@@ -236,8 +208,10 @@ function resolveZoneMetrics(z: {
   structure?: ZoneStructure3D;
   isStanding?: boolean;
   elevation: number;
+  tribuneMeta?: TribuneMeta;
 }) {
   const structure = resolveZoneStructure(z);
+  const customSteps = z.tribuneMeta?.steps;
   if (structure === 'flat') {
     return { structure, baseY: 0, rise: 0.08, steps: 1, povSurfaceY: 0.08 };
   }
@@ -246,14 +220,30 @@ function resolveZoneMetrics(z: {
     return { structure, baseY: 0, rise: deckH, steps: 1, povSurfaceY: deckH };
   }
   if (structure === 'tribune') {
-    const baseY = Math.max(0.45, Math.min(z.elevation * 0.35, 2.2));
-    const rise = Math.max(2.1, Math.min(Math.max(z.elevation, 2.2) * 0.9, 4.2));
-    return { structure, baseY, rise, steps: 6, povSurfaceY: baseY + rise * 0.68 };
+    const baseY = Math.max(0.45, Math.min(z.elevation * 0.45, 2.8));
+    const steps = customSteps ? Math.max(4, Math.min(20, customSteps)) : 6;
+    const rise = Math.max(2.1, Math.min(steps * 0.42, 5.2));
+    return { structure, baseY, rise, steps, povSurfaceY: baseY + rise * 0.68 };
   }
-  // Balcony: elevated floating upper level with 4 stepped tiers
-  const baseY = Math.max(5.0, z.elevation);
-  const rise = 2.4;
-  return { structure, baseY, rise, steps: 4, povSurfaceY: baseY + rise * 0.62 };
+  // Balcony: elevated floating upper level with stepped tiers
+  const baseY = Math.max(4.6, z.elevation);
+  const steps = customSteps ? Math.max(4, Math.min(16, customSteps)) : 4;
+  const rise = Math.max(2.2, Math.min(steps * 0.36, 4.4));
+  return { structure, baseY, rise, steps, povSurfaceY: baseY + rise * 0.62 };
+}
+
+function getStairRatios3D(count: number, placement: 'even' | 'sides' | 'center'): number[] {
+  if (count <= 0) return [];
+  if (placement === 'center') {
+    if (count === 1) return [0.5];
+    return Array.from({ length: count }, (_, i) => 0.35 + ((i + 0.5) / count) * 0.3);
+  }
+  if (placement === 'sides') {
+    if (count === 1) return [0.1];
+    if (count === 2) return [0.09, 0.91];
+    return Array.from({ length: count }, (_, i) => 0.08 + (i / (count - 1)) * 0.84);
+  }
+  return Array.from({ length: count }, (_, i) => (i + 1) / (count + 1));
 }
 
 /**
@@ -265,34 +255,46 @@ function zoneWorldPose(
   venue: VenuePresetId,
   stageStyle: StageLayoutStyle,
 ) {
+  if (venue === 'istora') {
+    const customIstoraPose = istoraZoneWorldPose(zone, stageStyle);
+    if (customIstoraPose) return customIstoraPose;
+  }
+  if (venue === 'balai-sarbini') {
+    const customBsPose = balaiSarbiniZoneWorldPose(zone);
+    if (customBsPose) return customBsPose;
+  }
+  if (venue === 'ice-bsd') {
+    const customIcePose = iceBsdZoneWorldPose(zone);
+    if (customIcePose) return customIcePose;
+  }
+
   const b = VENUE_BOUNDS[venue];
-  const isCenterStage = stageStyle === 'center' || venue === 'gbk';
+  const isCenterStage = stageStyle === 'center';
   const stageTargetZ = isCenterStage ? 0 : b.stageZ + b.stageD * 0.12;
   const metrics = resolveZoneMetrics(zone);
 
   let x = zone.nx * (b.halfW * 0.78);
   let z = zone.nz * (b.halfD * 0.78);
-  let surfaceY = metrics.povSurfaceY;
+  const surfaceY = metrics.povSurfaceY;
 
-  if (venue === 'gbk') {
-    if (zone.id.startsWith('gbk-in-')) {
-      const angle = Math.atan2(zone.nz, zone.nx);
-      const r = (GBK_BOWL.lowerInnerR + GBK_LOWER_OUTER_R) * 0.5;
-      x = Math.cos(angle) * r;
-      z = Math.sin(angle) * r;
-      surfaceY = gbkTribuneSurfaceY(r);
-    } else if (zone.id.startsWith('gbk-out-')) {
-      const angle = Math.atan2(zone.nz, zone.nx);
-      const r = (GBK_UPPER_INNER_R + GBK_UPPER_OUTER_R) * 0.5;
-      x = Math.cos(angle) * r;
-      z = Math.sin(angle) * r;
-      surfaceY = gbkTribuneSurfaceY(r);
-    } else {
-      const signX = zone.nx >= 0 ? 1 : -1;
-      x = signX * Math.max(16.5, Math.abs(zone.nx * 36));
-      z = zone.nz * 30;
-      surfaceY = 0;
-    }
+  if (
+    zone.tribuneMeta?.model === 'curved' &&
+    zone.tribuneMeta.cx !== undefined &&
+    zone.tribuneMeta.cy !== undefined &&
+    zone.tribuneMeta.rInner !== undefined &&
+    zone.tribuneMeta.rOuter !== undefined &&
+    zone.tribuneMeta.startDeg !== undefined &&
+    zone.tribuneMeta.endDeg !== undefined
+  ) {
+    const svgToWorldScaleX = (1.85 / VIEW_W) * (b.halfW * 0.78);
+    const svgToWorldScaleZ = (1.78 / VIEW_H) * (b.halfD * 0.78);
+    const worldScale = (svgToWorldScaleX + svgToWorldScaleZ) * 0.5;
+    const worldCx = (zone.tribuneMeta.cx / VIEW_W - 0.5) * 1.85 * (b.halfW * 0.78);
+    const worldCz = (zone.tribuneMeta.cy / VIEW_H - 0.48) * 1.78 * (b.halfD * 0.78);
+    const rPos = (zone.tribuneMeta.rInner + (zone.tribuneMeta.rOuter - zone.tribuneMeta.rInner) * 0.6) * worldScale;
+    const midRad = (((zone.tribuneMeta.startDeg + zone.tribuneMeta.endDeg) * 0.5) * Math.PI) / 180;
+    x = worldCx + Math.sin(midRad) * rPos;
+    z = worldCz - Math.cos(midRad) * rPos;
   } else if (isCenterStage) {
     const radial = Math.hypot(x, z);
     if (radial < 14.5) {
@@ -307,6 +309,8 @@ function zoneWorldPose(
     }
     if (stageStyle === 'catwalk' && Math.abs(x) < 7.8 && z < stageFrontZ + 22) {
       x = (x >= 0 ? 1 : -1) * 9.5;
+    } else if (stageStyle === 'thrust' && Math.abs(x) < 7.2 && z < stageFrontZ + 11) {
+      x = (x >= 0 ? 1 : -1) * 8.5;
     }
   }
 
@@ -344,9 +348,14 @@ function disposeGroup(group: THREE.Group, skipGeos?: Set<THREE.BufferGeometry>) 
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const m of mats) {
         materials.add(m);
-        const mapMat = m as THREE.MeshBasicMaterial;
+        const mapMat = m as THREE.MeshStandardMaterial;
         if (mapMat.map) textures.add(mapMat.map);
+        if (mapMat.aoMap) textures.add(mapMat.aoMap);
       }
+    }
+    const inst = obj as THREE.InstancedMesh;
+    if (inst.isInstancedMesh && typeof inst.dispose === 'function') {
+      inst.dispose();
     }
   });
 
@@ -360,54 +369,141 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
   venue,
   stageStyle,
   zones,
+  propItems = [],
+  selectedPropId = '',
   selectedZone,
+  courtSeating = true,
   customGlbBuffer = null,
   customGlbName = '',
   expanded = false,
   onToggleExpand,
+  onSelectZone,
 }: Seatmap3DPovViewerProps) {
   const { isId } = useLanguage();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [cameraMode, setCameraMode] = useState<'pov' | 'overview'>('pov');
-  const [dockOpen, setDockOpen] = useState(true);
+  const [crowdMode, setCrowdMode] = useState<'on' | 'live' | 'off'>('on');
+  const [crowdStats, setCrowdStats] = useState<{ seats: number; spectators: number } | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [glbError, setGlbError] = useState('');
+
+  // ICE BSD Interactive Tenant & Sponsor Controls
+  const [expoBooths, setExpoBooths] = useState<ExpoBoothUnit[]>([]);
+  const [selectedBoothId, setSelectedBoothId] = useState<string | null>(null);
+  const [boothViewMode, setBoothViewMode] = useState<'visitor' | 'inside'>('visitor');
+  const [boothStatusFilter, setBoothStatusFilter] = useState<'all' | BoothBookingStatus>('all');
+  const [trafficFlowOn, setTrafficFlowOn] = useState(false);
+  const [walkMode, setWalkMode] = useState(false);
+  const [expoToolsOpen, setExpoToolsOpen] = useState(false);
+  const [sponsorLogoName, setSponsorLogoName] = useState('');
+  const sponsorLogoImgRef = useRef<HTMLImageElement | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
 
   const stateRef = useRef({
     venue,
     stageStyle,
     zones,
+    propItems,
+    selectedPropId,
     selectedZone,
     cameraMode,
+    courtSeating,
+    crowdMode,
     customGlbBuffer,
+    walkMode,
+    boothViewMode,
+    boothStatusFilter,
+    trafficFlowOn,
   });
-  stateRef.current = { venue, stageStyle, zones, selectedZone, cameraMode, customGlbBuffer };
+  stateRef.current = {
+    venue,
+    stageStyle,
+    zones,
+    propItems,
+    selectedPropId,
+    selectedZone,
+    cameraMode,
+    courtSeating,
+    crowdMode,
+    customGlbBuffer,
+    walkMode,
+    boothViewMode,
+    boothStatusFilter,
+    trafficFlowOn,
+  };
 
   const rebuildVenueRef = useRef<(() => void) | null>(null);
   const rebuildZonesRef = useRef<(() => void) | null>(null);
   const updateHighlightsRef = useRef<(() => void) | null>(null);
+  const updateCrowdModeRef = useRef<(() => void) | null>(null);
   const moveCameraRef = useRef<((mode: 'pov' | 'overview', immediate?: boolean) => void) | null>(
     null,
   );
+  const expoCtrlRef = useRef<IceBsdExpoController | null>(null);
+  const moveToBoothRef = useRef<((boothId: string, viewMode: 'visitor' | 'inside') => void) | null>(
+    null,
+  );
+  const syncWalkModeRef = useRef<((enabled: boolean) => void) | null>(null);
+  const requestRenderRef = useRef<(() => void) | null>(null);
+  const pressedKeysRef = useRef<Set<string>>(new Set());
 
-  // 1. Rebuild static venue/stage/GLB ONLY when venue, stageStyle, or custom GLB changes
+  // 1. Rebuild static venue/stage/GLB ONLY when venue, stageStyle, courtSeating, or custom GLB changes
   useEffect(() => {
     rebuildVenueRef.current?.();
-  }, [venue, stageStyle, customGlbBuffer]);
+  }, [venue, stageStyle, courtSeating, customGlbBuffer]);
 
-  // 2. Rebuild zone structures ONLY when zones geometry or stage orientation changes
+  // 2. Rebuild zone structures & placed 3D props when zones, props, or stage orientation changes
   useEffect(() => {
     rebuildZonesRef.current?.();
-  }, [venue, stageStyle, zones]);
+  }, [venue, stageStyle, zones, propItems, selectedPropId, crowdMode]);
 
   // 3. Zero-rebuild instant material swap on selection or POV <-> Overview switch (<0.1ms!)
   useEffect(() => {
     updateHighlightsRef.current?.();
   }, [selectedZone.id, cameraMode]);
 
+  // 3b. Toggle crowd visibility or live animation without rebuilding geometry
+  useEffect(() => {
+    updateCrowdModeRef.current?.();
+  }, [crowdMode]);
+
+  // 3c. Sync ICE BSD Expo status filter, selected halo, and traffic flow overlay cleanly without rebuild
+  useEffect(() => {
+    if (venue !== 'ice-bsd' || customGlbBuffer) return;
+    expoCtrlRef.current?.setBoothStatusFilter(boothStatusFilter);
+    requestRenderRef.current?.();
+  }, [boothStatusFilter, venue, customGlbBuffer]);
+
+  useEffect(() => {
+    if (venue !== 'ice-bsd' || customGlbBuffer) return;
+    expoCtrlRef.current?.setTrafficFlowVisible(trafficFlowOn);
+    requestRenderRef.current?.();
+  }, [trafficFlowOn, venue, customGlbBuffer]);
+
+  useEffect(() => {
+    if (venue !== 'ice-bsd' || customGlbBuffer) return;
+    expoCtrlRef.current?.highlightSelectedBooth(selectedBoothId);
+    requestRenderRef.current?.();
+  }, [selectedBoothId, venue, customGlbBuffer]);
+
+  // Reset ICE BSD booth selection & close drawer when switching venue
+  useEffect(() => {
+    if (venue !== 'ice-bsd') {
+      setSelectedBoothId(null);
+      setExpoToolsOpen(false);
+    }
+    setWalkMode(false);
+  }, [venue]);
+
+  // Toggle between OrbitControls & true first-person mouse-look + WASD walk
+  useEffect(() => {
+    syncWalkModeRef.current?.(walkMode);
+  }, [walkMode]);
+
   // 4. Smoothly glide camera on zone selection, structure, or camera mode switch
   useEffect(() => {
+    setSelectedBoothId(null);
     moveCameraRef.current?.(cameraMode, false);
   }, [
     selectedZone.id,
@@ -417,6 +513,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
     selectedZone.structure,
     venue,
     stageStyle,
+    courtSeating,
     cameraMode,
   ]);
 
@@ -458,20 +555,73 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
     })();
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.NoToneMapping;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.shadowMap.enabled = false;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.14;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     mount.appendChild(renderer.domElement);
 
+    // Procedural Studio Environment Map so PBR metals, glossy stage & curved heads catch realistic reflections
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.28;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
+
+    // GPU-only Crisp Bloom + OutputPass (zero DoF blur!)
+    let composer: EffectComposer | null = null;
+    if (!isSoftwareGl) {
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.45, 0.88));
+      composer.addPass(new OutputPass());
+    }
+
     let lost = false;
     let destroyed = false;
     let animatingCamera = false;
     let rafId = 0;
+    let timerId = 0;
     let inTick = false;
     let lastTime = performance.now();
+    const startClock = performance.now();
+    let istoraCrowd: IstoraCrowdController | null = null;
+    let customCrowd: { setCrowdVisible: (v: boolean) => void; animateCrowd: (t: number) => void } | null = null;
+
+    function afterDraw(cb: () => void) {
+      if (destroyed || lost) return;
+      try {
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        if (typeof gl.fenceSync === 'function') {
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          const poll = () => {
+            if (destroyed || lost) {
+              if (sync) gl.deleteSync(sync);
+              return;
+            }
+            const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+            if (state === gl.UNSIGNALED) {
+              timerId = window.setTimeout(poll, 5);
+            } else {
+              if (sync) gl.deleteSync(sync);
+              timerId = window.setTimeout(cb, 80);
+            }
+          };
+          timerId = window.setTimeout(poll, 5);
+          return;
+        }
+      } catch {
+        // Fallback below if WebGL1
+      }
+      timerId = window.setTimeout(cb, 80);
+    }
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -480,6 +630,10 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
+      }
+      if (timerId) {
+        window.clearTimeout(timerId);
+        timerId = 0;
       }
       setContextLost(true);
     };
@@ -549,6 +703,34 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
     beaconStem.position.y = 1.6;
     markerGroup.add(beaconStem);
 
+    const walkForwardVec = new THREE.Vector3();
+    const walkRightVec = new THREE.Vector3();
+    const walkUpVec = new THREE.Vector3(0, 1, 0);
+    const walkEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    let isLookingWithMouse = false;
+    let lookLastX = 0;
+    let lookLastY = 0;
+
+    function applyWalkMovement(forwardDelta: number, strafeDelta: number) {
+      camera.getWorldDirection(walkForwardVec);
+      walkForwardVec.y = 0;
+      if (walkForwardVec.lengthSq() < 0.0001) walkForwardVec.set(0, 0, -1);
+      walkForwardVec.normalize();
+      walkRightVec.crossVectors(walkForwardVec, walkUpVec).normalize();
+
+      const dx = walkForwardVec.x * forwardDelta + walkRightVec.x * strafeDelta;
+      const dz = walkForwardVec.z * forwardDelta + walkRightVec.z * strafeDelta;
+
+      const vb = VENUE_BOUNDS[stateRef.current.venue];
+      const maxX = Math.max(24, vb.halfW - 2.5);
+      const maxZ = Math.max(26, vb.halfD + 1.5);
+      const nextX = THREE.MathUtils.clamp(camera.position.x + dx, -maxX, maxX);
+      const nextZ = THREE.MathUtils.clamp(camera.position.z + dz, -maxZ, maxZ);
+
+      camera.position.set(nextX, 1.72, nextZ);
+      animatingCamera = false;
+    }
+
     function tick(now: number) {
       rafId = 0;
       if (destroyed || lost) return;
@@ -559,7 +741,22 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
 
       let keepRunning = false;
 
-      if (animatingCamera) {
+      if (stateRef.current.walkMode) {
+        if (pressedKeysRef.current.size > 0) {
+          const keys = pressedKeysRef.current;
+          const fwd =
+            (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+            (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+          const strafe =
+            (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+            (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+          if (fwd !== 0 || strafe !== 0) {
+            const walkSpeed = 8.4;
+            applyWalkMovement(fwd * walkSpeed * delta, strafe * walkSpeed * delta);
+            keepRunning = true;
+          }
+        }
+      } else if (animatingCamera) {
         const lambda = 12;
         camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetPos.x, lambda, delta);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, _targetPos.y, lambda, delta);
@@ -581,15 +778,42 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
         }
       }
 
-      const dampingChanged = controls.update();
+      const isBuiltVenue =
+        stateRef.current.venue === 'istora' ||
+        stateRef.current.venue === 'balai-sarbini' ||
+        stateRef.current.venue === 'ice-bsd';
+      const activeCrowd = isBuiltVenue ? istoraCrowd : customCrowd;
+      const crowdLive =
+        !stateRef.current.customGlbBuffer &&
+        stateRef.current.crowdMode === 'live' &&
+        Boolean(activeCrowd);
+      if (crowdLive && activeCrowd) {
+        activeCrowd.animateCrowd((now - startClock) / 1000);
+        keepRunning = true;
+      }
+
+      const dampingChanged = !stateRef.current.walkMode && controls.update();
       if (camera.position.y < 0.85) camera.position.y = 0.85;
-      renderer.render(scene, camera);
+      if (composer && !isSoftwareGl) composer.render();
+      else renderer.render(scene, camera);
 
       inTick = false;
 
-      // Strictly at most 1 RAF ever scheduled (prevents exponential RAF fork-bomb!)
-      if ((keepRunning || (controls.enableDamping && dampingChanged)) && !destroyed && !lost && rafId === 0) {
-        rafId = requestAnimationFrame(tick);
+      if (
+        (keepRunning || (!stateRef.current.walkMode && controls.enableDamping && dampingChanged)) &&
+        !destroyed &&
+        !lost &&
+        rafId === 0
+      ) {
+        if (isSoftwareGl && crowdLive) {
+          afterDraw(() => {
+            if (!destroyed && !lost && rafId === 0) {
+              rafId = requestAnimationFrame(tick);
+            }
+          });
+        } else {
+          rafId = requestAnimationFrame(tick);
+        }
       }
     }
 
@@ -598,32 +822,246 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
       lastTime = performance.now();
       rafId = requestAnimationFrame(tick);
     }
+    requestRenderRef.current = requestRender;
+
+    syncWalkModeRef.current = (enabled: boolean) => {
+      if (enabled) {
+        controls.enabled = false;
+        animatingCamera = false;
+        if (camera.position.y > 4.2) {
+          const zStart = stateRef.current.venue === 'ice-bsd' ? 35.5 : 14.0;
+          camera.position.set(0, 1.72, zStart);
+          camera.lookAt(0, 1.68, zStart - 12);
+        } else {
+          camera.position.y = 1.72;
+        }
+        walkEuler.setFromQuaternion(camera.quaternion, 'YXZ');
+        walkEuler.x = THREE.MathUtils.clamp(walkEuler.x, -0.58, 0.58);
+        walkEuler.z = 0;
+        camera.quaternion.setFromEuler(walkEuler);
+        markerGroup.visible = false;
+        requestRender();
+      } else {
+        isLookingWithMouse = false;
+        pressedKeysRef.current.clear();
+        camera.getWorldDirection(walkForwardVec);
+        controls.target.copy(camera.position).addScaledVector(walkForwardVec, 8);
+        controls.enabled = true;
+        controls.update();
+        requestRender();
+      }
+    };
 
     controls.addEventListener('change', () => {
-      if (!inTick) requestRender();
+      if (!inTick && !stateRef.current.walkMode) requestRender();
     });
     controls.addEventListener('start', () => {
       animatingCamera = false;
     });
 
+    // Raycast Click-to-Inspect Expo Booths inside ICE BSD 3D View + First-Person Mouse Look ("Nengok")
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+    let lastHoverCheck = 0;
+
+    const findExpoBoothIdAtPointer = (clientX: number, clientY: number): string | null => {
+      if (stateRef.current.venue !== 'ice-bsd' || stateRef.current.customGlbBuffer) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(staticVenueGroup.children, true);
+      for (const hit of hits) {
+        let cur: THREE.Object3D | null = hit.object;
+        while (cur) {
+          if (typeof cur.userData?.expoBoothId === 'string') {
+            return cur.userData.expoBoothId;
+          }
+          cur = cur.parent;
+        }
+      }
+      return null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      downX = e.clientX;
+      downY = e.clientY;
+      if (stateRef.current.walkMode) {
+        isLookingWithMouse = true;
+        lookLastX = e.clientX;
+        lookLastY = e.clientY;
+        renderer.domElement.style.cursor = 'grabbing';
+      }
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (stateRef.current.walkMode) {
+        isLookingWithMouse = false;
+        renderer.domElement.style.cursor = 'crosshair';
+      }
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+      const hitBoothId = findExpoBoothIdAtPointer(e.clientX, e.clientY);
+      if (hitBoothId) {
+        setWalkMode(false);
+        setSelectedBoothId(hitBoothId);
+        moveToBoothRef.current?.(hitBoothId, stateRef.current.boothViewMode);
+      }
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (stateRef.current.walkMode) {
+        if (isLookingWithMouse) {
+          const dx = e.clientX - lookLastX;
+          const dy = e.clientY - lookLastY;
+          lookLastX = e.clientX;
+          lookLastY = e.clientY;
+          walkEuler.y -= dx * 0.0042;
+          walkEuler.x = THREE.MathUtils.clamp(walkEuler.x - dy * 0.0036, -0.58, 0.58);
+          walkEuler.z = 0;
+          camera.quaternion.setFromEuler(walkEuler);
+          requestRender();
+        } else {
+          renderer.domElement.style.cursor = 'grab';
+        }
+        return;
+      }
+      if (stateRef.current.venue !== 'ice-bsd' || stateRef.current.customGlbBuffer) {
+        renderer.domElement.style.cursor = 'grab';
+        return;
+      }
+      const now = performance.now();
+      if (now - lastHoverCheck < 55) return;
+      lastHoverCheck = now;
+      const hoverId = findExpoBoothIdAtPointer(e.clientX, e.clientY);
+      renderer.domElement.style.cursor = hoverId ? 'pointer' : 'grab';
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    const onWindowPointerUp = () => {
+      isLookingWithMouse = false;
+    };
+    window.addEventListener('pointerup', onWindowPointerUp);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!stateRef.current.walkMode) return;
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (
+        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
+          e.code,
+        )
+      ) {
+        e.preventDefault();
+        pressedKeysRef.current.add(e.code);
+        requestRender();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (pressedKeysRef.current.has(e.code)) {
+        pressedKeysRef.current.delete(e.code);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+
     function buildStaticVenue() {
       disposeGroup(staticVenueGroup, sharedGeos);
+      istoraCrowd = null;
+      expoCtrlRef.current = null;
+      setExpoBooths([]);
+      setCrowdStats(null);
       setGlbError('');
-      const { venue: vId, stageStyle: stStyle, customGlbBuffer: glbBuf } = stateRef.current;
+      const {
+        venue: vId,
+        stageStyle: stStyle,
+        courtSeating: hasCourtSeats,
+        crowdMode: cMode,
+        customGlbBuffer: glbBuf,
+      } = stateRef.current;
       const b = VENUE_BOUNDS[vId];
 
       const venueDisplayName =
         vId === 'istora'
           ? 'Istora Senayan'
-          : vId === 'gbk'
-            ? 'Stadion Utama GBK'
+          : vId === 'balai-sarbini'
+            ? 'Balai Sarbini'
             : vId === 'ice-bsd'
               ? 'ICE BSD Hall'
               : 'Custom Layout';
 
-      const bgHex = vId === 'gbk' ? 0x0b1633 : 0x0c0b1d;
+      const isDarkConcertVenue =
+        vId === 'istora' || vId === 'balai-sarbini' || vId === 'ice-bsd';
+      const bgHex = isDarkConcertVenue ? 0x030208 : 0x0c0b1d;
       scene.background = new THREE.Color(bgHex);
-      scene.fog = new THREE.FogExp2(bgHex, vId === 'gbk' ? 0.0024 : 0.003);
+      scene.fog = new THREE.FogExp2(bgHex, isDarkConcertVenue ? 0.0046 : 0.003);
+
+      // Standardized dark arena & conference expo fill across Istora, Balai Sarbini & ICE BSD
+      if (isDarkConcertVenue && !glbBuf) {
+        scene.environmentIntensity = vId === 'ice-bsd' ? 0.11 : 0.08;
+        hemiLight.color.setHex(vId === 'ice-bsd' ? 0x3b2f6e : 0x1f1938);
+        hemiLight.groundColor.setHex(0x020105);
+        hemiLight.intensity = vId === 'ice-bsd' ? 0.42 : 0.2;
+        keyLight.color.setHex(0xb8b2d4);
+        keyLight.intensity = vId === 'ice-bsd' ? 0.28 : 0.08;
+        keyLight.position.set(16, 42, 18);
+        rimLight.color.setHex(0x5b21b6);
+        rimLight.intensity = vId === 'ice-bsd' ? 0.26 : 0.14;
+
+        const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+        if (vId === 'ice-bsd') {
+          const iceRes = buildIceBsdExpo3D({
+            group: staticVenueGroup,
+            unitBoxGeo,
+            maxAniso,
+            onTextureReady: requestRender,
+          });
+          istoraCrowd = iceRes;
+          expoCtrlRef.current = iceRes.expoController;
+          setExpoBooths(iceRes.expoController.boothUnits);
+          if (sponsorLogoImgRef.current) {
+            iceRes.expoController.applySponsorLogo(sponsorLogoImgRef.current);
+          }
+          iceRes.expoController.setBoothStatusFilter(stateRef.current.boothStatusFilter);
+          iceRes.expoController.setTrafficFlowVisible(stateRef.current.trafficFlowOn);
+        } else {
+          istoraCrowd =
+            vId === 'istora'
+              ? buildIstoraSenayan3D({
+                  group: staticVenueGroup,
+                  stageStyle: stStyle,
+                  courtSeating: hasCourtSeats,
+                  unitBoxGeo,
+                  maxAniso,
+                  selectedZoneId: stateRef.current.selectedZone.id,
+                  onTextureReady: requestRender,
+                })
+              : buildBalaiSarbini3D({
+                  group: staticVenueGroup,
+                  unitBoxGeo,
+                  maxAniso,
+                  onTextureReady: requestRender,
+                });
+        }
+        istoraCrowd.setCrowdVisible(cMode !== 'off');
+        setCrowdStats({
+          seats: istoraCrowd.seatCount,
+          spectators: istoraCrowd.spectatorCount,
+        });
+        requestRender();
+        return;
+      } else {
+        scene.environmentIntensity = 0.58;
+        hemiLight.color.setHex(0xd2dcff);
+        hemiLight.groundColor.setHex(0x181430);
+        hemiLight.intensity = 1.25;
+        keyLight.color.setHex(0xfff5e4);
+        keyLight.intensity = 1.15;
+        keyLight.position.set(28, 54, 32);
+        rimLight.intensity = 0.7;
+      }
 
       // If user imported a local 3D .glb file, load and auto-scale it cleanly onto Y=0
       if (glbBuf) {
@@ -668,181 +1106,52 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
       }
 
       // Open-air clean floor (zero walls or ceiling!)
-      const floorGeo =
-        vId === 'gbk'
-          ? new THREE.CircleGeometry(GBK_UPPER_OUTER_R + 4, 48)
-          : new THREE.PlaneGeometry(b.halfW * 2.15, b.halfD * 2.15);
+      const floorGeo = new THREE.PlaneGeometry(b.halfW * 2.15, b.halfD * 2.15);
       const floor = new THREE.Mesh(
         floorGeo,
         new THREE.MeshLambertMaterial({
-          color: vId === 'gbk' ? 0x0e2340 : 0x17152b,
+          color: 0x17152b,
         }),
       );
       floor.rotation.x = -Math.PI / 2;
       staticVenueGroup.add(floor);
 
-      // Venue architecture: Stepped open-air stadium tribune for GBK, clean grid for halls
-      if (vId === 'gbk') {
-        const pitchRingRadii = [18.5, 25.5, GBK_BOWL.fieldR];
-        pitchRingRadii.forEach((radius, idx) => {
-          const ringGeo = new THREE.RingGeometry(radius - 0.14, radius + 0.14, 64);
-          const ringMat = new THREE.MeshBasicMaterial({
-            color: idx === 2 ? 0x6043e8 : 0x38bdf8,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: idx === 2 ? 0.48 : 0.18,
-            depthWrite: false,
-          });
-          const ring = new THREE.Mesh(ringGeo, ringMat);
-          ring.rotation.x = -Math.PI / 2;
-          ring.position.y = 0.025;
-          staticVenueGroup.add(ring);
-        });
+      const gridSize = Math.max(b.halfW, b.halfD) * 2.05;
+      const floorGrid = new THREE.GridHelper(gridSize, 20, 0x342f59, 0x221e3e);
+      floorGrid.position.y = 0.01;
+      const gridMats = Array.isArray(floorGrid.material) ? floorGrid.material : [floorGrid.material];
+      for (const gm of gridMats) gm.depthWrite = false;
+      staticVenueGroup.add(floorGrid);
 
-        // Lower Bowl (10 stepped concrete tiers — 1 single draw call)
-        const lowerPts: THREE.Vector2[] = [
-          new THREE.Vector2(GBK_BOWL.lowerInnerR, 0),
-          new THREE.Vector2(GBK_BOWL.lowerInnerR, GBK_BOWL.lowerBaseY),
-        ];
-        for (let s = 0; s < GBK_BOWL.lowerSteps; s++) {
-          const rStart = GBK_BOWL.lowerInnerR + s * GBK_BOWL.lowerStepD;
-          const rEnd = rStart + GBK_BOWL.lowerStepD;
-          const yTop = GBK_BOWL.lowerBaseY + (s + 1) * GBK_BOWL.lowerStepH;
-          lowerPts.push(new THREE.Vector2(rStart, yTop), new THREE.Vector2(rEnd, yTop));
-        }
-        lowerPts.push(
-          new THREE.Vector2(GBK_UPPER_INNER_R, GBK_LOWER_TOP_Y),
-          new THREE.Vector2(GBK_UPPER_INNER_R, 0),
-        );
-        const lowerBowl = new THREE.Mesh(
-          new THREE.LatheGeometry(lowerPts, 48),
-          new THREE.MeshLambertMaterial({
-            color: 0x26385d,
-            flatShading: true,
-            side: THREE.DoubleSide,
-          }),
-        );
-        staticVenueGroup.add(lowerBowl);
-
-        // Upper Bowl (12 stepped concrete tiers — 1 single draw call)
-        const upperPts: THREE.Vector2[] = [
-          new THREE.Vector2(GBK_UPPER_INNER_R, GBK_LOWER_TOP_Y),
-          new THREE.Vector2(GBK_UPPER_INNER_R, GBK_UPPER_BASE_Y),
-        ];
-        for (let s = 0; s < GBK_BOWL.upperSteps; s++) {
-          const rStart = GBK_UPPER_INNER_R + s * GBK_BOWL.upperStepD;
-          const rEnd = rStart + GBK_BOWL.upperStepD;
-          const yTop = GBK_UPPER_BASE_Y + (s + 1) * GBK_BOWL.upperStepH;
-          upperPts.push(new THREE.Vector2(rStart, yTop), new THREE.Vector2(rEnd, yTop));
-        }
-        upperPts.push(
-          new THREE.Vector2(GBK_UPPER_OUTER_R + 1.4, GBK_UPPER_TOP_Y),
-          new THREE.Vector2(GBK_UPPER_OUTER_R + 1.4, GBK_UPPER_TOP_Y + 0.65),
-          new THREE.Vector2(GBK_UPPER_OUTER_R + 2.2, GBK_UPPER_TOP_Y + 0.65),
-          new THREE.Vector2(GBK_UPPER_OUTER_R + 2.2, 0),
-        );
-        const upperBowl = new THREE.Mesh(
-          new THREE.LatheGeometry(upperPts, 48),
-          new THREE.MeshLambertMaterial({
-            color: 0x1e2e4f,
-            flatShading: true,
-            side: THREE.DoubleSide,
-          }),
-        );
-        staticVenueGroup.add(upperBowl);
-
-        // Fascia LED ribbon rings
-        const fasciaDefs = [
-          { r: GBK_BOWL.lowerInnerR - 0.08, y: GBK_BOWL.lowerBaseY, color: 0x38bdf8, opacity: 0.72 },
-          { r: GBK_UPPER_INNER_R - 0.08, y: GBK_UPPER_BASE_Y - 0.25, color: 0x6043e8, opacity: 0.82 },
-          { r: GBK_UPPER_OUTER_R + 1.35, y: GBK_UPPER_TOP_Y + 0.65, color: 0xc6ff34, opacity: 0.42 },
-        ];
-        for (const f of fasciaDefs) {
-          const ribbon = new THREE.Mesh(
-            new THREE.TorusGeometry(f.r, 0.14, 6, 72),
-            new THREE.MeshBasicMaterial({ color: f.color, transparent: true, opacity: f.opacity }),
-          );
-          ribbon.rotation.x = Math.PI / 2;
-          ribbon.position.y = f.y;
-          staticVenueGroup.add(ribbon);
-        }
-
-        // Merged radial aisle dividers (1 draw call for all 40 aisles!)
-        const aislePositions: number[] = [];
-        for (let i = 0; i < 16; i++) {
-          const ang = ((i * (360 / 16) - 90) * Math.PI) / 180;
-          const ca = Math.cos(ang);
-          const sa = Math.sin(ang);
-          for (let s = 0; s < GBK_BOWL.lowerSteps; s++) {
-            const r0 = GBK_BOWL.lowerInnerR + s * GBK_BOWL.lowerStepD;
-            const r1 = r0 + GBK_BOWL.lowerStepD;
-            const y0 = GBK_BOWL.lowerBaseY + (s + 1) * GBK_BOWL.lowerStepH + 0.04;
-            aislePositions.push(ca * r0, y0, sa * r0, ca * r1, y0, sa * r1);
-            if (s < GBK_BOWL.lowerSteps - 1) {
-              aislePositions.push(ca * r1, y0, sa * r1, ca * r1, y0 + GBK_BOWL.lowerStepH, sa * r1);
-            }
-          }
-        }
-        for (let i = 0; i < 24; i++) {
-          const ang = ((i * (360 / 24) - 90) * Math.PI) / 180;
-          const ca = Math.cos(ang);
-          const sa = Math.sin(ang);
-          for (let s = 0; s < GBK_BOWL.upperSteps; s++) {
-            const r0 = GBK_UPPER_INNER_R + s * GBK_BOWL.upperStepD;
-            const r1 = r0 + GBK_BOWL.upperStepD;
-            const y0 = GBK_UPPER_BASE_Y + (s + 1) * GBK_BOWL.upperStepH + 0.04;
-            aislePositions.push(ca * r0, y0, sa * r0, ca * r1, y0, sa * r1);
-            if (s < GBK_BOWL.upperSteps - 1) {
-              aislePositions.push(ca * r1, y0, sa * r1, ca * r1, y0 + GBK_BOWL.upperStepH, sa * r1);
-            }
-          }
-        }
-        const aisleGeo = new THREE.BufferGeometry();
-        aisleGeo.setAttribute('position', new THREE.Float32BufferAttribute(aislePositions, 3));
-        staticVenueGroup.add(
-          new THREE.LineSegments(
-            aisleGeo,
-            new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.25 }),
-          ),
-        );
-      } else {
-        const gridSize = Math.max(b.halfW, b.halfD) * 2.05;
-        const floorGrid = new THREE.GridHelper(gridSize, 20, 0x342f59, 0x221e3e);
-        floorGrid.position.y = 0.01;
-        const gridMats = Array.isArray(floorGrid.material) ? floorGrid.material : [floorGrid.material];
-        for (const gm of gridMats) gm.depthWrite = false;
-        staticVenueGroup.add(floorGrid);
-
-        const pW = b.halfW * 2.12;
-        const pD = b.halfD * 2.12;
-        const pThick = 0.28;
-        const pMat = new THREE.MeshBasicMaterial({
-          color: 0x6043e8,
-          transparent: true,
-          opacity: 0.45,
-          depthWrite: false,
-        });
-        const pBars: Array<[number, number, number, number]> = [
-          [pW, pThick, 0, -pD / 2],
-          [pW, pThick, 0, pD / 2],
-          [pThick, pD, -pW / 2, 0],
-          [pThick, pD, pW / 2, 0],
-        ];
-        for (const [bw, bd, bx, bz] of pBars) {
-          const bar = new THREE.Mesh(unitBoxGeo, pMat);
-          bar.scale.set(bw, 0.04, bd);
-          bar.position.set(bx, 0.04, bz);
-          staticVenueGroup.add(bar);
-        }
+      const pW = b.halfW * 2.12;
+      const pD = b.halfD * 2.12;
+      const pThick = 0.28;
+      const pMat = new THREE.MeshBasicMaterial({
+        color: 0x6043e8,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      });
+      const pBars: Array<[number, number, number, number]> = [
+        [pW, pThick, 0, -pD / 2],
+        [pW, pThick, 0, pD / 2],
+        [pThick, pD, -pW / 2, 0],
+        [pThick, pD, pW / 2, 0],
+      ];
+      for (const [bw, bd, bx, bz] of pBars) {
+        const bar = new THREE.Mesh(unitBoxGeo, pMat);
+        bar.scale.set(bw, 0.04, bd);
+        bar.position.set(bx, 0.04, bz);
+        staticVenueGroup.add(bar);
       }
 
       // Main Stage (standard real-world 1.45m–1.60m deck height!)
-      const isCenter = stStyle === 'center' || vId === 'gbk';
+      const isCenter = stStyle === 'center';
       const stageGroup = new THREE.Group();
       stageGroup.position.set(0, 0, isCenter ? 0 : b.stageZ);
 
-      const deckW = isCenter ? 10.4 : b.stageW;
-      const deckD = isCenter ? 18 : b.stageD;
+      const deckW = isCenter ? 9.6 : stStyle === 'dual-wing' ? b.stageW + 6.4 : b.stageW;
+      const deckD = isCenter ? 14.0 : b.stageD;
       const deck = new THREE.Mesh(
         unitBoxGeo,
         new THREE.MeshLambertMaterial({ color: 0x1d1a34 }),
@@ -851,56 +1160,32 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
       deck.position.y = b.stageH / 2;
       stageGroup.add(deck);
 
-      // Subtle lighter stage top surface so deck plane reads clearly from human eye level
       const deckTop = new THREE.Mesh(
-        new THREE.PlaneGeometry(deckW - 0.5, deckD - 0.5),
+        new THREE.PlaneGeometry(deckW - 0.4, deckD - 0.4),
         new THREE.MeshLambertMaterial({ color: 0x2b264c }),
       );
       deckTop.rotation.x = -Math.PI / 2;
       deckTop.position.y = b.stageH + 0.02;
       stageGroup.add(deckTop);
 
-      // Crisp lime perimeter strip along stage deck lip
       const strip = new THREE.Mesh(unitBoxGeo, new THREE.MeshBasicMaterial({ color: 0xc6ff34 }));
-      strip.scale.set(deckW + 0.22, 0.14, deckD + 0.22);
-      strip.position.y = b.stageH - 0.09;
+      strip.scale.set(deckW + 0.16, 0.1, deckD + 0.16);
+      strip.position.y = b.stageH - 0.07;
       stageGroup.add(strip);
 
-      // Subtle human-scale stage monitor wedges & performer mic stand reference
-      const micMat = new THREE.MeshBasicMaterial({ color: 0xc6ff34 });
-      const micPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.6, 6), micMat);
-      micPole.position.set(0, b.stageH + 0.8, isCenter ? 0 : deckD * 0.28);
-      stageGroup.add(micPole);
-
-      const monMat = new THREE.MeshLambertMaterial({ color: 0x111022 });
-      const monOffsets = isCenter
-        ? [
-            [-deckW / 2 + 0.8, -3.5],
-            [-deckW / 2 + 0.8, 3.5],
-            [deckW / 2 - 0.8, -3.5],
-            [deckW / 2 - 0.8, 3.5],
-          ]
-        : [
-            [-4.5, deckD / 2 - 0.8],
-            [-1.5, deckD / 2 - 0.8],
-            [1.5, deckD / 2 - 0.8],
-            [4.5, deckD / 2 - 0.8],
-          ];
-      for (const [mx, mz] of monOffsets) {
-        const mon = new THREE.Mesh(unitBoxGeo, monMat);
-        mon.scale.set(0.95, 0.36, 0.52);
-        mon.position.set(mx, b.stageH + 0.18, mz);
-        stageGroup.add(mon);
-      }
-
       if (stStyle === 'catwalk' && !isCenter) {
-        const tipD = 6.8;
-        const tipW = 8.0;
-        const runwayLen = 12.0;
+        const tipD = 4.6;
+        const tipW = 5.4;
+        const runwayLen = 9.0;
         const runway = new THREE.Mesh(unitBoxGeo, new THREE.MeshLambertMaterial({ color: 0x201c3e }));
-        runway.scale.set(3.6, b.stageH, runwayLen);
+        runway.scale.set(2.8, b.stageH, runwayLen);
         runway.position.set(0, b.stageH / 2, deckD / 2 + runwayLen / 2);
         stageGroup.add(runway);
+
+        const runwayLip = new THREE.Mesh(unitBoxGeo, new THREE.MeshBasicMaterial({ color: 0xc6ff34 }));
+        runwayLip.scale.set(2.94, 0.1, runwayLen + 0.14);
+        runwayLip.position.set(0, b.stageH - 0.07, deckD / 2 + runwayLen / 2);
+        stageGroup.add(runwayLip);
 
         const tip = new THREE.Mesh(unitBoxGeo, new THREE.MeshLambertMaterial({ color: 0x26214e }));
         tip.scale.set(tipW, b.stageH, tipD);
@@ -908,20 +1193,51 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
         stageGroup.add(tip);
 
         const tipLip = new THREE.Mesh(unitBoxGeo, new THREE.MeshBasicMaterial({ color: 0xc6ff34 }));
-        tipLip.scale.set(tipW + 0.18, 0.14, tipD + 0.18);
-        tipLip.position.set(0, b.stageH - 0.09, deckD / 2 + runwayLen + tipD / 2);
+        tipLip.scale.set(tipW + 0.14, 0.1, tipD + 0.14);
+        tipLip.position.set(0, b.stageH - 0.07, deckD / 2 + runwayLen + tipD / 2);
         stageGroup.add(tipLip);
+      } else if (stStyle === 'thrust' && !isCenter) {
+        const thrustW = 6.2;
+        const thrustD = 5.4;
+        const thrust = new THREE.Mesh(unitBoxGeo, new THREE.MeshLambertMaterial({ color: 0x241f46 }));
+        thrust.scale.set(thrustW, b.stageH, thrustD);
+        thrust.position.set(0, b.stageH / 2, deckD / 2 + thrustD / 2);
+        stageGroup.add(thrust);
+
+        const thrustLip = new THREE.Mesh(unitBoxGeo, new THREE.MeshBasicMaterial({ color: 0xc6ff34 }));
+        thrustLip.scale.set(thrustW + 0.14, 0.1, thrustD + 0.14);
+        thrustLip.position.set(0, b.stageH - 0.07, deckD / 2 + thrustD / 2);
+        stageGroup.add(thrustLip);
+      } else if (stStyle === 'dual-wing' && !isCenter) {
+        const wingMat = new THREE.MeshLambertMaterial({ color: 0x16132b });
+        const wingScreenMat = new THREE.MeshBasicMaterial({ color: 0x513edd });
+        for (const side of [-1, 1]) {
+          const wingGroup = new THREE.Group();
+          wingGroup.position.set(side * (deckW / 2 - 1.7), b.stageH + 2.25, -deckD * 0.12);
+          wingGroup.rotation.y = side * -0.24;
+
+          const wingFrame = new THREE.Mesh(unitBoxGeo, wingMat);
+          wingFrame.scale.set(3.2, 4.1, 0.4);
+          wingGroup.add(wingFrame);
+
+          const wingFace = new THREE.Mesh(new THREE.PlaneGeometry(2.75, 3.65), wingScreenMat);
+          wingFace.position.z = 0.22;
+          wingGroup.add(wingFace);
+
+          stageGroup.add(wingGroup);
+        }
       }
 
       const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
-      const ledTex = createStageScreenTexture(venueDisplayName);
+      const ledAspect = isCenter ? 5.4 / 2.6 : 8.4 / 4.4;
+      const ledTex = createStageScreenTexture(venueDisplayName, requestRender, ledAspect);
       ledTex.anisotropy = maxAniso;
 
       if (isCenter) {
-        const cubeH = 3.6;
-        const cubeW = 7.4;
-        const cubeY = b.stageH + 7.2;
-        const trussY = cubeY + cubeH / 2 + 1.1;
+        const cubeH = 2.6;
+        const cubeW = 5.4;
+        const cubeY = b.stageH + 6.4;
+        const trussY = cubeY + cubeH / 2 + 1.0;
 
         const screenMat = new THREE.MeshBasicMaterial({ map: ledTex });
         const capMat = new THREE.MeshLambertMaterial({ color: 0x141228 });
@@ -938,7 +1254,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
         stageGroup.add(cube);
 
         const rig = new THREE.Mesh(
-          new THREE.TorusGeometry(7.2, 0.3, 6, 28),
+          new THREE.TorusGeometry(6.2, 0.24, 6, 28),
           new THREE.MeshLambertMaterial({ color: 0xa4accf }),
         );
         rig.rotation.x = Math.PI / 2;
@@ -946,35 +1262,36 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
         stageGroup.add(rig);
 
         const cableMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
-        const cableGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.3, 6);
+        const cableGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.15, 6);
         const cornerOff = cubeW * 0.46;
         for (const sx of [-1, 1]) {
           for (const sz of [-1, 1]) {
             const cable = new THREE.Mesh(cableGeo, cableMat);
-            cable.position.set(sx * cornerOff, cubeY + cubeH / 2 + 0.58, sz * cornerOff);
+            cable.position.set(sx * cornerOff, cubeY + cubeH / 2 + 0.55, sz * cornerOff);
             stageGroup.add(cable);
           }
         }
       } else {
-        const ledW = deckW * 0.8;
-        const ledH = 7.2;
+        // Real-world ~8m wide concert LED screen proportioned accurately to drum kit (3m), booths (3.4m) & people (1.72m)
+        const ledW = 8.4;
+        const ledH = 4.4;
         const screen = new THREE.Mesh(
           new THREE.PlaneGeometry(ledW, ledH),
           new THREE.MeshBasicMaterial({ map: ledTex }),
         );
-        screen.position.set(0, b.stageH + ledH / 2 + 0.35, -deckD * 0.25);
+        screen.position.set(0, b.stageH + ledH / 2 + 0.35, -deckD * 0.28);
         stageGroup.add(screen);
 
         const backFrame = new THREE.Mesh(unitBoxGeo, new THREE.MeshLambertMaterial({ color: 0x100e1c }));
-        backFrame.scale.set(ledW + 0.7, ledH + 0.7, 0.55);
-        backFrame.position.set(0, b.stageH + ledH / 2 + 0.35, -deckD * 0.25 - 0.32);
+        backFrame.scale.set(ledW + 0.55, ledH + 0.55, 0.45);
+        backFrame.position.set(0, b.stageH + ledH / 2 + 0.35, -deckD * 0.28 - 0.26);
         stageGroup.add(backFrame);
 
         const towerMat = new THREE.MeshLambertMaterial({ color: 0x5c6084 });
         for (const side of [-1, 1]) {
           const tower = new THREE.Mesh(unitBoxGeo, towerMat);
-          tower.scale.set(0.95, ledH + 3.2, 0.95);
-          tower.position.set(side * (deckW / 2 + 0.45), (ledH + 3.2) / 2, -deckD * 0.2);
+          tower.scale.set(0.6, ledH + 2.4, 0.6);
+          tower.position.set(side * (deckW / 2 + 0.32), (ledH + 2.4) / 2, -deckD * 0.24);
           stageGroup.add(tower);
         }
       }
@@ -986,63 +1303,38 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
     function buildZones() {
       disposeGroup(zonesGroup, sharedGeos);
       zoneVisuals.clear();
-      const { venue: vId, zones: zList } = stateRef.current;
+      customCrowd = null;
+      const {
+        venue: vId,
+        zones: zList,
+        propItems: pItems = [],
+        selectedPropId: activePropId,
+        customGlbBuffer: glbBuf,
+        crowdMode: cMode,
+        stageStyle: stStyle,
+      } = stateRef.current;
       const b = VENUE_BOUNDS[vId];
 
+      // Collect standardized spectator placements for Custom Builder & Tribune Builder zones
+      const customSpectators: SpectatorPlacement[] = [];
+      const totalDeclaredSeats = zList.reduce((acc, z) => acc + (z.isUtility ? 0 : z.capacity ?? 0), 0);
+      if (vId === 'custom-svg' && !glbBuf) {
+        setCrowdStats({
+          seats: totalDeclaredSeats,
+          spectators: totalDeclaredSeats,
+        });
+      }
+
       for (const zItem of zList) {
-        const tierInfo = TIER_COLORS[zItem.tier];
-
-        if (vId === 'gbk' && zItem.shape === 'wedge') {
-          const isLower = zItem.id.startsWith('gbk-in-');
-          const count = isLower ? 16 : 24;
-          const idxNum = Math.max(1, Number(zItem.id.split('-').pop()) || 1) - 1;
-          const startDeg = idxNum * (360 / count) + (isLower ? 1.25 : 0.95);
-          const endDeg = (idxNum + 1) * (360 / count) - (isLower ? 1.25 : 0.95);
-          const steps = isLower ? GBK_BOWL.lowerSteps : GBK_BOWL.upperSteps;
-          const stepD = isLower ? GBK_BOWL.lowerStepD : GBK_BOWL.upperStepD;
-          const stepH = isLower ? GBK_BOWL.lowerStepH : GBK_BOWL.upperStepH;
-          const baseR = isLower ? GBK_BOWL.lowerInnerR : GBK_UPPER_INNER_R;
-          const baseY = isLower ? GBK_BOWL.lowerBaseY : GBK_UPPER_BASE_Y;
-
-          const a0 = ((startDeg - 90) * Math.PI) / 180;
-          const a1 = ((endDeg - 90) * Math.PI) / 180;
-          const pts: number[] = [];
-          for (const ang of [a0, a1]) {
-            const ca = Math.cos(ang);
-            const sa = Math.sin(ang);
-            for (let s = 0; s < steps; s++) {
-              const r0 = baseR + s * stepD + 0.08;
-              const r1 = r0 + stepD - 0.16;
-              const yTop = baseY + (s + 1) * stepH + 0.12;
-              pts.push(ca * r0, yTop, sa * r0, ca * r1, yTop, sa * r1);
-              if (s < steps - 1) {
-                pts.push(ca * r1, yTop, sa * r1, ca * r1, yTop + stepH, sa * r1);
-              }
-            }
-          }
-          const rIn = baseR + 0.2;
-          const rOut = baseR + steps * stepD - 0.2;
-          const yIn = baseY + stepH + 0.12;
-          const yOut = baseY + steps * stepH + 0.12;
-          pts.push(
-            Math.cos(a0) * rIn, yIn, Math.sin(a0) * rIn,
-            Math.cos(a1) * rIn, yIn, Math.sin(a1) * rIn,
-            Math.cos(a0) * rOut, yOut, Math.sin(a0) * rOut,
-            Math.cos(a1) * rOut, yOut, Math.sin(a1) * rOut,
-          );
-          const secGeo = new THREE.BufferGeometry();
-          secGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-          const borderMat = new THREE.LineBasicMaterial({
-            color: tierInfo.hex,
-            transparent: true,
-            opacity: 0.45,
-            depthWrite: false,
-          });
-          const secLine = new THREE.LineSegments(secGeo, borderMat);
-          zonesGroup.add(secLine);
-          zoneVisuals.set(zItem.id, { borderMat, baseHex: tierInfo.hex, isWedge: true, wedgeObj: secLine });
+        // Preset architectural Istora, Balai Sarbini & ICE BSD Expo zones are sculpted in their 3D builders!
+        if (
+          (vId === 'istora' && !glbBuf && zItem.id.startsWith('ist-')) ||
+          (vId === 'balai-sarbini' && !glbBuf && zItem.id.startsWith('bs-')) ||
+          (vId === 'ice-bsd' && !glbBuf && zItem.id.startsWith('ice-'))
+        ) {
           continue;
         }
+        const tierInfo = TIER_COLORS[zItem.tier];
 
         const metrics = resolveZoneMetrics(zItem);
         const isSolid = metrics.structure !== 'flat';
@@ -1058,10 +1350,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
           const worldPts = zItem.points.map(([px, py]) => {
             const nx = (px / VIEW_W - 0.5) * 1.85;
             const nz = (py / VIEW_H - 0.48) * 1.78;
-            return new THREE.Vector2(
-              vId === 'gbk' ? nx * 36 : nx * (b.halfW * 0.78),
-              -(vId === 'gbk' ? nz * 30 : nz * (b.halfD * 0.78)),
-            );
+            return new THREE.Vector2(nx * (b.halfW * 0.78), -(nz * (b.halfD * 0.78)));
           });
           const shape = new THREE.Shape(worldPts);
 
@@ -1156,14 +1445,136 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
           continue;
         }
 
+        // Custom Curved Wedge Tribune from Tribune Builder (true LatheGeometry steps + stairs + curved spectators)
+        if (
+          zItem.shape === 'wedge' &&
+          zItem.tribuneMeta?.model === 'curved' &&
+          zItem.tribuneMeta.cx !== undefined &&
+          zItem.tribuneMeta.cy !== undefined &&
+          zItem.tribuneMeta.rInner !== undefined &&
+          zItem.tribuneMeta.rOuter !== undefined &&
+          zItem.tribuneMeta.startDeg !== undefined &&
+          zItem.tribuneMeta.endDeg !== undefined
+        ) {
+          const tm = zItem.tribuneMeta;
+          const svgToWorldScaleX = (1.85 / VIEW_W) * (b.halfW * 0.78);
+          const svgToWorldScaleZ = (1.78 / VIEW_H) * (b.halfD * 0.78);
+          const worldScale = (svgToWorldScaleX + svgToWorldScaleZ) * 0.5;
+          const worldCx = (tm.cx! / VIEW_W - 0.5) * 1.85 * (b.halfW * 0.78);
+          const worldCz = (tm.cy! / VIEW_H - 0.48) * 1.78 * (b.halfD * 0.78);
+          const rIn = Math.max(4, tm.rInner! * worldScale);
+          const rOut = Math.max(rIn + 2.5, tm.rOuter! * worldScale);
+          const startDeg = tm.startDeg!;
+          const endDeg = tm.endDeg!;
+          const stepCount = metrics.steps;
+          const isBalcony = metrics.structure === 'balcony';
+          const stepBottomY = isBalcony ? metrics.baseY - 0.45 : 0;
+
+          const profile: THREE.Vector2[] = [];
+          const ringStep = (rOut - rIn) / stepCount;
+          profile.push(new THREE.Vector2(rIn, stepBottomY));
+          for (let s = 0; s < stepCount; s++) {
+            const frac = (s + 1) / stepCount;
+            const yTop = metrics.baseY + frac * metrics.rise;
+            const r0 = rIn + s * ringStep;
+            const r1 = rIn + (s + 1) * ringStep;
+            profile.push(new THREE.Vector2(r0, yTop));
+            profile.push(new THREE.Vector2(r1, yTop));
+          }
+          profile.push(new THREE.Vector2(rOut, stepBottomY));
+          profile.push(new THREE.Vector2(rIn, stepBottomY));
+
+          const phiStart = ((180 - endDeg) * Math.PI) / 180;
+          const phiLength = Math.max(0.08, ((endDeg - startDeg) * Math.PI) / 180);
+          const arcSegs = Math.max(12, Math.round(((endDeg - startDeg) / 180) * 32));
+          const latheGeo = new THREE.LatheGeometry(profile, arcSegs, phiStart, phiLength);
+
+          const padMat = new THREE.MeshLambertMaterial({
+            color: solidDefaultHex,
+          });
+          const wedgeMesh = new THREE.Mesh(latheGeo, padMat);
+          wedgeMesh.position.set(worldCx, 0, worldCz);
+          zonesGroup.add(wedgeMesh);
+
+          // Front LED Fascia Arc facing the stage
+          const fasciaProf = [
+            new THREE.Vector2(rIn - 0.14, metrics.baseY + (isBalcony ? -0.15 : 0.1)),
+            new THREE.Vector2(rIn + 0.08, metrics.baseY + (isBalcony ? -0.15 : 0.1)),
+            new THREE.Vector2(rIn + 0.08, metrics.baseY + (isBalcony ? 0.35 : 0.42)),
+            new THREE.Vector2(rIn - 0.14, metrics.baseY + (isBalcony ? 0.35 : 0.42)),
+          ];
+          const fasciaGeo = new THREE.LatheGeometry(fasciaProf, arcSegs, phiStart, phiLength);
+          const borderMat = new THREE.MeshBasicMaterial({
+            color: tierInfo.hex,
+            transparent: true,
+            opacity: 0.9,
+          });
+          const fasciaMesh = new THREE.Mesh(fasciaGeo, borderMat);
+          fasciaMesh.position.set(worldCx, 0, worldCz);
+          zonesGroup.add(fasciaMesh);
+
+          // Radial Concrete Staircases along stairRatios
+          const stairRatios = getStairRatios3D(tm.stairCount, tm.stairPlacement);
+          const stairMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+          for (const ratio of stairRatios) {
+            const deg = startDeg + (endDeg - startDeg) * ratio;
+            const rad = (deg * Math.PI) / 180;
+            const dirX = Math.sin(rad);
+            const dirZ = -Math.cos(rad);
+            for (let s = 0; s < stepCount; s++) {
+              const rMid = rIn + (s + 0.5) * ringStep;
+              const yTop = metrics.baseY + ((s + 1) / stepCount) * metrics.rise;
+              const tread = new THREE.Mesh(unitBoxGeo, stairMat);
+              tread.scale.set(0.95, 0.22, ringStep * 1.05);
+              tread.position.set(worldCx + dirX * rMid, yTop + 0.08, worldCz + dirZ * rMid);
+              tread.rotation.y = -rad;
+              zonesGroup.add(tread);
+            }
+          }
+
+          zoneVisuals.set(zItem.id, {
+            padMat,
+            borderMat,
+            baseHex: tierInfo.hex,
+            isWedge: false,
+            isSolidStructure: true,
+            solidDefaultHex,
+          });
+
+          // Standardized Curved Spectator Crowd respecting staircase gaps!
+          if (!zItem.isUtility && (zItem.capacity ?? 0) > 0 && cMode !== 'off') {
+            const cap = Math.max(10, zItem.capacity ?? 100);
+            const targetCount = Math.min(340, Math.max(16, Math.round(cap / 6)));
+            const arcSpan = Math.max(15, endDeg - startDeg);
+            const cols = Math.max(4, Math.ceil(targetCount / stepCount));
+            const targetStageZ = stStyle === 'center' ? 0 : b.stageZ;
+            let placed = 0;
+            for (let s = 0; s < stepCount && placed < targetCount && customSpectators.length < 2200; s++) {
+              const frac = (s + 1) / stepCount;
+              const rPos = rIn + (s + 0.55) * ringStep;
+              const yBase = metrics.baseY + frac * metrics.rise;
+              for (let c = 0; c < cols && placed < targetCount && customSpectators.length < 2200; c++) {
+                const cf = (c + 0.5) / cols;
+                // Skip spectators placed on a concrete staircase aisle
+                if (stairRatios.some((sr) => Math.abs(cf - sr) * arcSpan < 3.6)) continue;
+                const deg = startDeg + cf * arcSpan;
+                const rad = (deg * Math.PI) / 180;
+                const px = worldCx + Math.sin(rad) * rPos;
+                const pz = worldCz - Math.cos(rad) * rPos;
+                const yaw = Math.atan2(-px, targetStageZ - pz);
+                customSpectators.push({ x: px, y: yBase, z: pz, yaw });
+                placed++;
+              }
+            }
+          }
+          continue;
+        }
+
         // Standard rectangular zone: supports Flat, Platform, Stepped 3D Tribune (facing stage), & Floating Upper Balcony!
-        const cx =
-          vId === 'gbk'
-            ? (zItem.nx >= 0 ? 1 : -1) * Math.max(15.5, Math.abs(zItem.nx * 36))
-            : zItem.nx * (b.halfW * 0.78);
-        const cz = vId === 'gbk' ? zItem.nz * 30 : zItem.nz * (b.halfD * 0.78);
-        const bw = vId === 'gbk' ? 6.6 : Math.max(3.6, zItem.nw * (b.halfW * 0.78));
-        const bd = vId === 'gbk' ? Math.max(4.6, zItem.nd * 26) : Math.max(3.2, zItem.nd * (b.halfD * 0.78));
+        const cx = zItem.nx * (b.halfW * 0.78);
+        const cz = zItem.nz * (b.halfD * 0.78);
+        const bw = Math.max(3.6, zItem.nw * (b.halfW * 0.78));
+        const bd = Math.max(3.2, zItem.nd * (b.halfD * 0.78));
         const rotY = zItem.rotY ?? 0;
 
         const zoneGroup = new THREE.Group();
@@ -1182,7 +1593,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
           opacity: 0.85,
         });
 
-        const isCenter = stateRef.current.stageStyle === 'center' || vId === 'gbk';
+        const isCenter = stateRef.current.stageStyle === 'center';
         const stageZ = isCenter ? 0 : b.stageZ;
         const dxStage = 0 - cx;
         const dzStage = stageZ - cz;
@@ -1216,6 +1627,37 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
               stepMesh.position.set(0, stepBottomY + stepH / 2, localZ);
             }
             zoneGroup.add(stepMesh);
+          }
+
+          // Render Concrete Staircases along straight tribune if configured via Tribune Builder
+          const stairRatios = zItem.tribuneMeta
+            ? getStairRatios3D(zItem.tribuneMeta.stairCount, zItem.tribuneMeta.stairPlacement)
+            : [];
+          if (stairRatios.length > 0) {
+            const stairMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+            for (const ratio of stairRatios) {
+              for (let s = 0; s < stepCount; s++) {
+                const frac = (s + 1) / stepCount;
+                const stepTopY = metrics.baseY + frac * metrics.rise;
+                const tread = new THREE.Mesh(unitBoxGeo, stairMat);
+                if (isSideWing) {
+                  const ascendDir = cx >= 0 ? 1 : -1;
+                  const sliceW = bw / stepCount;
+                  const localX = ascendDir * (-bw / 2 + (s + 0.5) * sliceW);
+                  const localZ = (ratio - 0.5) * bd;
+                  tread.scale.set(sliceW * 1.02, 0.18, 1.05);
+                  tread.position.set(localX, stepTopY + 0.08, localZ);
+                } else {
+                  const ascendDir = cz >= stageZ ? 1 : -1;
+                  const sliceD = bd / stepCount;
+                  const localZ = ascendDir * (-bd / 2 + (s + 0.5) * sliceD);
+                  const localX = (ratio - 0.5) * bw;
+                  tread.scale.set(1.05, 0.18, sliceD * 1.02);
+                  tread.position.set(localX, stepTopY + 0.08, localZ);
+                }
+                zoneGroup.add(tread);
+              }
+            }
           }
 
           // Crisp front LED fascia ribbon facing the stage (marks active color & balcony front edge)
@@ -1266,6 +1708,144 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
           isSolidStructure: isSolid,
           solidDefaultHex,
         });
+
+        // Populate proportional standardized 3D purple spectators for Custom Layout Builder & ICE BSD (respecting staircases!)
+        if ((vId === 'custom-svg' || vId === 'ice-bsd') && !glbBuf && !zItem.isUtility && (zItem.capacity ?? 0) > 0 && cMode !== 'off') {
+          const cap = Math.max(10, zItem.capacity ?? 100);
+          const count = Math.min(260, Math.max(12, Math.round(cap / 7)));
+          const cols = Math.max(3, Math.round(Math.sqrt((count * bw) / Math.max(1, bd))));
+          const rows = Math.max(2, Math.ceil(count / cols));
+          const spanX = Math.max(1.2, bw - 1.0);
+          const spanZ = Math.max(1.2, bd - 1.0);
+          const isSideWing = Math.abs(dxStage) > Math.abs(dzStage) * 1.15;
+          const stairRatios = zItem.tribuneMeta
+            ? getStairRatios3D(zItem.tribuneMeta.stairCount, zItem.tribuneMeta.stairPlacement)
+            : [];
+          let placed = 0;
+
+          for (let r = 0; r < rows && placed < count && customSpectators.length < 2200; r++) {
+            const rf = rows === 1 ? 0.5 : r / (rows - 1);
+            let localY = metrics.structure === 'flat' ? 0.16 : metrics.rise + 0.04;
+            if (metrics.structure === 'tribune' || metrics.structure === 'balcony') {
+              if (isSideWing) {
+                const frac = cx >= 0 ? rf : 1 - rf;
+                localY = metrics.baseY + (0.2 + frac * 0.8) * metrics.rise + 0.04;
+              } else {
+                const frac = cz >= stageZ ? rf : 1 - rf;
+                localY = metrics.baseY + (0.2 + frac * 0.8) * metrics.rise + 0.04;
+              }
+            }
+            for (let c = 0; c < cols && placed < count && customSpectators.length < 2200; c++) {
+              const cf = cols === 1 ? 0.5 : c / (cols - 1);
+              if (
+                stairRatios.length > 0 &&
+                stairRatios.some((sr) =>
+                  isSideWing ? Math.abs(rf - sr) * bd < 1.3 : Math.abs(cf - sr) * bw < 1.3,
+                )
+              ) {
+                continue;
+              }
+              const px = cx + (cf - 0.5) * spanX;
+              const pz = cz + (rf - 0.5) * spanZ;
+              const yaw = Math.atan2(-px, stageZ - pz);
+              customSpectators.push({ x: px, y: localY, z: pz, yaw });
+              placed++;
+            }
+          }
+        }
+      }
+
+      if (vId === 'custom-svg' && !glbBuf && customSpectators.length > 0 && cMode !== 'off') {
+        const stdCrowd = createStandardSpectatorMeshes(customSpectators, { visible: true });
+        zonesGroup.add(stdCrowd.bodyMesh, stdCrowd.headMesh);
+        customCrowd = {
+          setCrowdVisible: (visible: boolean) => {
+            stdCrowd.bodyMesh.visible = visible;
+            stdCrowd.headMesh.visible = visible;
+          },
+          animateCrowd: stdCrowd.animateCrowd,
+        };
+      }
+
+      // Render dragged & resized 3D Library Props (Music Gear, Booths, Gates, Tables, Lounge, Rigging, or API GLBs)
+      if (!glbBuf && pItems.length > 0) {
+        const gltfLoader = new GLTFLoader();
+        for (const prop of pItems) {
+          const propCx = ((prop.x + prop.w / 2) / VIEW_W - 0.5) * 1.85 * (b.halfW * 0.78);
+          const propCz = ((prop.y + prop.h / 2) / VIEW_H - 0.48) * 1.78 * (b.halfD * 0.78);
+          const isStageProp = prop.category === 'music' || prop.assetId === 'stage-lectern-podium';
+          const floorBaseY =
+            isStageProp && Math.abs(propCx) < b.stageW * 0.55 && Math.abs(propCz - b.stageZ) < b.stageD * 0.65
+              ? b.stageH
+              : 0;
+
+          if (prop.id === activePropId) {
+            const selRing = new THREE.Mesh(
+              new THREE.RingGeometry(
+                Math.max(prop.widthMeters, prop.depthMeters) * 0.52,
+                Math.max(prop.widthMeters, prop.depthMeters) * 0.58,
+                24,
+              ),
+              new THREE.MeshBasicMaterial({ color: 0xc6ff34, side: THREE.DoubleSide }),
+            );
+            selRing.rotation.x = -Math.PI / 2;
+            selRing.position.set(propCx, floorBaseY + 0.04, propCz);
+            zonesGroup.add(selRing);
+          }
+
+          if (prop.modelUrl) {
+            const proxyUrl = `/api/3d-library/proxy-glb?url=${encodeURIComponent(prop.modelUrl)}`;
+            gltfLoader.load(
+              proxyUrl,
+              (gltf) => {
+                if (destroyed) return;
+                const root = gltf.scene;
+                const box = new THREE.Box3().setFromObject(root);
+                const size = new THREE.Vector3();
+                const center = new THREE.Vector3();
+                box.getSize(size);
+                box.getCenter(center);
+                const sx = prop.widthMeters / Math.max(size.x, 0.05);
+                const sz = prop.depthMeters / Math.max(size.z, 0.05);
+                const sy = ((sx + sz) * 0.5) * prop.heightScale;
+                root.scale.set(sx, sy, sz);
+                root.position.set(-center.x * sx, -box.min.y * sy, -center.z * sz);
+                const holder = new THREE.Group();
+                holder.position.set(propCx, floorBaseY, propCz);
+                holder.rotation.y = (prop.rotY * Math.PI) / 180;
+                holder.add(root);
+                zonesGroup.add(holder);
+                requestRender();
+              },
+              undefined,
+              () => {
+                if (destroyed) return;
+                placeScaledPropInGroup(zonesGroup, prop.assetId, {
+                  x: propCx,
+                  y: floorBaseY,
+                  z: propCz,
+                  widthMeters: prop.widthMeters,
+                  depthMeters: prop.depthMeters,
+                  heightScale: prop.heightScale,
+                  rotY: (prop.rotY * Math.PI) / 180,
+                  onTextureReady: requestRender,
+                });
+                requestRender();
+              },
+            );
+          } else {
+            placeScaledPropInGroup(zonesGroup, prop.assetId, {
+              x: propCx,
+              y: floorBaseY,
+              z: propCz,
+              widthMeters: prop.widthMeters,
+              depthMeters: prop.depthMeters,
+              heightScale: prop.heightScale,
+              rotY: (prop.rotY * Math.PI) / 180,
+              onTextureReady: requestRender,
+            });
+          }
+        }
       }
 
       updateZoneHighlights();
@@ -1304,29 +1884,40 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
     function moveCamera(mode: 'pov' | 'overview', immediate = false) {
       const { selectedZone: z, venue: vId, stageStyle: stStyle } = stateRef.current;
       const b = VENUE_BOUNDS[vId];
+      const isBlankPreview = z.id === '__stage-preview__';
       const info = zoneWorldPose(z, vId, stStyle);
 
+      markerGroup.visible = !isBlankPreview;
       markerGroup.position.set(info.pos.x, info.surfaceY + 0.28, info.pos.z);
 
-      if (mode === 'pov') {
+      if (mode === 'pov' && !isBlankPreview) {
         _targetPos.copy(info.pos);
         _targetLook.copy(info.look);
         controls.minDistance = 0.5;
-        controls.maxDistance = vId === 'gbk' ? 95 : 65;
+        controls.maxDistance = 65;
         controls.maxPolarAngle = Math.PI * 0.72;
         beaconPin.visible = false;
         beaconStem.visible = false;
         beaconRing.visible = false;
-      } else {
-        const span = vId === 'gbk' ? GBK_UPPER_OUTER_R * 1.12 : Math.max(b.halfW, b.halfD);
-        _targetPos.set(span * 0.72, span * 0.9, span * 1.24);
-        _targetLook.set(0, vId === 'gbk' ? 4 : 2, stStyle === 'center' || vId === 'gbk' ? 0 : -6);
+      } else if (vId === 'ice-bsd') {
+        _targetPos.set(-34, 40, 48);
+        _targetLook.set(0, 1, -2);
         controls.minDistance = 12;
-        controls.maxDistance = vId === 'gbk' ? 220 : 160;
+        controls.maxDistance = 160;
         controls.maxPolarAngle = Math.PI * 0.485;
-        beaconPin.visible = true;
-        beaconStem.visible = true;
-        beaconRing.visible = true;
+        beaconPin.visible = !isBlankPreview;
+        beaconStem.visible = !isBlankPreview;
+        beaconRing.visible = !isBlankPreview;
+      } else {
+        const span = Math.max(b.halfW, b.halfD);
+        _targetPos.set(isBlankPreview ? 0 : span * 0.72, span * 0.82, span * 1.15);
+        _targetLook.set(0, 2, stStyle === 'center' ? 0 : -4);
+        controls.minDistance = 12;
+        controls.maxDistance = 160;
+        controls.maxPolarAngle = Math.PI * 0.485;
+        beaconPin.visible = !isBlankPreview;
+        beaconStem.visible = !isBlankPreview;
+        beaconRing.visible = !isBlankPreview;
       }
 
       if (immediate) {
@@ -1340,10 +1931,38 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
       requestRender();
     }
 
+    function moveToBooth(boothId: string, viewMode: 'visitor' | 'inside') {
+      const units = expoCtrlRef.current?.boothUnits ?? [];
+      const unit = units.find((u) => u.id === boothId);
+      if (!unit) return;
+      if (viewMode === 'inside') {
+        _targetPos.copy(unit.insidePos);
+        _targetLook.copy(unit.insideLook);
+      } else {
+        _targetPos.copy(unit.visitorPos);
+        _targetLook.copy(unit.visitorLook);
+      }
+      markerGroup.visible = false;
+      controls.minDistance = 0.5;
+      controls.maxDistance = 65;
+      controls.maxPolarAngle = Math.PI * 0.72;
+      animatingCamera = true;
+      requestRender();
+    }
+
+    function updateCrowdMode() {
+      const visible = stateRef.current.crowdMode !== 'off';
+      if (istoraCrowd) istoraCrowd.setCrowdVisible(visible);
+      if (customCrowd) customCrowd.setCrowdVisible(visible);
+      requestRender();
+    }
+
     rebuildVenueRef.current = buildStaticVenue;
     rebuildZonesRef.current = buildZones;
     updateHighlightsRef.current = updateZoneHighlights;
+    updateCrowdModeRef.current = updateCrowdMode;
     moveCameraRef.current = moveCamera;
+    moveToBoothRef.current = moveToBooth;
 
     buildStaticVenue();
     buildZones();
@@ -1356,6 +1975,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
+        composer?.setSize(w, h);
         renderer.domElement.style.width = '100%';
         renderer.domElement.style.height = '100%';
         requestRender();
@@ -1367,9 +1987,18 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
       destroyed = true;
       resizeObserver.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
+      if (timerId) window.clearTimeout(timerId);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       controls.dispose();
+      composer?.dispose();
+      envRT.dispose();
       disposeGroup(staticVenueGroup, sharedGeos);
       disposeGroup(zonesGroup, sharedGeos);
       disposeGroup(markerGroup, sharedGeos);
@@ -1384,14 +2013,99 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
 
   const info = zoneWorldPose(selectedZone, venue, stageStyle);
   const tierMeta = TIER_COLORS[selectedZone.tier];
+  const isIceExpo = venue === 'ice-bsd' && !customGlbBuffer;
+  const selectedBooth = expoBooths.find((b) => b.id === selectedBoothId) ?? null;
+
+  const handleSponsorLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      const img = new Image();
+      img.onload = () => {
+        sponsorLogoImgRef.current = img;
+        setSponsorLogoName(file.name);
+        expoCtrlRef.current?.applySponsorLogo(img);
+        requestRenderRef.current?.();
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleClearSponsorLogo = () => {
+    sponsorLogoImgRef.current = null;
+    setSponsorLogoName('');
+    expoCtrlRef.current?.applySponsorLogo(null);
+    requestRenderRef.current?.();
+  };
+
+  const handleSelectBooth = (id: string) => {
+    if (!id) {
+      setSelectedBoothId(null);
+      return;
+    }
+    setSelectedBoothId(id);
+    moveToBoothRef.current?.(id, boothViewMode);
+  };
+
+  const handleBoothPerspective = (mode: 'visitor' | 'inside') => {
+    setBoothViewMode(mode);
+    if (selectedBoothId) {
+      moveToBoothRef.current?.(selectedBoothId, mode);
+    }
+  };
+
+  const selectableZones = zones.filter((z) => !z.isUtility && z.tier !== 'utility');
+  const tierGroups = (['vvip', 'vip', 'cat1', 'cat2', 'festival'] as SeatTierId[])
+    .map((tier) => ({
+      tier,
+      meta: TIER_COLORS[tier],
+      zones: selectableZones.filter((z) => z.tier === tier),
+    }))
+    .filter((g) => g.zones.length > 0);
+
+  const seatingShortcuts =
+    tierGroups.length === 1 && selectableZones.length > 1
+      ? selectableZones.slice(0, 6).map((z) => ({
+          key: z.id,
+          label: z.label,
+          color: TIER_COLORS[z.tier].color,
+          active: selectedZone.id === z.id,
+          zones: [z],
+        }))
+      : tierGroups.map((g) => ({
+          key: g.tier,
+          label: g.meta.label,
+          color: g.meta.color,
+          active: selectedZone.tier === g.tier,
+          zones: g.zones,
+        }));
+
+  const handleShortcutClick = (shortcutZones: VenueZone3D[]) => {
+    if (shortcutZones.length === 0) return;
+    const currentIdx = shortcutZones.findIndex((z) => z.id === selectedZone.id);
+    const nextZone =
+      currentIdx >= 0 && shortcutZones.length > 1
+        ? shortcutZones[(currentIdx + 1) % shortcutZones.length]
+        : shortcutZones[0];
+    setWalkMode(false);
+    setSelectedBoothId(null);
+    setCameraMode('pov');
+    onSelectZone?.(nextZone.id);
+  };
 
   return (
-    <div
-      className={`relative min-h-[460px] overflow-hidden rounded-[22px] border border-border bg-[#0B0A1A] ${
-        expanded ? 'h-[620px] w-full' : 'h-[460px] w-full lg:h-full lg:min-h-[540px]'
-      }`}
-    >
-      <div ref={mountRef} className="absolute inset-0 h-full w-full" />
+    <div className="self-start overflow-hidden rounded-[22px] border border-border bg-[#0B0A1A] w-full">
+      {/* Strict 16:9 3D POV Canvas Viewport */}
+      <div
+        className={`relative aspect-video w-full overflow-hidden bg-[#0B0A1A] ${
+          expanded ? 'max-h-[82vh]' : ''
+        }`}
+      >
+        <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
       {(contextLost || glbError) && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0B0A1A]/95 p-6 text-center text-white">
@@ -1415,31 +2129,58 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
         </div>
       )}
 
-      {/* Top minimal HUD */}
+      {/* Hidden sponsor logo upload input */}
+      <input
+        ref={logoInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        onChange={handleSponsorLogoUpload}
+        className="hidden"
+      />
+
+      {/* Top minimal 1-line HUD */}
       <div className="pointer-events-none absolute inset-x-4 top-4 z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="rounded-xl border border-white/15 bg-[#100D26]/92 px-3.5 py-2 text-white">
-          <p className="text-[11px] font-bold text-[#C6FF34]">
-            {cameraMode === 'pov'
-              ? isId
-                ? 'POV 3D dari Zona'
-                : '3D Zone POV'
-              : isId
-                ? 'Overview 3D Venue'
-                : '3D Venue Overview'}
+        <div className="inline-flex h-8 max-w-full items-center gap-2 whitespace-nowrap rounded-full border border-white/15 bg-[#100D26]/95 px-3.5 text-white">
+          <span className="shrink-0 text-[11px] font-bold text-[#C6FF34]">
+            {selectedBooth
+              ? `${selectedBooth.code} · ${selectedBooth.categoryLabel}`
+              : cameraMode === 'pov'
+                ? isId
+                  ? 'POV 3D Zona'
+                  : '3D Zone POV'
+                : isId
+                  ? 'Overview 3D Venue'
+                  : '3D Venue Overview'}
             {customGlbName ? ` · 3D: ${customGlbName}` : ''}
-          </p>
-          <p className="mt-0.5 text-xs font-extrabold tabular-nums">
-            {selectedZone.label} ·{' '}
-            {selectedZone.elevation > 0
-              ? `+${Math.round(selectedZone.elevation * 100)} cm`
-              : 'Floor Level'}
-          </p>
+          </span>
+          <span className="shrink-0 text-[11px] text-white/35" aria-hidden="true">
+            ·
+          </span>
+          <span className="truncate text-[11px] font-extrabold tabular-nums">
+            {selectedBooth
+              ? `${selectedBooth.tenantName} · ${selectedBooth.dimensions}`
+              : `${selectedZone.label} · ${
+                  selectedZone.elevation > 0
+                    ? `+${Math.round(selectedZone.elevation * 100)} cm`
+                    : 'Floor Level'
+                }`}
+          </span>
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2">
+          {!customGlbBuffer && crowdStats && (
+            <span className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-[#100D26]/95 px-3.5 text-[11px] font-bold text-white/85 tabular-nums">
+              <Users className="h-3.5 w-3.5 text-[#C6FF34]" aria-hidden="true" />
+              <span>
+                {crowdMode === 'off'
+                  ? `${crowdStats.seats.toLocaleString('id-ID')} ${isId ? 'kursi' : 'seats'}`
+                  : `${crowdStats.spectators.toLocaleString('id-ID')} ${isId ? 'penonton 3D' : '3D crowd'}`}
+              </span>
+            </span>
+          )}
           <span
             style={{ color: tierMeta.color }}
-            className="rounded-xl border border-white/15 bg-[#100D26]/92 px-3 py-1.5 text-[11px] font-extrabold tabular-nums"
+            className="inline-flex h-8 items-center rounded-full border border-white/15 bg-[#100D26]/95 px-3.5 text-[11px] font-extrabold tabular-nums"
           >
             {tierMeta.label} · ±{info.distanceMeters}m
           </span>
@@ -1449,7 +2190,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
               type="button"
               onClick={onToggleExpand}
               aria-label={expanded ? 'Exit fullscreen' : 'Expand 3D view'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-[#100D26]/92 text-white transition-colors hover:border-[#C6FF34] hover:text-[#C6FF34]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-[#100D26]/95 text-white transition-colors hover:border-[#C6FF34] hover:text-[#C6FF34]"
             >
               {expanded ? (
                 <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1461,62 +2202,354 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
         </div>
       </div>
 
-      {/* Collapsible bottom dock */}
-      <div className="absolute bottom-4 left-1/2 z-10 flex w-fit max-w-[94%] -translate-x-1/2 flex-col items-center">
-        <button
-          type="button"
-          onClick={() => setDockOpen((prev) => !prev)}
-          className="mb-1.5 inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-white/15 bg-[#100D26]/92 px-3 text-[10px] font-bold text-white/85 whitespace-nowrap transition-colors hover:text-[#C6FF34]"
-        >
-          {dockOpen ? (
+      {/* ICE BSD Interactive Booth Inspector Card (appears cleanly when user clicks/picks a booth) */}
+      {isIceExpo && selectedBooth && (
+        <div className="absolute left-4 top-20 z-10 w-[290px] rounded-xl border border-white/15 bg-[#100D26]/95 p-3.5 text-white shadow-xl">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 text-[11px] font-bold">
+                <span className="text-[#C6FF34]">{selectedBooth.code}</span>
+                <span className="text-white/40">·</span>
+                <span
+                  className={
+                    selectedBooth.status === 'available'
+                      ? 'text-[#C6FF34]'
+                      : selectedBooth.status === 'reserved'
+                        ? 'text-amber-400'
+                        : 'text-violet-300'
+                  }
+                >
+                  {selectedBooth.status === 'available'
+                    ? isId
+                      ? 'Tersedia'
+                      : 'Available'
+                    : selectedBooth.status === 'reserved'
+                      ? 'Reserved'
+                      : isId
+                        ? 'Terisi'
+                        : 'Booked'}
+                </span>
+              </div>
+              <p className="mt-0.5 text-sm font-extrabold">{selectedBooth.tenantName}</p>
+              <p className="text-[11px] text-white/70">{selectedBooth.categoryLabel}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedBoothId(null)}
+              aria-label="Close booth inspector"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 text-white/70 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between border-y border-white/10 py-2 text-[11px] tabular-nums">
+            <span className="text-white/75">{selectedBooth.dimensions}</span>
+            <span className="text-white/30">·</span>
+            <span className="font-bold text-[#C6FF34]">{selectedBooth.priceIdr}</span>
+            <span className="text-white/30">·</span>
+            <span className="text-white/75">{selectedBooth.powerSpec.split('·')[0].trim()}</span>
+          </div>
+
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleBoothPerspective('visitor')}
+              className={`h-8 rounded-lg px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                boothViewMode === 'visitor'
+                  ? 'bg-[#C6FF34] text-black'
+                  : 'border border-white/15 bg-white/5 text-white/85 hover:bg-white/10'
+              }`}
+            >
+              {isId ? 'Dari Lorong' : 'From Aisle'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleBoothPerspective('inside')}
+              className={`h-8 rounded-lg px-2 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                boothViewMode === 'inside'
+                  ? 'bg-[#6043E8] text-white'
+                  : 'border border-white/15 bg-white/5 text-white/85 hover:bg-white/10'
+              }`}
+            >
+              {isId ? 'Dari Dalam Booth' : 'Inside Booth'}
+            </button>
+          </div>
+        </div>
+      )}
+
+        {/* Helper Hint while First-Person Walk Mode is active */}
+        {walkMode && (
+          <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-emerald-400/35 bg-[#100D26]/95 px-3.5 py-1 text-[11px] font-bold text-emerald-300 shadow-lg">
+            <Footprints className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {isId
+                ? 'WASD / Panah: Jalan · Drag Mouse: Nengok'
+                : 'WASD / Arrows: Walk · Drag Mouse: Look Around'}
+            </span>
+          </div>
+        )}
+
+        {/* Expandable Expo Tools Popover Panel */}
+        {isIceExpo && expoToolsOpen && (
+          <div className="absolute bottom-3 left-1/2 z-10 w-[340px] max-w-[calc(100vw-2.5rem)] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#100D26]/95 p-3 text-white shadow-2xl sm:w-[420px]">
+            <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
+              <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#C6FF34]">
+                <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                {isId ? 'Navigasi Booth & Sponsor' : 'Booth & Sponsor Tools'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setExpoToolsOpen(false)}
+                aria-label="Close expo tools"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase text-white/60">
+                  {isId ? 'Pilih Booth Tenant' : 'Pick Tenant Booth'}
+                </span>
+                <select
+                  value={selectedBoothId ?? ''}
+                  onChange={(e) => {
+                    handleSelectBooth(e.target.value);
+                    setExpoToolsOpen(false);
+                  }}
+                  aria-label={isId ? 'Pilih booth tenant' : 'Select tenant booth'}
+                  className="h-9 w-full rounded-xl border border-white/15 bg-[#181338] px-2.5 text-xs font-bold text-white outline-none focus:border-[#C6FF34]"
+                >
+                  <option value="" className="bg-[#100D26]">
+                    {isId ? 'Pilih Booth...' : 'Select Booth...'}
+                  </option>
+                  {expoBooths.map((bUnit) => (
+                    <option key={bUnit.id} value={bUnit.id} className="bg-[#100D26]">
+                      {bUnit.code} · {bUnit.tenantName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase text-white/60">
+                  {isId ? 'Filter Status' : 'Status Filter'}
+                </span>
+                <select
+                  value={boothStatusFilter}
+                  onChange={(e) =>
+                    setBoothStatusFilter(e.target.value as 'all' | BoothBookingStatus)
+                  }
+                  aria-label={isId ? 'Filter status booth' : 'Filter booth status'}
+                  className="h-9 w-full rounded-xl border border-white/15 bg-[#181338] px-2.5 text-xs font-bold text-white outline-none focus:border-[#C6FF34]"
+                >
+                  <option value="all">{isId ? 'Semua Status' : 'All Status'}</option>
+                  <option value="available">{isId ? 'Tersedia' : 'Available'}</option>
+                  <option value="reserved">Reserved</option>
+                  <option value="booked">{isId ? 'Terisi' : 'Booked'}</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <div className="inline-flex h-9 flex-1 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => logoInputRef.current?.click()}
+                  className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors ${
+                    sponsorLogoName
+                      ? 'bg-[#6043E8] text-white'
+                      : 'border border-white/15 bg-white/5 text-white/90 hover:bg-white/10'
+                  }`}
+                >
+                  <ImagePlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {sponsorLogoName
+                      ? isId
+                        ? 'Ganti Logo Sponsor'
+                        : 'Swap Sponsor Logo'
+                      : isId
+                        ? 'Upload Logo Sponsor'
+                        : 'Upload Sponsor Logo'}
+                  </span>
+                </button>
+                {sponsorLogoName && (
+                  <button
+                    type="button"
+                    onClick={handleClearSponsorLogo}
+                    aria-label="Clear sponsor logo"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white/75 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setTrafficFlowOn((prev) => !prev)}
+                className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors ${
+                  trafficFlowOn
+                    ? 'bg-[#C6FF34] text-black'
+                    : 'border border-white/15 bg-white/5 text-white/85 hover:bg-white/10'
+                }`}
+              >
+                <Route className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{isId ? 'Alur Pengunjung' : 'Flow Path'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Single-Line Controls Bar + Seating Category Shortcuts Beside It */}
+      <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto border-t border-white/10 bg-[#100D26] px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* Left: Camera & Scene Controls (strictly 1 line) */}
+        <div className="flex shrink-0 flex-nowrap items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setWalkMode(false);
+              setSelectedBoothId(null);
+              setCameraMode('pov');
+            }}
+            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+              cameraMode === 'pov' && !selectedBooth && !walkMode
+                ? 'bg-[#C6FF34] text-black'
+                : 'text-white/85 hover:bg-white/10'
+            }`}
+          >
+            <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>{isId ? 'POV' : 'POV'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setWalkMode(false);
+              setSelectedBoothId(null);
+              setCameraMode('overview');
+            }}
+            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+              cameraMode === 'overview' && !selectedBooth && !walkMode
+                ? 'bg-[#6043E8] text-white'
+                : 'text-white/85 hover:bg-white/10'
+            }`}
+          >
+            <Compass className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>Overview</span>
+          </button>
+
+          {isIceExpo && (
             <>
-              <ChevronDown className="h-3 w-3" aria-hidden="true" />
-              <span>{isId ? 'Sembunyikan Kontrol' : 'Hide Controls'}</span>
-            </>
-          ) : (
-            <>
-              <ChevronUp className="h-3 w-3" aria-hidden="true" />
-              <span>{isId ? 'Tampilkan Kontrol' : 'Show Controls'}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setWalkMode((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      setSelectedBoothId(null);
+                      setExpoToolsOpen(false);
+                    }
+                    return next;
+                  })
+                }
+                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                  walkMode
+                    ? 'bg-emerald-400 text-black'
+                    : 'text-white/85 hover:bg-white/10'
+                }`}
+              >
+                <Footprints className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{isId ? 'Jalan' : 'Walk'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setExpoToolsOpen((prev) => !prev)}
+                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                  expoToolsOpen || selectedBoothId || trafficFlowOn || sponsorLogoName
+                    ? 'bg-white/15 text-[#C6FF34]'
+                    : 'text-white/85 hover:bg-white/10'
+                }`}
+              >
+                <SlidersHorizontal className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Expo</span>
+              </button>
             </>
           )}
-        </button>
 
-        {dockOpen && (
-          <div className="flex flex-nowrap items-center justify-center gap-1.5 overflow-x-auto rounded-2xl border border-white/15 bg-[#100D26]/92 p-1.5">
+          {!customGlbBuffer && (
             <button
               type="button"
-              onClick={() => setCameraMode('pov')}
-              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
-                cameraMode === 'pov'
-                  ? 'bg-[#C6FF34] text-black'
-                  : 'text-white/85 hover:bg-white/10'
+              onClick={() =>
+                setCrowdMode((prev) =>
+                  prev === 'on' ? 'live' : prev === 'live' ? 'off' : 'on',
+                )
+              }
+              className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                crowdMode === 'live'
+                  ? 'bg-emerald-500 text-black'
+                  : crowdMode === 'on'
+                    ? 'bg-white/15 text-white'
+                    : 'text-white/60 hover:bg-white/10'
               }`}
             >
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isId ? 'POV Zona' : 'Zone POV'}</span>
+              <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>
+                {crowdMode === 'live'
+                  ? 'Live'
+                  : crowdMode === 'on'
+                    ? isId
+                      ? 'Penuh'
+                      : 'Full'
+                    : isId
+                      ? 'Kosong'
+                      : 'Off'}
+              </span>
             </button>
+          )}
 
-            <button
-              type="button"
-              onClick={() => setCameraMode('overview')}
-              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[11px] font-bold whitespace-nowrap transition-colors ${
-                cameraMode === 'overview'
-                  ? 'bg-[#6043E8] text-white'
-                  : 'text-white/85 hover:bg-white/10'
-              }`}
-            >
-              <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Overview 3D</span>
-            </button>
+          <button
+            type="button"
+            onClick={() => {
+              setWalkMode(false);
+              setSelectedBoothId(null);
+              moveCameraRef.current?.(cameraMode, false);
+            }}
+            aria-label={isId ? 'Fokus Ulang Kamera' : 'Reset Camera'}
+            title={isId ? 'Fokus Ulang Kamera' : 'Reset Camera'}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white/80 whitespace-nowrap transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>Reset</span>
+          </button>
+        </div>
 
-            <button
-              type="button"
-              onClick={() => moveCameraRef.current?.(cameraMode, false)}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[11px] font-semibold text-white/80 whitespace-nowrap transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isId ? 'Fokus Panggung' : 'Reset View'}</span>
-            </button>
+        {/* Right (directly beside controls): Seating Category Shortcuts */}
+        {seatingShortcuts.length > 0 && (
+          <div className="flex shrink-0 flex-nowrap items-center gap-1 border-l border-white/15 pl-2.5">
+            {seatingShortcuts.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleShortcutClick(item.zones)}
+                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold whitespace-nowrap transition-all ${
+                  item.active
+                    ? 'border-[#C6FF34] bg-[#C6FF34]/15 text-[#C6FF34]'
+                    : 'border-white/15 bg-white/5 text-white/85 hover:border-white/35 hover:bg-white/10'
+                }`}
+              >
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: item.color }}
+                  aria-hidden="true"
+                />
+                <span>{item.label}</span>
+              </button>
+            ))}
           </div>
         )}
       </div>

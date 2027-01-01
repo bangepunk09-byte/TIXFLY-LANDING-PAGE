@@ -88,15 +88,26 @@ export const pricingConfig: PricingConfig = {
       ],
       tags: ['Cashless', 'F&B', 'Merchandise'],
     },
-    seatmap: {
-      id: 'seatmap',
-      name: 'Seatmap Management',
-      model: 'fixed_per_event',
-      price: 2_500_000,
-      description: 'Interactive tiered venue seating and hold locks.',
-      label: 'Concerts & Auditoriums',
-      suitableFor: ['Music & Concerts', 'Conference & Seminars', 'Arena & Sports'],
-      tags: ['Seated Venue', 'VIP Tiers', 'Auditorium'],
+    manPower: {
+      id: 'manPower',
+      name: 'Man Power',
+      model: 'fixed_per_person',
+      price: 350_000,
+      defaultQuantity: 10,
+      minQuantity: 1,
+      maxQuantity: 250,
+      unitLabel: 'orang',
+      description: 'Trained on-site crew, gate marshals, ushers, and operational runners billed per person.',
+      label: 'On-Site Crew & Ushers',
+      suitableFor: [
+        'Music & Concerts',
+        'Arena & Sports',
+        'Exhibitions & Expos',
+        'Brand Activation',
+        'Conference & Seminars',
+        'Theme Park & Attractions',
+      ],
+      tags: ['On-Site Crew', 'Per Person', 'Usher & Gate'],
     },
     gamification: {
       id: 'gamification',
@@ -370,7 +381,7 @@ export function recommendAddonsForEvent(
     'bagDrop',
     'racePackCollection',
     'posSystem',
-    'seatmap',
+    'manPower',
   ]);
 
   for (const addon of all) {

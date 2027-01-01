@@ -10,19 +10,18 @@ import {
   Layers,
   LayoutGrid,
   ShieldCheck,
-  Sparkles,
   Store,
   Timer,
   Wallet,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Link, useParams } from 'react-router-dom';
 import { AntiForgeryLiveDemo } from '../components/AntiForgeryLiveDemo';
 import { GamificationLiveDemo } from '../components/GamificationLiveDemo';
 import { HandoverLiveDemo } from '../components/HandoverLiveDemo';
 import { PhotoTaggingLiveDemo } from '../components/PhotoTaggingLiveDemo';
 import { SeatmapLiveDemo } from '../components/SeatmapLiveDemo';
-import { SmoothImage } from '../components/SmoothImage';
+import { preloadImages, SmoothImage } from '../components/SmoothImage';
 import { TIXFLY_PRODUCTS, getProductBySlug } from '../data/products';
 import { useCmsData } from '../hooks/useCmsData';
 import { useLanguage } from '../lib/i18n';
@@ -55,13 +54,28 @@ export function ProductPage() {
   const cms = useCmsData();
   const activeProduct = getProductBySlug(slug);
   const prevSlugRef = useRef<string | undefined>(activeProduct?.slug);
-  const [prevSlug, setPrevSlug] = useState<string | undefined>(activeProduct?.slug);
+  const [prevSlug, setPrevSlug] = useState<string | undefined>(undefined);
+  const [demoReady, setDemoReady] = useState(false);
 
   useEffect(() => {
     if (activeProduct?.slug && activeProduct.slug !== prevSlugRef.current) {
       setPrevSlug(prevSlugRef.current);
       prevSlugRef.current = activeProduct.slug;
     }
+  }, [activeProduct?.slug]);
+
+  // Defer heavy interactive below-the-fold Live Demos by 2 frames so the hero opens at a locked 60fps
+  useEffect(() => {
+    if (!activeProduct?.slug) return;
+    setDemoReady(false);
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setDemoReady(true));
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
   }, [activeProduct?.slug]);
 
   if (!activeProduct) {
@@ -103,6 +117,7 @@ export function ProductPage() {
                 <Link
                   key={product.slug}
                   to={`/products/${product.slug}`}
+                  onMouseEnter={() => preloadImages([product.heroImage])}
                   className="tixfly-card group flex flex-col overflow-hidden transition-all"
                 >
                   <div className="relative aspect-[16/9] overflow-hidden bg-[#171236]">
@@ -187,26 +202,32 @@ export function ProductPage() {
     <main className="min-h-screen bg-bg pb-24">
       {/* Full-bleed Photographic Hero matching Homepage Hero composition */}
       <section className="relative flex min-h-[580px] w-full flex-col justify-between overflow-hidden bg-[#171236] lg:min-h-[640px]">
-        {/* Stacked seamless background photo crossfade (zero dark dip) */}
+        {/* Stacked seamless background photo crossfade (true smooth fade + gentle settle, zero hard-cut) */}
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
           {TIXFLY_PRODUCTS.map((item) => {
             const isActive = item.slug === activeProduct.slug;
-            const isPrev = item.slug === prevSlug && prevSlug !== activeProduct.slug;
+            const isPrev = Boolean(prevSlug && item.slug === prevSlug && prevSlug !== activeProduct.slug);
+            if (!isActive && !isPrev) return null;
+            const isSwitching = Boolean(prevSlug && prevSlug !== activeProduct.slug);
             return (
               <motion.div
                 key={item.slug}
-                initial={false}
+                initial={
+                  isActive
+                    ? { opacity: isSwitching ? 0 : 0.85, scale: 1.04 }
+                    : { opacity: 1, scale: 1 }
+                }
                 animate={{
-                  opacity: isActive || isPrev ? 1 : 0,
-                  scale: isActive ? 1 : 1.03,
+                  opacity: 1,
+                  scale: isActive ? 1 : 1.02,
                 }}
                 transition={{
                   opacity: isActive
-                    ? { duration: 0.65, ease: [0.22, 1, 0.36, 1] }
-                    : { duration: 0 },
-                  scale: { duration: 1.4, ease: [0.22, 1, 0.36, 1] },
+                    ? { duration: isSwitching ? 0.45 : 0.36, ease: [0.22, 1, 0.36, 1] }
+                    : { duration: 0.2 },
+                  scale: { duration: 0.85, ease: [0.22, 1, 0.36, 1] },
                 }}
-                style={{ zIndex: isActive ? 2 : isPrev ? 1 : 0 }}
+                style={{ zIndex: isActive ? 2 : 1 }}
                 className="absolute inset-0 will-change-[opacity,transform]"
               >
                 <SmoothImage
@@ -214,7 +235,7 @@ export function ProductPage() {
                   alt={item.heroAlt}
                   shimmer={false}
                   loading="eager"
-                  decoding="sync"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   wrapperClassName="h-full w-full"
                   className="h-full w-full object-cover object-right lg:object-[70%_35%]"
@@ -249,14 +270,13 @@ export function ProductPage() {
 
           {/* Left-aligned Hero Copy & Action Buttons */}
           <div className="mt-12 max-w-2xl">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeProduct.slug}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              >
+            <motion.div
+              key={activeProduct.slug}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+              className="will-change-[opacity,transform]"
+            >
                 <div className="inline-flex items-center gap-2 rounded-full border border-lime/35 bg-lime/15 px-3.5 py-1.5 text-xs font-bold text-lime backdrop-blur-xs">
                   <ActiveIcon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{isId ? activeProduct.classification.id : activeProduct.classification.en}</span>
@@ -276,19 +296,19 @@ export function ProductPage() {
                   <Link
                     to={
                       activeProduct.slug === 'posfly'
-                        ? '/create-event?mode=standalone&module=posSystem'
-                        : '/create-event'
+                        ? `/purchase?product=${activeProduct.slug}&mode=standalone`
+                        : `/purchase?product=${activeProduct.slug}`
                     }
                     className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-bold text-black whitespace-nowrap shadow-lg transition-all duration-200 hover:bg-lime active:scale-[0.98]"
                   >
                     <span>
                       {activeProduct.slug === 'posfly'
                         ? isId
-                          ? 'Request POSFly Saja'
-                          : 'Request POSFly Only'
+                          ? 'Beli & Aktifkan POSFly'
+                          : 'Activate POSFly Now'
                         : isId
-                          ? 'Aktifkan di Event Anda'
-                          : 'Configure for Your Event'}
+                          ? 'Beli & Aktifkan Modul'
+                          : 'Activate Module Now'}
                     </span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
@@ -299,33 +319,21 @@ export function ProductPage() {
                   >
                     <span>Request Demo</span>
                   </Link>
-
-                  {activeProduct.simulatorLink && (
-                    <Link
-                      to="/simulator"
-                      className="inline-flex h-12 items-center gap-2 rounded-full border border-white/30 bg-white/15 px-6 text-sm font-bold text-white whitespace-nowrap backdrop-blur-md transition-colors hover:bg-white/25"
-                    >
-                      <Sparkles className="h-4 w-4 text-lime" aria-hidden="true" />
-                      <span>{isId ? 'Coba Live Seatmap Studio' : 'Try Live Seatmap Studio'}</span>
-                    </Link>
-                  )}
                 </div>
               </motion.div>
-            </AnimatePresence>
           </div>
         </div>
       </section>
 
       {/* Main Content Body */}
       <div className="mx-auto max-w-[1440px] px-4 pt-10 sm:px-6 lg:px-10">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeProduct.slug}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          >
+        <motion.div
+          key={activeProduct.slug}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.36, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
+          className="will-change-[opacity,transform]"
+        >
             {/* Core Value + Ideal Event Categories Strip */}
             <section className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
               <div className="tixfly-card flex flex-col justify-center bg-gradient-to-br from-[#171236] via-deep-purple to-brand p-6 text-white sm:p-7">
@@ -356,11 +364,19 @@ export function ProductPage() {
               </div>
             </section>
 
-            {activeProduct.slug === 'tixfly-gamification' && <GamificationLiveDemo />}
-            {activeProduct.slug === 'tixfly-handover' && <HandoverLiveDemo />}
-            {activeProduct.slug === 'tixfly-photo-tagging' && <PhotoTaggingLiveDemo />}
-            {activeProduct.slug === 'tixfly-seatmap' && <SeatmapLiveDemo />}
-            {activeProduct.slug === 'tixfly-anti-forgery-id' && <AntiForgeryLiveDemo />}
+            {demoReady && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {activeProduct.slug === 'tixfly-gamification' && <GamificationLiveDemo />}
+                {activeProduct.slug === 'tixfly-handover' && <HandoverLiveDemo />}
+                {activeProduct.slug === 'tixfly-photo-tagging' && <PhotoTaggingLiveDemo />}
+                {activeProduct.slug === 'tixfly-seatmap' && <SeatmapLiveDemo />}
+                {activeProduct.slug === 'tixfly-anti-forgery-id' && <AntiForgeryLiveDemo />}
+              </motion.div>
+            )}
 
             {/* Core Capabilities Grid */}
             <section className="mt-12">
@@ -522,10 +538,10 @@ export function ProductPage() {
 
                 <div className="flex shrink-0 flex-wrap items-center gap-3">
                   <Link
-                    to="/create-event"
+                    to={`/purchase?product=${activeProduct.slug}`}
                     className="inline-flex h-12 items-center gap-2 rounded-full bg-lime px-7 text-sm font-extrabold text-black whitespace-nowrap transition-transform hover:scale-[1.02]"
                   >
-                    <span>{isId ? 'Mulai Buat Event' : 'Create Your Event'}</span>
+                    <span>{isId ? 'Beli & Aktifkan Sekarang' : 'Activate Now'}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   <Link
@@ -542,7 +558,6 @@ export function ProductPage() {
               </div>
             </section>
           </motion.div>
-        </AnimatePresence>
       </div>
     </main>
   );

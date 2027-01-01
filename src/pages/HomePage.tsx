@@ -7,8 +7,8 @@ import { HeroSection } from '../components/HeroSection';
 import {
   EventCatalogPreview,
   EventIndustriesSection,
+  EventWorldBannerSection,
   HowItWorksSection,
-  OrganizerCtaSection,
 } from '../components/LandingSections';
 import { RevenueCalculatorSection } from '../components/RevenueCalculatorSection';
 import { loadEvents } from '../data/storage';
@@ -25,7 +25,7 @@ export function HomePage() {
       <CustomizablePaymentsSection />
       <CustomerDatabaseSection />
       <RevenueCalculatorSection />
-      <OrganizerCtaSection />
+      <EventWorldBannerSection />
     </main>
   );
 }

@@ -45,7 +45,6 @@ export interface ProductItem {
     slug: string;
     label: string;
   };
-  simulatorLink?: boolean;
   heroImage: string;
   heroAlt: string;
 }
@@ -453,7 +452,6 @@ export const TIXFLY_PRODUCTS: ProductItem[] = [
       },
     ],
     relatedCaseStudy: { slug: 'creative-conference-2027', label: 'Creative Conference 2027' },
-    simulatorLink: true,
   },
   {
     slug: 'posfly',

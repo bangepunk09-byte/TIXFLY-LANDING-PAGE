@@ -60,6 +60,7 @@ function createSimpleBandTextures(
   state: SimulatorState,
   activeCategory: SimTicketCategory,
   anisotropy: number,
+  artworkImg?: HTMLImageElement | null,
 ): { outerTex: THREE.CanvasTexture; innerTex: THREE.CanvasTexture } {
   const W = 2048;
   const H = 256;
@@ -87,6 +88,26 @@ function createSimpleBandTextures(
   ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, W, H);
 
+  // Optional custom wristband artwork wrap across print area (between seal & tier stamp)
+  const sealW = 220;
+  if (artworkImg && artworkImg.naturalWidth > 0 && artworkImg.naturalHeight > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.24;
+    const printX = sealW;
+    const printW = W - sealW;
+    const imgRatio = artworkImg.naturalWidth / artworkImg.naturalHeight;
+    const tileW = Math.max(H, Math.round(H * imgRatio));
+    for (let tx = printX; tx < printX + printW; tx += tileW) {
+      ctx.drawImage(artworkImg, tx, 0, tileW, H);
+    }
+    ctx.restore();
+    // Subtle tint overlay so typography stays razor-sharp
+    ctx.save();
+    ctx.fillStyle = isLightBg ? 'rgba(233,238,30,0.42)' : 'rgba(12,10,26,0.46)';
+    ctx.fillRect(sealW, 0, W - sealW, H);
+    ctx.restore();
+  }
+
   // Subtle fibrous Tyvek paper grain
   ctx.save();
   ctx.strokeStyle = isLightBg ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.04)';
@@ -102,7 +123,6 @@ function createSimpleBandTextures(
   ctx.restore();
 
   // White tamper-evident adhesive seal zone on left seam (x: 0..220)
-  const sealW = 220;
   ctx.fillStyle = '#E6E8EE';
   ctx.fillRect(0, 0, sealW, H);
 
@@ -133,26 +153,44 @@ function createSimpleBandTextures(
   ctx.fillText(serial, 0, 0);
   ctx.restore();
 
+  // Crisp square artwork emblem beside the seal if uploaded
+  let textStartX = sealW + 46;
+  if (artworkImg && artworkImg.naturalWidth > 0 && artworkImg.naturalHeight > 0) {
+    const thumbSize = 188;
+    const thumbX = sealW + 34;
+    const thumbY = (H - thumbSize) / 2;
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.roundRect(thumbX - 6, thumbY - 6, thumbSize + 12, thumbSize + 12, 16);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(thumbX, thumbY, thumbSize, thumbSize, 12);
+    ctx.clip();
+    ctx.drawImage(artworkImg, thumbX, thumbY, thumbSize, thumbSize);
+    ctx.restore();
+    textStartX = thumbX + thumbSize + 38;
+  }
+
   // Bold event name headline wrapping cleanly across main print band
   ctx.save();
   ctx.fillStyle = inkHex;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  // Scale font size neatly so long names still look bold and readable
-  const maxPrintW = W - sealW - 240;
-  let fontSize = 132;
+  const maxPrintW = W - textStartX - 230;
+  let fontSize = 128;
   ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-  while (fontSize > 72 && ctx.measureText(titleUpper).width > maxPrintW) {
+  while (fontSize > 64 && ctx.measureText(titleUpper).width > maxPrintW) {
     fontSize -= 6;
     ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
   }
-  ctx.fillText(titleUpper, sealW + 46, H * 0.44);
+  ctx.fillText(titleUpper, textStartX, H * 0.44);
 
   // Clean bottom repeating sub-line: hashtag · tier · date
   ctx.fillStyle = subInk;
   ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
   const subText = `${hashtag}      ${activeCategory.name.toUpperCase()}      ${dateShort} · ${state.eventSchedule.startTime}`;
-  ctx.fillText(subText, sealW + 50, H * 0.82);
+  ctx.fillText(subText, textStartX + 4, H * 0.82);
   ctx.restore();
 
   // Crisp oval tier badge near end of band (matches reference image_318f1233)
@@ -455,21 +493,47 @@ function RolledWristband3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update textures reactively without tearing down WebGL
+  const bandArtwork = activeCategory.wristbandImage || activeCategory.ticketImage || state.thumbnail;
+
+  // Update textures reactively without tearing down WebGL (including uploaded wristband artwork)
   useEffect(() => {
     const mats = matsRef.current;
     if (!mats) return;
-    const { outerTex, innerTex } = createSimpleBandTextures(state, activeCategory, mats.maxAniso);
-    const oldOuter = mats.outerMat.map;
-    const oldInner = mats.innerMat.map;
-    mats.outerMat.map = outerTex;
-    mats.innerMat.map = innerTex;
-    mats.outerMat.needsUpdate = true;
-    mats.innerMat.needsUpdate = true;
-    oldOuter?.dispose();
-    oldInner?.dispose();
-    requestRenderRef.current?.();
-  }, [state, activeCategory]);
+
+    let cancelled = false;
+    const applyTextures = (img?: HTMLImageElement | null) => {
+      if (cancelled || !matsRef.current) return;
+      const { outerTex, innerTex } = createSimpleBandTextures(
+        state,
+        activeCategory,
+        matsRef.current.maxAniso,
+        img,
+      );
+      const oldOuter = matsRef.current.outerMat.map;
+      const oldInner = matsRef.current.innerMat.map;
+      matsRef.current.outerMat.map = outerTex;
+      matsRef.current.innerMat.map = innerTex;
+      matsRef.current.outerMat.needsUpdate = true;
+      matsRef.current.innerMat.needsUpdate = true;
+      oldOuter?.dispose();
+      oldInner?.dispose();
+      requestRenderRef.current?.();
+    };
+
+    if (bandArtwork) {
+      applyTextures(null);
+      const img = new Image();
+      if (!bandArtwork.startsWith('data:')) img.crossOrigin = 'anonymous';
+      img.onload = () => applyTextures(img);
+      img.src = bandArtwork;
+    } else {
+      applyTextures(null);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [state, activeCategory, bandArtwork]);
 
   return (
     <div className="relative h-[300px] w-full overflow-hidden rounded-[20px] border border-white/10 bg-[#121214] sm:h-[320px]">
@@ -522,7 +586,7 @@ function FlatWristbandStrip({
     .trim()
     .toUpperCase();
   const qrValue = `https://event.tixfly.id/band/${state.slug || 'event'}-${serial}`;
-  const artwork = activeCategory.ticketImage || state.thumbnail;
+  const artwork = activeCategory.wristbandImage || activeCategory.ticketImage || state.thumbnail;
 
   const stripRef = useRef<HTMLDivElement>(null);
   const mx = useMotionValue(0);

@@ -103,6 +103,8 @@ export interface SimTicketCategory {
   ots: boolean;
   multiTap: boolean;
   ticketImage?: string;
+  wristbandImage?: string;
+  lanyardImage?: string;
 }
 
 export interface SimulatorToggles {
@@ -188,8 +190,8 @@ export interface SimulatorState {
 
   // Toggles & Forms
   toggles: SimulatorToggles;
-  patronFields: RegistrationField[];
-  attendeeFields: RegistrationField[];
+  patronFields: string[];
+  attendeeFields: string[];
 
   // Ticket Categories
   categories: SimTicketCategory[];

@@ -42,7 +42,7 @@ export function SimulatorLanyardPreview({
   const slug = state.slug || 'event-slug';
   const qrValue = `https://event.tixfly.id/pass/${slug}/${activeCategory.id}`;
   const dateLabel = formatDateRangeLabel(state.eventSchedule.startDate, state.eventSchedule.endDate);
-  const artwork = activeCategory.ticketImage || state.thumbnail || state.banner;
+  const artwork = activeCategory.lanyardImage || activeCategory.ticketImage || state.thumbnail || state.banner;
 
   return (
     <div className="flex flex-col items-center gap-4 py-1">
@@ -57,13 +57,21 @@ export function SimulatorLanyardPreview({
           <div className="relative h-14 w-44 overflow-hidden">
             <div
               style={{
-                background: `linear-gradient(135deg, ${theme.gradientFrom}, ${theme.gradientTo})`,
+                backgroundImage: artwork
+                  ? `linear-gradient(135deg, ${theme.gradientFrom}C8, ${theme.gradientTo}C8), url(${artwork})`
+                  : `linear-gradient(135deg, ${theme.gradientFrom}, ${theme.gradientTo})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
               }}
               className="absolute left-12 -top-4 h-24 w-7 rotate-[28deg] rounded-sm border-x border-lime/40 shadow-md"
             />
             <div
               style={{
-                background: `linear-gradient(225deg, ${theme.gradientFrom}, ${theme.gradientTo})`,
+                backgroundImage: artwork
+                  ? `linear-gradient(225deg, ${theme.gradientFrom}C8, ${theme.gradientTo}C8), url(${artwork})`
+                  : `linear-gradient(225deg, ${theme.gradientFrom}, ${theme.gradientTo})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
               }}
               className="absolute right-12 -top-4 h-24 w-7 -rotate-[28deg] rounded-sm border-x border-lime/40 shadow-md"
             />
@@ -104,12 +112,18 @@ export function SimulatorLanyardPreview({
                 className="relative mx-3 mt-2.5 flex-1 overflow-hidden rounded-[14px] p-4 text-white flex flex-col justify-between"
               >
                 {artwork && (
-                  <img
-                    src={artwork}
-                    alt={state.eventName || 'Pass artwork'}
-                    referrerPolicy="no-referrer"
-                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
-                  />
+                  <>
+                    <img
+                      src={artwork}
+                      alt={state.eventName || 'Pass artwork'}
+                      referrerPolicy="no-referrer"
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-85"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/35"
+                    />
+                  </>
                 )}
                 {/* Subtle holographic foil shimmer line */}
                 <motion.div

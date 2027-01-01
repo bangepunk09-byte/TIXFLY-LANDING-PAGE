@@ -1,3 +1,4 @@
+import { buildEmbeddedSeatmapFromPreset } from '../lib/seatmapPresetsAndSvg';
 import type { EventItem, IndustryMeta } from '../types/tixfly';
 
 export const HERO_STADIUM_IMAGE = '/src/assets/images/hero_tixfly_stadium_1798460108204.jpg';
@@ -24,7 +25,7 @@ export const INDUSTRIES: IndustryMeta[] = [
     name: 'Music & Concerts',
     shortLabel: 'Music & Concerts',
     description: 'High-volume drops, multi-tier passes, seatmaps, and rapid gate scanning for festivals and stadium tours.',
-    recommendedTools: ['Multiple Gate Management', 'Seatmap Management', 'POS System'],
+    recommendedTools: ['Multiple Gate Management', 'Man Power', 'POS System'],
   },
   {
     id: 'sports',
@@ -95,11 +96,13 @@ export const INITIAL_EVENTS: EventItem[] = [
     startingPrice: 250_000,
     popularityScore: 98,
     createdAt: '2026-12-01',
-    organizerName: 'Nusantara Live Collective',
-    organizerEmail: 'hello@nusantaralive.example',
+    organizerName: 'Harmoni Live Nusantara',
+    organizerEmail: 'organizer@tixfly.id',
     featured: true,
     feeResponsibility: 'buyer',
-    activatedAddons: ['qrCheckin', 'multipleGates', 'posSystem', 'gamification'],
+    activatedAddons: ['qrCheckin', 'multipleGates', 'posSystem', 'gamification', 'manPower'],
+    addonQuantities: { manPower: 16 },
+    seatmapLayout: buildEmbeddedSeatmapFromPreset('istora', 'center', true),
     description:
       'Three nights of genre-bending live performances across four open-air stages, pairing local headliners with immersive light architecture and curated culinary lanes.',
     highlights: [
@@ -365,10 +368,11 @@ export const INITIAL_EVENTS: EventItem[] = [
     startingPrice: 150_000,
     popularityScore: 86,
     createdAt: '2026-12-10',
-    organizerName: 'Late Night Mic Club',
-    organizerEmail: 'shows@latenightmic.example',
+    organizerName: 'Harmoni Live Nusantara',
+    organizerEmail: 'organizer@tixfly.id',
     feeResponsibility: 'buyer',
-    activatedAddons: ['qrCheckin', 'seatmap', 'gamification'],
+    activatedAddons: ['qrCheckin', 'manPower', 'gamification'],
+    addonQuantities: { manPower: 6 },
     description:
       'An intimate, fast-paced evening of sharp observational stand-up featuring five touring comedians, surprise drop-in sets, and live crowd work in a cabaret theater setting.',
     highlights: [

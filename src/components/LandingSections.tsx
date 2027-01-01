@@ -414,7 +414,7 @@ export function OrganizerCtaSection() {
   const bgImage = cms.siteCopy.ctaBannerImage;
 
   return (
-    <section className="bg-surface pb-20 pt-4 lg:pb-24">
+    <section className="bg-surface pb-6 pt-4 lg:pb-8">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#171236] via-deep-purple to-brand px-8 py-14 text-white shadow-[0_28px_60px_-24px_rgba(81,62,221,0.55)] sm:px-12 lg:flex lg:items-center lg:justify-between lg:px-16 lg:py-20">
           {bgImage && (
@@ -452,6 +452,64 @@ export function OrganizerCtaSection() {
             </Link>
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+export function EventWorldBannerSection() {
+  const { isId } = useLanguage();
+
+  return (
+    <section
+      aria-label={isId ? 'TixFly 3D Event World Game' : 'TixFly 3D Event World Game'}
+      className="bg-surface pb-20 pt-4 lg:pb-24"
+    >
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        <Link
+          to="/event-world"
+          className="group relative block overflow-hidden rounded-[28px] border border-brand/25 bg-[#1B153D] px-8 py-12 text-white shadow-[0_24px_56px_-22px_rgba(23,18,54,0.52)] transition-transform duration-300 hover:-translate-y-1 sm:px-12 lg:flex lg:items-center lg:justify-between lg:gap-10 lg:px-16 lg:py-16"
+        >
+          <img
+            src="/assets/aistudio/image_f946d9d5.png"
+            alt={isId ? 'Pratinjau dunia LEGO 3D TixFly Event World' : 'TixFly 3D LEGO Event World diorama preview'}
+            referrerPolicy="no-referrer"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#120D2B]/94 via-[#1D154B]/82 to-[#1D154B]/38"
+          />
+
+          <div className="relative z-10 max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-wider text-lime">
+              {isId
+                ? 'Simulator Event 3D Interaktif · Preview Venue Live'
+                : 'Interactive 3D Event Simulator · Live Venue Preview'}
+            </p>
+            <h2 className="mt-2.5 text-[clamp(1.75rem,3.1vw,2.65rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
+              {isId
+                ? 'Lihat Seluruh Ekosistem Eventmu Berjalan Live di 3D.'
+                : 'See Your Entire Event Ecosystem Run Live in 3D.'}
+            </h2>
+            <p className="mt-3.5 text-sm leading-relaxed text-white/85 sm:text-base">
+              {isId
+                ? 'Pilih jenis event dan venue, pantau langsung alur gate, POS, hingga pergerakan audiens secara real-time, lalu cek proyeksi GMV, habit belanja pengunjung, dan performa tenant sebelum hari-H.'
+                : 'Pick your event type and venue, watch ticketing, gates, POS, and crowd flow work together in real time, and preview projected GMV, audience spending habits, and top tenant performance before event day.'}
+            </p>
+          </div>
+
+          <div className="relative z-10 mt-7 shrink-0 lg:mt-0">
+            <span className="inline-flex h-13 items-center gap-2.5 rounded-full bg-lime px-8 text-sm font-extrabold text-black shadow-lg transition-colors duration-200 group-hover:bg-white">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span>{isId ? 'Coba Simulator 3D' : 'Try 3D Simulator'}</span>
+              <ArrowRight
+                className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                aria-hidden="true"
+              />
+            </span>
+          </div>
+        </Link>
       </div>
     </section>
   );

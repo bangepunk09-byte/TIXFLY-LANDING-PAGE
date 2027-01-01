@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { EmbeddedSeatmapViewer } from '../components/EmbeddedSeatmapViewer';
 import { EventCover } from '../components/EventCover';
 import { calculateTieredOrderFees, formatIDR, pricingConfig } from '../data/pricingConfig';
 import { getAvailableTicketCount, getEventBySlug } from '../data/storage';
@@ -50,6 +51,7 @@ export function EventDetailPage() {
   const event = useMemo(() => (slug ? getEventBySlug(slug) : undefined), [slug]);
 
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [focusedTierId, setFocusedTierId] = useState<string | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   if (!event) {
@@ -198,6 +200,27 @@ export function EventDetailPage() {
               </div>
             </div>
 
+            {event.seatmapLayout && event.seatmapLayout.zones.length > 0 && (
+              <EmbeddedSeatmapViewer
+                layout={event.seatmapLayout}
+                eventTitle={event.title}
+                tickets={event.tickets}
+                selectedQuantities={quantities}
+                onSelectZoneTicket={(tierId) => setFocusedTierId(tierId)}
+                onIncrementZoneTicket={(tierId) => {
+                  if (!isPurchasable) return;
+                  const targetTier = event.tickets.find((t) => t.id === tierId);
+                  if (!targetTier) return;
+                  const left = Math.max(0, targetTier.quota - targetTier.sold);
+                  const maxPerOrder = Math.min(left, 6);
+                  if (maxPerOrder <= 0) return;
+                  setFocusedTierId(tierId);
+                  updateQty(tierId, maxPerOrder, 1);
+                  toast.success(`Added 1 × ${targetTier.name}`);
+                }}
+              />
+            )}
+
             {/* About & Highlights */}
             <section className="tixfly-card p-6 sm:p-8">
               <h2 className="text-xl font-extrabold tracking-tight text-ink">
@@ -244,6 +267,10 @@ export function EventDetailPage() {
                     {event.activatedAddons.map((addonId) => {
                       const addon = pricingConfig.addons[addonId];
                       if (!addon) return null;
+                      const qtyCount =
+                        addon.model === 'fixed_per_person'
+                          ? event.addonQuantities?.[addonId] ?? addon.defaultQuantity ?? 1
+                          : null;
                       return (
                         <span
                           key={addonId}
@@ -251,6 +278,7 @@ export function EventDetailPage() {
                         >
                           <Sparkles className="h-3 w-3 text-brand dark:text-lime" aria-hidden="true" />
                           {addon.name}
+                          {qtyCount ? ` (${qtyCount} ${addon.unitLabel ?? 'org'})` : ''}
                         </span>
                       );
                     })}
@@ -377,7 +405,9 @@ export function EventDetailPage() {
                       className={`rounded-[18px] border p-4 transition-colors ${
                         qty > 0
                           ? 'border-brand bg-soft-purple/50'
-                          : 'border-border bg-surface2/55'
+                          : focusedTierId === tier.id
+                            ? 'border-brand/70 bg-soft-purple/25 ring-2 ring-brand/25'
+                            : 'border-border bg-surface2/55'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">

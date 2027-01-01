@@ -1,14 +1,22 @@
-import { CalendarDays, Clock, Lock, MapPin, ShieldCheck, Ticket, Users } from 'lucide-react';
+import { Armchair, Box, CalendarDays, Clock, Lock, MapPin, ShieldCheck, Ticket, Users } from 'lucide-react';
 import { formatDateRangeLabel } from './DateTimeRangePicker';
 import { formatIDR, getUnitFeeMeta } from '../data/pricingConfig';
+import type { EmbeddedEventSeatmap } from '../lib/seatmapLocalStore';
 import { getThemeMeta, type SimulatorState } from '../types/simulator';
 
 interface SimulatorLandingPreviewProps {
   state: SimulatorState;
   isId: boolean;
+  seatmapLayout?: EmbeddedEventSeatmap | null;
+  onInspectSeatmap?: () => void;
 }
 
-export function SimulatorLandingPreview({ state, isId }: SimulatorLandingPreviewProps) {
+export function SimulatorLandingPreview({
+  state,
+  isId,
+  seatmapLayout,
+  onInspectSeatmap,
+}: SimulatorLandingPreviewProps) {
   const theme = getThemeMeta(state.landingTheme);
   const slug = state.slug || 'your-event';
   const dateLabel = formatDateRangeLabel(state.eventSchedule.startDate, state.eventSchedule.endDate);
@@ -143,6 +151,38 @@ export function SimulatorLandingPreview({ state, isId }: SimulatorLandingPreview
               {state.description || (isId ? 'Tambahkan deskripsi event Anda di form sebelah kiri...' : 'Add your event description on the left form...')}
             </p>
           </div>
+
+          {/* Interactive Seatmap Preview on Public Landing Page */}
+          {state.toggles.withSeatingPlan && seatmapLayout && seatmapLayout.zones.length > 0 && (
+            <div className="rounded-[16px] border border-brand/30 bg-[#0C0B16] p-3.5 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-white">
+                    <Armchair className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-extrabold text-white">
+                      {isId ? 'Seatmap Venue & POV 3D Aktif di Landing Page' : 'Live 2D/3D Venue Seatmap on Landing Page'}
+                    </p>
+                    <p className="text-[10px] text-white/65 tabular-nums">
+                      {seatmapLayout.name} · {seatmapLayout.zones.length} zona ·{' '}
+                      {seatmapLayout.totalCapacity.toLocaleString('id-ID')} {isId ? 'kursi' : 'seats'}
+                    </p>
+                  </div>
+                </div>
+                {onInspectSeatmap && (
+                  <button
+                    type="button"
+                    onClick={onInspectSeatmap}
+                    className="inline-flex h-7 items-center gap-1 rounded-full bg-lime px-3 text-[10px] font-extrabold text-black hover:scale-[1.02]"
+                  >
+                    <Box className="h-3 w-3" aria-hidden="true" />
+                    <span>{isId ? 'Buka Seatmap 3D' : 'Open 3D Seatmap'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Live Ticket Tiers */}
           <div className="space-y-2.5">

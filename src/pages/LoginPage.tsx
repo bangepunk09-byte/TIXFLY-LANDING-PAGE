@@ -47,7 +47,7 @@ export function LoginPage() {
       return;
     }
     toast.success(`Welcome back, ${res.account.picName}!`);
-    navigate('/create-event');
+    navigate('/');
   };
 
   const handleGoogleLogin = () => {
@@ -55,7 +55,7 @@ export function LoginPage() {
     if (existing) {
       setCurrentOrganizerSession(existing.id);
       toast.success(`Signed in with Google as ${existing.email}`);
-      navigate('/create-event');
+      navigate('/');
       return;
     }
     toast.info('Complete your PIC profile after connecting Google.');

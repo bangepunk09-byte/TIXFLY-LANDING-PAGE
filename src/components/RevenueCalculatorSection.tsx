@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Calculator, Plus, RotateCcw, Ticket, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useCreateEventModal } from './CreateEventModal';
 import { PlatformFeeInfoCard } from './PlatformFeeInfoCard';
 import { useLanguage } from '../lib/i18n';
 import {
@@ -29,6 +29,7 @@ const INITIAL_TIERS: TierRow[] = [
 
 export function RevenueCalculatorSection() {
   const { isId } = useLanguage();
+  const { openCreateEventModal } = useCreateEventModal();
   const [tiers, setTiers] = useState<TierRow[]>(() => {
     const draft = loadCalculatorDraft();
     return draft?.tiers ?? INITIAL_TIERS;
@@ -439,15 +440,18 @@ export function RevenueCalculatorSection() {
                     : 'You keep 100% of ticket face value; buyers cover the tiered platform fee at checkout.'}
               </p>
 
-              <div className="mt-5">
-                <Link
-                  to="/create-event"
-                  onClick={() => persistDraft(tiers, feeBearer)}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-lime px-6 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] active:scale-[0.99]"
+              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => {
+                    persistDraft(tiers, feeBearer);
+                    openCreateEventModal();
+                  }}
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-lime px-6 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] active:scale-[0.99]"
                 >
-                  <span>{isId ? 'Mulai Jual Tiket' : 'Start Selling Tickets'}</span>
+                  <span>{isId ? 'Buat Event & Aktifkan Paket' : 'Create Event & Launch Package'}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+                </button>
               </div>
             </div>
           </div>

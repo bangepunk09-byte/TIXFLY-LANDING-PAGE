@@ -146,9 +146,13 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Smooth Fade + Subtle Lift wrapper for every page switch */
+/** Smooth Fade transition — hero routes hug top:0 with zero vertical gap flash */
 export function RouteTransition({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const isHeroRoute =
+    pathname === '/' ||
+    pathname === '/events' ||
+    /^\/products\/[^/]+$/.test(pathname);
   const transitionKey = pathname.startsWith('/products/')
     ? '/products/:slug'
     : pathname.startsWith('/case-studies/')
@@ -158,10 +162,10 @@ export function RouteTransition({ children }: { children: ReactNode }) {
   return (
     <motion.div
       key={transitionKey}
-      initial={{ opacity: 0, y: 10 }}
+      initial={isHeroRoute ? { opacity: 0.01 } : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-      className="flex-1"
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+      className="flex-1 will-change-[opacity,transform]"
     >
       {children}
     </motion.div>

@@ -164,15 +164,45 @@ export function HeroSection() {
               <span>{isId ? 'Jelajahi Event' : 'Explore Events'}</span>
               <Compass className="h-4 w-4" aria-hidden="true" />
             </button>
-            {slide?.id === 'slide-anti-forgery' && (
-              <Link
-                to="/products/tixfly-anti-forgery-id"
-                className="inline-flex h-12 items-center gap-2 rounded-full border border-lime/45 bg-white/15 px-6 text-sm font-bold text-lime backdrop-blur-md transition-all duration-200 hover:bg-lime hover:text-black active:scale-[0.98]"
-              >
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                <span>{isId ? 'Coba Anti Forgery ID' : 'Explore Anti Forgery ID'}</span>
-              </Link>
-            )}
+            <AnimatePresence initial={false}>
+              {slide?.id === 'slide-anti-forgery' && (
+                <motion.div
+                  key="anti-forgery-cta"
+                  initial={{ opacity: 0, x: -14, scale: 0.94, filter: 'blur(4px)' }}
+                  animate={{
+                    opacity: 1,
+                    x: 0,
+                    scale: 1,
+                    filter: 'blur(0px)',
+                    transition: {
+                      duration: 0.44,
+                      delay: 0.16,
+                      ease: [0.22, 1, 0.36, 1],
+                    },
+                  }}
+                  exit={{
+                    opacity: 0,
+                    x: -10,
+                    scale: 0.95,
+                    filter: 'blur(4px)',
+                    transition: {
+                      duration: 0.32,
+                      delay: 0,
+                      ease: [0.4, 0, 0.2, 1],
+                    },
+                  }}
+                  className="will-change-[opacity,transform,filter]"
+                >
+                  <Link
+                    to="/products/tixfly-anti-forgery-id"
+                    className="inline-flex h-12 items-center gap-2 rounded-full border border-lime/45 bg-white/15 px-6 text-sm font-bold text-lime whitespace-nowrap backdrop-blur-md transition-all duration-200 hover:bg-lime hover:text-black active:scale-[0.98]"
+                  >
+                    <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{isId ? 'Coba Anti Forgery ID' : 'Explore Anti Forgery ID'}</span>
+                  </Link>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           <div className="flex items-center gap-2.5">

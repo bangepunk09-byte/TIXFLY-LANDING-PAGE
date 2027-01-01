@@ -88,6 +88,9 @@ export function preloadImages(urls: string[]): void {
     img.decoding = 'async';
     img.onload = () => {
       LOADED_SRC_CACHE.add(url);
+      if (typeof img.decode === 'function') {
+        void img.decode().catch(() => {});
+      }
     };
     img.src = url;
   }

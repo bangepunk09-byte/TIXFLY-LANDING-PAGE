@@ -13,7 +13,6 @@ import {
   Music2,
   QrCode,
   Radio,
-  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Store,
@@ -23,7 +22,6 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { CheckoutFormBuilder } from '../components/CheckoutFormBuilder';
 import { EventCover } from '../components/EventCover';
 import { PillDropdown } from '../components/PillDropdown';
 import {
@@ -36,7 +34,6 @@ import {
   createOrder,
   generateOrderId,
   getEventById,
-  updateEventCheckoutFields,
 } from '../data/storage';
 import { useLanguage } from '../lib/i18n';
 import type {
@@ -115,11 +112,9 @@ export function CheckoutPage() {
   const navigate = useNavigate();
   const { isId } = useLanguage();
 
-  const [eventVersion, setEventVersion] = useState(0);
   const event = useMemo(
     () => (eventId ? getEventById(eventId) : undefined),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [eventId, eventVersion],
+    [eventId],
   );
 
   const items: OrderItemLine[] = useMemo(() => {
@@ -152,21 +147,19 @@ export function CheckoutPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('qris');
-  const [showCustomizer, setShowCustomizer] = useState(false);
 
-  const [checkoutFields, setCheckoutFields] = useState<CustomCheckoutField[]>(() =>
-    event ? resolveEventCheckoutFields(event) : [],
+  const checkoutFields: CustomCheckoutField[] = useMemo(
+    () => (event ? resolveEventCheckoutFields(event) : []),
+    [event],
   );
 
   const [fieldValues, setFieldValues] = useState<Record<string, string | boolean>>({});
 
   useEffect(() => {
     if (!event) return;
-    const resolved = resolveEventCheckoutFields(event);
-    setCheckoutFields(resolved);
     setFieldValues((prev) => {
       const next = { ...prev };
-      for (const f of resolved) {
+      for (const f of checkoutFields) {
         if (next[f.id] === undefined) {
           if (f.type === 'select' && f.options && f.options.length > 0) {
             next[f.id] = f.options[0];
@@ -179,29 +172,7 @@ export function CheckoutPage() {
       }
       return next;
     });
-  }, [event]);
-
-  const handleUpdateCustomFields = (nextFields: CustomCheckoutField[]) => {
-    setCheckoutFields(nextFields);
-    if (event) {
-      updateEventCheckoutFields(event.id, nextFields);
-      setEventVersion((v) => v + 1);
-    }
-    setFieldValues((prev) => {
-      const next = { ...prev };
-      for (const f of nextFields) {
-        if (next[f.id] === undefined) {
-          next[f.id] =
-            f.type === 'select' && f.options?.[0]
-              ? f.options[0]
-              : f.type === 'checkbox'
-                ? false
-                : '';
-        }
-      }
-      return next;
-    });
-  };
+  }, [event, checkoutFields]);
 
   if (!event || items.length === 0) {
     return (
@@ -473,11 +444,11 @@ export function CheckoutPage() {
               </div>
             </section>
 
-            {/* 2. Unique Category-Specific & Customizable Form Section */}
-            <section
-              className={`tixfly-card border p-6 sm:p-8 ${categoryTemplate.accentBorderClass}`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
+            {/* 2. Event Creator's Category-Specific Registration Form Section */}
+            {activeFields.length > 0 && (
+              <section
+                className={`tixfly-card border p-6 sm:p-8 ${categoryTemplate.accentBorderClass}`}
+              >
                 <div className="flex items-start gap-3">
                   <span
                     className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${categoryTemplate.accentBgClass} ${categoryTemplate.accentTextClass}`}
@@ -499,34 +470,7 @@ export function CheckoutPage() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowCustomizer((prev) => !prev)}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-colors ${
-                    showCustomizer
-                      ? 'border-brand bg-brand text-white'
-                      : 'border-border bg-surface2 text-ink hover:border-brand/50'
-                  }`}
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isId ? 'Custom Form' : 'Customize Form'}</span>
-                </button>
-              </div>
-
-              {/* Optional Inline Organizer Customizer */}
-              {showCustomizer && (
-                <div className="mt-5">
-                  <CheckoutFormBuilder
-                    category={event.category}
-                    fields={checkoutFields}
-                    onChange={handleUpdateCustomFields}
-                    compact
-                  />
-                </div>
-              )}
-
-              {/* Dynamic Unique Category + Custom Fields */}
-              {activeFields.length > 0 ? (
+                {/* Dynamic Category + Creator-Configured Fields */}
                 <div className="mt-6 grid gap-4 sm:grid-cols-2">
                   {activeFields.map((field) => {
                     const label = isId ? field.labelId ?? field.label : field.label;
@@ -565,15 +509,8 @@ export function CheckoutPage() {
                     if (field.type === 'select' && field.options && field.options.length > 0) {
                       return (
                         <div key={field.id} className="block">
-                          <span className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted">
-                            <span>
-                              {label} {field.required ? '*' : ''}
-                            </span>
-                            {!field.isCategoryDefault && (
-                              <span className="rounded bg-lime/20 px-1.5 py-0.5 text-[9px] font-extrabold text-[#2D6A00] dark:text-lime">
-                                Custom
-                              </span>
-                            )}
+                          <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                            {label} {field.required ? '*' : ''}
                           </span>
                           <PillDropdown
                             ariaLabel={label}
@@ -593,15 +530,8 @@ export function CheckoutPage() {
                     if (field.type === 'textarea') {
                       return (
                         <label key={field.id} className="sm:col-span-2 block">
-                          <span className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted">
-                            <span>
-                              {label} {field.required ? '*' : ''}
-                            </span>
-                            {!field.isCategoryDefault && (
-                              <span className="rounded bg-lime/20 px-1.5 py-0.5 text-[9px] font-extrabold text-[#2D6A00] dark:text-lime">
-                                Custom
-                              </span>
-                            )}
+                          <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                            {label} {field.required ? '*' : ''}
                           </span>
                           <textarea
                             rows={3}
@@ -625,15 +555,8 @@ export function CheckoutPage() {
                         key={field.id}
                         className={fullSpan ? 'sm:col-span-2 block' : 'block'}
                       >
-                        <span className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted">
-                          <span>
-                            {label} {field.required ? '*' : ''}
-                          </span>
-                          {!field.isCategoryDefault && (
-                            <span className="rounded bg-lime/20 px-1.5 py-0.5 text-[9px] font-extrabold text-[#2D6A00] dark:text-lime">
-                              Custom
-                            </span>
-                          )}
+                        <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted">
+                          {label} {field.required ? '*' : ''}
                         </span>
                         <input
                           type={field.type === 'date' ? 'date' : field.type === 'tel' ? 'tel' : 'text'}
@@ -652,14 +575,8 @@ export function CheckoutPage() {
                     );
                   })}
                 </div>
-              ) : (
-                <p className="mt-4 text-xs text-muted">
-                  {isId
-                    ? 'Semua field tambahan dinonaktifkan. Klik "Custom Form" untuk mengaktifkan atau menambah pertanyaan.'
-                    : 'All extra fields are turned off. Click "Customize Form" to enable or add questions.'}
-                </p>
-              )}
-            </section>
+              </section>
+            )}
 
             {/* 3. Payment Method */}
             <section className="tixfly-card p-6 sm:p-8">

@@ -53,6 +53,7 @@ const BLOG_CATEGORY_OPTS = [
 
 const ADDON_MODEL_OPTS = [
   { value: 'fixed_per_event', label: 'Per Event' },
+  { value: 'fixed_per_person', label: 'Per Person' },
   { value: 'fixed_per_ticket', label: 'Per Ticket' },
   { value: 'monthly', label: 'Monthly' },
 ];

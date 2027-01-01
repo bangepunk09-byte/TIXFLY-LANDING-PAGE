@@ -6,11 +6,11 @@ import {
   LayoutDashboard,
   Lock,
   Plus,
+  Printer,
   QrCode,
   ReceiptText,
   Search,
   Settings2,
-  Sparkles,
   Ticket,
   Trash2,
   TrendingUp,
@@ -26,6 +26,11 @@ import { getCurrentOrganizer } from '../data/auth';
 import { loadCmsData, type CmsData } from '../data/cms';
 import { useLanguage } from '../lib/i18n';
 import { formatIDR } from '../data/pricingConfig';
+import {
+  clearProvisionWelcomeReceipt,
+  loadProvisionWelcomeReceipt,
+  type ProvisionWelcomeReceipt,
+} from '../data/packageProvisioning';
 import {
   loadEvents,
   loadOrders,
@@ -65,20 +70,31 @@ export function OrganizerDashboardPage() {
   );
 
   const [events, setEvents] = useState<EventItem[]>(() => loadEvents());
-  const [orders] = useState(() => loadOrders());
-  const [tickets] = useState(() => loadTickets());
+  const [orders, setOrders] = useState(() => loadOrders());
+  const [tickets, setTickets] = useState(() => loadTickets());
   const [cms, setCms] = useState<CmsData>(() => loadCmsData());
+  const [welcomeReceipt, setWelcomeReceipt] = useState<ProvisionWelcomeReceipt | null>(() =>
+    loadProvisionWelcomeReceipt(),
+  );
 
   const [eventSearch, setEventSearch] = useState('');
   const [attendeeSearch, setAttendeeSearch] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
-    const syncAuth = () => setOrganizer(getCurrentOrganizer());
+    const syncAuth = () => {
+      setOrganizer(getCurrentOrganizer());
+      setEvents(loadEvents());
+      setOrders(loadOrders());
+      setTickets(loadTickets());
+      setWelcomeReceipt(loadProvisionWelcomeReceipt());
+    };
     window.addEventListener('tixfly-auth-change', syncAuth);
+    window.addEventListener('tixfly-provisioned', syncAuth);
     window.addEventListener('storage', syncAuth);
     return () => {
       window.removeEventListener('tixfly-auth-change', syncAuth);
+      window.removeEventListener('tixfly-provisioned', syncAuth);
       window.removeEventListener('storage', syncAuth);
     };
   }, []);
@@ -87,6 +103,10 @@ export function OrganizerDashboardPage() {
     const tabParam = searchParams.get('tab') as DashboardTab | null;
     if (tabParam && TAB_ITEMS.some((t) => t.id === tabParam)) {
       setActiveTab(tabParam);
+    }
+    if (searchParams.get('provisioned')) {
+      setEvents(loadEvents());
+      setWelcomeReceipt(loadProvisionWelcomeReceipt());
     }
   }, [searchParams]);
 
@@ -161,6 +181,16 @@ export function OrganizerDashboardPage() {
     toast.success('Event removed from catalog.');
   };
 
+  const activeModuleIds = useMemo(() => {
+    const set = new Set<string>();
+    events.forEach((ev) => {
+      (ev.activatedAddons ?? []).forEach((id) => set.add(id));
+    });
+    return set;
+  }, [events]);
+
+  const primaryEvent = events[0];
+
   if (!organizer) {
     return (
       <main className="min-h-screen bg-bg pb-24 pt-[128px]">
@@ -225,11 +255,11 @@ export function OrganizerDashboardPage() {
               <span>{isId ? 'Lihat Website Publik' : 'View Public Site'}</span>
             </Link>
             <Link
-              to="/simulator"
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-lime px-4 text-xs font-extrabold text-black shadow-xs transition-transform hover:scale-[1.02]"
+              to="/ticket-builder"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-ink hover:border-brand hover:text-brand dark:hover:text-lime"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>{isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}</span>
+              <Printer className="h-3.5 w-3.5" />
+              <span>Ticket Builder</span>
             </Link>
             <Link
               to="/create-event"
@@ -269,35 +299,62 @@ export function OrganizerDashboardPage() {
           {/* ---------- 1. Overview ---------- */}
           {activeTab === 'overview' && (
             <div className="space-y-8">
-              <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-r from-[#171236] via-deep-purple to-brand p-6 text-white shadow-[0_18px_48px_-22px_rgba(96,67,232,0.55)] sm:p-7">
-                <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-lime/20 blur-2xl" />
-                <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-                  <div className="max-w-2xl">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-lime backdrop-blur-sm">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>{isId ? 'Studio Interaktif' : 'Interactive Studio'}</span>
-                    </span>
-                    <h2 className="mt-3 text-xl font-extrabold tracking-[-0.02em] sm:text-2xl">
-                      {isId
-                        ? 'Simulasi Buat Event dengan Live Preview'
-                        : 'Live Event Builder Simulator'}
+              {welcomeReceipt && (
+                <div className="flex flex-col justify-between gap-4 rounded-[22px] border border-brand/35 bg-soft-purple/55 p-5 sm:flex-row sm:items-center sm:p-6">
+                  <div>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-brand dark:text-lime">
+                      {welcomeReceipt.isUpgrade
+                        ? isId
+                          ? 'Modul Baru Berhasil Diaktifkan'
+                          : 'New Modules Unlocked'
+                        : isId
+                          ? 'Pembayaran Diterima · Dashboard Langsung Jadi'
+                          : 'Package Active · Workspace Ready'}
+                    </p>
+                    <h2 className="mt-1 text-lg font-extrabold text-ink">
+                      {welcomeReceipt.eventTitle}
                     </h2>
-                    <p className="mt-1.5 text-sm leading-relaxed text-white/80">
-                      {isId
-                        ? 'Uji coba isi form lengkap seperti dashboard asli sambil melihat preview Landing Page, Ticket Stub 3D dengan simulasi sobek, serta Seatmap Studio secara real-time.'
-                        : 'Test the complete event form while watching your Landing Page, interactive 3D Ticket Stub with tear simulation, and animated Seatmap Studio update live.'}
+                    <p className="mt-1 text-xs text-muted">
+                      {welcomeReceipt.addonBillingMode === 'revenue_deduction' &&
+                      (welcomeReceipt.addonTotal ?? 0) > 0
+                        ? isId
+                          ? `Kode ${welcomeReceipt.orderId} · Add-on (${formatIDR(welcomeReceipt.addonTotal ?? 0)}) dipotong dari revenue penjualan tiket (Rp0 di awal).`
+                          : `Order ${welcomeReceipt.orderId} · Add-ons (${formatIDR(welcomeReceipt.addonTotal ?? 0)}) deducted from ticket revenue (Rp0 upfront).`
+                        : isId
+                          ? `Invoice ${welcomeReceipt.orderId} selesai (${formatIDR(welcomeReceipt.totalDuePaid)}). ${welcomeReceipt.activatedAddons.length > 0 ? `${welcomeReceipt.activatedAddons.length} modul aktif & siap dipakai.` : 'Sistem ticketing & QR sudah aktif.'}`
+                          : `Order ${welcomeReceipt.orderId} settled (${formatIDR(welcomeReceipt.totalDuePaid)}). ${welcomeReceipt.activatedAddons.length} active module(s) ready.`}
                     </p>
                   </div>
-                  <Link
-                    to="/simulator"
-                    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-lime px-6 text-sm font-extrabold text-black shadow-md transition-transform hover:scale-[1.02]"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    <span>{isId ? 'Buka Simulator' : 'Launch Simulator'}</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {welcomeReceipt.eventSlug && (
+                      <Link
+                        to={`/events/${welcomeReceipt.eventSlug}`}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-white hover:bg-brand-hover"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isId ? 'Buka Halaman Event' : 'Open Live Event'}</span>
+                      </Link>
+                    )}
+                    <Link
+                      to="/ticket-builder"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-xs font-bold text-ink hover:border-brand"
+                    >
+                      <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Ticket Builder</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearProvisionWelcomeReceipt();
+                        setWelcomeReceipt(null);
+                      }}
+                      className="h-9 px-2 text-xs font-bold text-muted hover:text-ink"
+                    >
+                      {isId ? 'Tutup' : 'Dismiss'}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="tixfly-card p-5">
@@ -429,6 +486,89 @@ export function OrganizerDashboardPage() {
                       <span>Open Content Manager</span>
                     </button>
                   </div>
+                </div>
+              </div>
+
+              {/* Provisioned Modules & Purchase Bridge */}
+              <div className="tixfly-card p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+                  <div>
+                    <h2 className="text-base font-extrabold text-ink">
+                      {isId ? 'Modul TixFly & Jembatan Upgrade' : 'Active Modules & Package Upgrades'}
+                    </h2>
+                    <p className="text-xs text-muted">
+                      {isId
+                        ? `${activeModuleIds.size} modul aktif di workspace kamu · Tambah modul kapan saja lewat Purchase.`
+                        : `${activeModuleIds.size} module(s) active in your workspace · Unlock additional modules anytime.`}
+                    </p>
+                  </div>
+                  <Link
+                    to={primaryEvent ? `/purchase?eventId=${primaryEvent.id}` : '/purchase'}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-lime px-4 text-xs font-extrabold text-black hover:scale-[1.01]"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isId ? 'Beli / Tambah Modul' : 'Purchase Module'}</span>
+                  </Link>
+                </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {Object.values(cms.addons).slice(0, 6).map((addon) => {
+                    const isUnlocked = activeModuleIds.has(addon.id);
+                    return (
+                      <div
+                        key={addon.id}
+                        className="flex flex-col justify-between rounded-[16px] border border-border bg-surface2/45 p-4"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-xs font-extrabold text-ink">{addon.name}</h3>
+                            <span
+                              className={`text-[11px] font-bold ${
+                                isUnlocked ? 'text-emerald-600 dark:text-lime' : 'text-muted'
+                              }`}
+                            >
+                              {isUnlocked
+                                ? isId
+                                  ? 'Aktif'
+                                  : 'Active'
+                                : addon.model === 'fixed_per_person'
+                                  ? `${formatIDR(addon.price)}/org`
+                                  : formatIDR(addon.price)}
+                            </span>
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted">
+                            {addon.description}
+                          </p>
+                        </div>
+
+                        <div className="mt-3 pt-2.5 border-t border-border/70 flex items-center justify-between text-[11px] font-bold">
+                          {isUnlocked ? (
+                            <Link
+                              to={
+                                addon.id === 'qrCheckin'
+                                  ? '/ticket-builder'
+                                  : '/organizer?tab=events'
+                              }
+                              className="text-brand hover:underline dark:text-lime"
+                            >
+                              {isId ? 'Buka Alat Modul →' : 'Open Module Tool →'}
+                            </Link>
+                          ) : (
+                            <Link
+                              to={
+                                primaryEvent
+                                  ? `/purchase?eventId=${primaryEvent.id}&module=${addon.id}`
+                                  : `/purchase?module=${addon.id}`
+                              }
+                              className="text-ink hover:text-brand dark:hover:text-lime"
+                            >
+                              {isId ? 'Beli & Aktifkan →' : 'Purchase & Unlock →'}
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

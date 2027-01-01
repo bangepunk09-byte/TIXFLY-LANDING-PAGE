@@ -8,8 +8,8 @@ import {
   LogOut,
   Menu,
   PlusCircle,
+  Printer,
   Settings2,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -20,6 +20,7 @@ import type { OrganizerAccount } from '../types/tixfly';
 import { useLanguage, LanguageToggleButton } from '../lib/i18n';
 import { useAuthModal } from './LoginModal';
 import { usePageTransition } from './PageTransition';
+import { preloadImages } from './SmoothImage';
 import { ThemeToggleButton, useThemeMode } from './ThemeToggle';
 import { TixFlyLogo } from './TixFlyLogo';
 
@@ -234,23 +235,35 @@ export function Navbar() {
 
   const useLightText = isHeroPage && !scrolled && !mobileOpen;
 
+  const warmProductImages = () => {
+    preloadImages(TIXFLY_PRODUCTS.map((p) => p.heroImage));
+  };
+
   const openMenu = (name: string) => {
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    if (name === 'product') warmProductImages();
     setActiveDropdown(name);
+  };
+
+  const closeMenuImmediately = () => {
+    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    setActiveDropdown(null);
   };
 
   const scheduleClose = () => {
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = window.setTimeout(() => setActiveDropdown(null), 150);
+    closeTimerRef.current = window.setTimeout(() => setActiveDropdown(null), 160);
   };
 
-  const navBarClasses = useLightText
+  const headerBgClasses = useLightText
     ? 'bg-transparent border-b border-transparent'
     : 'bg-surface/95 backdrop-blur-md border-b border-border shadow-[0_4px_24px_-16px_rgba(0,0,0,0.12)]';
 
-  const centerPillClasses = useLightText
-    ? 'bg-white/25 backdrop-blur-md border border-white/30 text-white'
-    : 'bg-surface2/90 border border-border/80 text-ink';
+  const centerPillBgClasses = useLightText
+    ? 'bg-white/25 backdrop-blur-md border border-white/30'
+    : 'bg-surface2/90 border border-border/80';
+
+  const centerPillTextClasses = useLightText ? 'text-white' : 'text-ink';
 
   const activeItemClasses = useLightText
     ? 'bg-white text-black shadow-xs'
@@ -265,25 +278,34 @@ export function Navbar() {
     : 'text-ink/80 hover:text-brand hover:bg-surface/70';
 
   return (
-    <header
-      className={`fixed inset-x-0 top-0 z-50 transition-all duration-200 ${navBarClasses}`}
-    >
+    <header className="fixed inset-x-0 top-0 z-50">
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 -z-10 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${headerBgClasses}`}
+      />
       <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:px-10">
         {/* Zone 1: Brand wordmark */}
         <Link
           to="/"
           onClick={triggerLogoReturnHome}
           aria-label="TixFly Home"
-          className="shrink-0 justify-self-start focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-full"
+          className="inline-flex h-11 shrink-0 items-center justify-self-start rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
-          <TixFlyLogo variant={useLightText ? 'light' : 'dark'} />
+          <TixFlyLogo
+            variant={useLightText ? 'light' : 'dark'}
+            className="translate-y-[1.5px]"
+          />
         </Link>
 
         {/* Zone 2: Floating rounded navigation container */}
         <nav
           aria-label="Primary navigation"
-          className={`relative hidden lg:flex lg:justify-self-center h-11 items-center gap-1.5 rounded-full px-2 transition-colors duration-200 ${centerPillClasses}`}
+          className={`relative hidden lg:flex lg:justify-self-center h-11 items-center gap-1.5 rounded-full px-2 transition-colors duration-200 ${centerPillTextClasses}`}
         >
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 -z-10 rounded-full transition-colors duration-200 ${centerPillBgClasses}`}
+          />
           {/* Solutions */}
           <div
             className="relative"
@@ -312,30 +334,28 @@ export function Navbar() {
               />
             </button>
 
-            <AnimatePresence>
-              {activeDropdown === 'solutions' && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 6 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute left-0 top-full mt-3 w-[340px] rounded-[24px] border border-border bg-surface p-2 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.18)]"
+            <div
+              aria-hidden={activeDropdown !== 'solutions'}
+              className={`absolute left-0 top-full mt-3 w-[340px] origin-top-left transform-gpu rounded-[24px] border border-border bg-surface p-2 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.18)] transition-[opacity,transform,visibility] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[opacity,transform] ${
+                activeDropdown === 'solutions'
+                  ? 'pointer-events-auto visible translate-y-0 scale-100 opacity-100'
+                  : 'pointer-events-none invisible translate-y-1.5 scale-[0.985] opacity-0'
+              }`}
+            >
+              {solutionsMenu.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  tabIndex={activeDropdown === 'solutions' ? 0 : -1}
+                  className="block rounded-[16px] px-4 py-3 transition-colors hover:bg-soft-purple"
                 >
-                  {solutionsMenu.map((item) => (
-                    <Link
-                      key={item.to}
-                      to={item.to}
-                      className="block rounded-[16px] px-4 py-3 transition-colors hover:bg-soft-purple"
-                    >
-                      <p className="text-sm font-semibold text-ink">{item.label}</p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                        {item.description}
-                      </p>
-                    </Link>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  <p className="text-sm font-semibold text-ink">{item.label}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                    {item.description}
+                  </p>
+                </Link>
+              ))}
+            </div>
           </div>
 
           {/* Product */}
@@ -346,11 +366,12 @@ export function Navbar() {
           >
             <button
               type="button"
-              onClick={() =>
-                setActiveDropdown((prev) => (prev === 'product' ? null : 'product'))
-              }
+              onClick={() => {
+                warmProductImages();
+                setActiveDropdown((prev) => (prev === 'product' ? null : 'product'));
+              }}
               aria-expanded={activeDropdown === 'product'}
-              className={`inline-flex h-[30px] items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
+              className={`inline-flex h-[30px] items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-200 ${
                 location.pathname.startsWith('/products')
                   ? activeItemClasses
                   : activeDropdown === 'product'
@@ -360,55 +381,57 @@ export function Navbar() {
             >
               <span>{isId ? 'Produk' : 'Product'}</span>
               <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                className={`h-3.5 w-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   activeDropdown === 'product' ? 'rotate-180' : ''
                 }`}
               />
             </button>
 
-            <AnimatePresence>
-              {activeDropdown === 'product' && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 6 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute left-0 top-full mt-3 max-h-[78vh] w-[368px] overflow-y-auto rounded-[24px] border border-border bg-surface p-2 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.18)]"
+            <div
+              aria-hidden={activeDropdown !== 'product'}
+              className={`absolute left-0 top-full mt-3 max-h-[78vh] w-[368px] origin-top-left transform-gpu overflow-y-auto rounded-[24px] border border-border bg-surface p-2 text-ink shadow-[0_22px_48px_-14px_rgba(0,0,0,0.22)] transition-[opacity,transform,visibility] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] ${
+                activeDropdown === 'product'
+                  ? 'pointer-events-auto visible translate-y-0 scale-100 opacity-100'
+                  : 'pointer-events-none invisible translate-y-2 scale-[0.975] opacity-0'
+              }`}
+            >
+              <div className="space-y-0.5">
+                {TIXFLY_PRODUCTS.map((product) => (
+                  <Link
+                    key={product.slug}
+                    to={`/products/${product.slug}`}
+                    onMouseEnter={() => preloadImages([product.heroImage])}
+                    onClick={closeMenuImmediately}
+                    tabIndex={activeDropdown === 'product' ? 0 : -1}
+                    className={`block rounded-[16px] px-4 py-2.5 transition-[background-color,transform] duration-150 ease-out hover:translate-x-0.5 hover:bg-soft-purple ${
+                      location.pathname === `/products/${product.slug}`
+                        ? 'bg-soft-purple/75'
+                        : ''
+                    }`}
+                  >
+                    <p className="text-sm font-semibold text-ink">{product.name}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                      {product.subtitle}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+              <div className="mt-1.5 border-t border-border pt-1.5">
+                <Link
+                  to="/products"
+                  onClick={closeMenuImmediately}
+                  tabIndex={activeDropdown === 'product' ? 0 : -1}
+                  className="flex items-center justify-between rounded-[14px] px-4 py-2 text-xs font-bold text-brand transition-colors hover:bg-soft-purple dark:text-lime"
                 >
-                  <div className="space-y-0.5">
-                    {TIXFLY_PRODUCTS.map((product) => (
-                      <Link
-                        key={product.slug}
-                        to={`/products/${product.slug}`}
-                        className={`block rounded-[16px] px-4 py-2.5 transition-colors hover:bg-soft-purple ${
-                          location.pathname === `/products/${product.slug}`
-                            ? 'bg-soft-purple/75'
-                            : ''
-                        }`}
-                      >
-                        <p className="text-sm font-semibold text-ink">{product.name}</p>
-                        <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                          {product.subtitle}
-                        </p>
-                      </Link>
-                    ))}
-                  </div>
-                  <div className="mt-1.5 border-t border-border pt-1.5">
-                    <Link
-                      to="/products"
-                      className="flex items-center justify-between rounded-[14px] px-4 py-2 text-xs font-bold text-brand transition-colors hover:bg-soft-purple dark:text-lime"
-                    >
-                      <span>
-                        {isId
-                          ? `Lihat Semua ${TIXFLY_PRODUCTS.length} Produk`
-                          : `View All ${TIXFLY_PRODUCTS.length} Products`}
-                      </span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  <span>
+                    {isId
+                      ? `Lihat Semua ${TIXFLY_PRODUCTS.length} Produk`
+                      : `View All ${TIXFLY_PRODUCTS.length} Products`}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
           </div>
 
           {/* Case Studies */}
@@ -441,30 +464,28 @@ export function Navbar() {
               />
             </button>
 
-            <AnimatePresence>
-              {activeDropdown === 'case-studies' && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 6 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute left-0 top-full mt-3 w-[340px] rounded-[24px] border border-border bg-surface p-2 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.18)]"
+            <div
+              aria-hidden={activeDropdown !== 'case-studies'}
+              className={`absolute left-0 top-full mt-3 w-[340px] origin-top-left transform-gpu rounded-[24px] border border-border bg-surface p-2 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.18)] transition-[opacity,transform,visibility] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[opacity,transform] ${
+                activeDropdown === 'case-studies'
+                  ? 'pointer-events-auto visible translate-y-0 scale-100 opacity-100'
+                  : 'pointer-events-none invisible translate-y-1.5 scale-[0.985] opacity-0'
+              }`}
+            >
+              {caseStudiesMenu.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  tabIndex={activeDropdown === 'case-studies' ? 0 : -1}
+                  className="block rounded-[16px] px-4 py-3 transition-colors hover:bg-soft-purple"
                 >
-                  {caseStudiesMenu.map((item) => (
-                    <Link
-                      key={item.to}
-                      to={item.to}
-                      className="block rounded-[16px] px-4 py-3 transition-colors hover:bg-soft-purple"
-                    >
-                      <p className="text-sm font-semibold text-ink">{item.label}</p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                        {item.description}
-                      </p>
-                    </Link>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  <p className="text-sm font-semibold text-ink">{item.label}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                    {item.description}
+                  </p>
+                </Link>
+              ))}
+            </div>
           </div>
 
           <Link
@@ -498,25 +519,8 @@ export function Navbar() {
           </Link>
         </nav>
 
-        {/* Zone 3: Right actions — Live Event Simulator + theme switcher + EN/ID flag switcher + Log In or circular Account Avatar */}
-        <div className="hidden lg:flex lg:justify-self-end items-center gap-2 shrink-0">
-          <Link
-            to="/simulator"
-            aria-label={isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}
-            title={isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}
-            className={`inline-flex h-11 w-11 xl:w-auto items-center justify-center gap-1.5 rounded-full xl:px-4 text-[13px] font-bold whitespace-nowrap shrink-0 transition-all duration-200 ${
-              location.pathname === '/simulator'
-                ? 'bg-lime text-black shadow-[0_6px_18px_-6px_rgba(198,255,52,0.55)]'
-                : useLightText
-                  ? 'border border-lime/55 bg-lime/15 text-lime backdrop-blur-md hover:border-lime hover:bg-lime hover:text-black'
-                  : 'border border-brand/25 bg-soft-purple/80 text-brand hover:border-brand hover:bg-brand hover:text-white dark:border-lime/40 dark:bg-lime/15 dark:text-lime dark:hover:border-lime dark:hover:bg-lime dark:hover:text-black'
-            }`}
-          >
-            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden xl:inline">
-              {isId ? 'Simulasi Event' : 'Live Simulator'}
-            </span>
-          </Link>
+        {/* Zone 3: Right actions — theme switcher + EN/ID flag switcher + Log In or circular Account Avatar */}
+        <div className="hidden h-11 shrink-0 items-center gap-2 lg:flex lg:justify-self-end">
           <ThemeToggleButton
             isDark={isDark}
             onToggle={toggleTheme}
@@ -524,7 +528,7 @@ export function Navbar() {
           />
           <LanguageToggleButton useLightSurface={useLightText} />
           {organizer ? (
-            <div ref={accountRef} className="relative">
+            <div ref={accountRef} className="relative flex h-11 items-center">
               <button
                 type="button"
                 onClick={() => setAccountOpen((prev) => !prev)}
@@ -592,6 +596,13 @@ export function Navbar() {
                         <PlusCircle className="h-4 w-4 text-brand dark:text-lime" />
                         <span>{isId ? 'Buat Event Baru' : 'Create New Event'}</span>
                       </Link>
+                      <Link
+                        to="/ticket-builder"
+                        className="flex items-center gap-2.5 rounded-[14px] px-3.5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-soft-purple hover:text-brand dark:hover:text-white"
+                      >
+                        <Printer className="h-4 w-4 text-brand dark:text-lime" />
+                        <span>Ticket Builder</span>
+                      </Link>
                     </div>
 
                     <div className="border-t border-border pt-1.5">
@@ -621,21 +632,7 @@ export function Navbar() {
         </div>
 
         {/* Mobile controls */}
-        <div className="flex items-center gap-2 lg:hidden">
-          <Link
-            to="/simulator"
-            aria-label={isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}
-            title={isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}
-            className={`inline-flex h-11 w-11 items-center justify-center rounded-full shrink-0 transition-all duration-200 ${
-              location.pathname === '/simulator'
-                ? 'bg-lime text-black'
-                : useLightText
-                  ? 'border border-lime/55 bg-lime/15 text-lime backdrop-blur-md hover:bg-lime hover:text-black'
-                  : 'border border-brand/25 bg-soft-purple/80 text-brand dark:border-lime/40 dark:bg-lime/15 dark:text-lime'
-            }`}
-          >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-          </Link>
+        <div className="flex h-11 items-center gap-2 lg:hidden">
           <ThemeToggleButton
             isDark={isDark}
             onToggle={toggleTheme}
@@ -684,7 +681,10 @@ export function Navbar() {
               <div>
                 <button
                   type="button"
-                  onClick={() => setMobileProductsOpen((prev) => !prev)}
+                  onClick={() => {
+                    warmProductImages();
+                    setMobileProductsOpen((prev) => !prev);
+                  }}
                   aria-expanded={mobileProductsOpen}
                   className={`flex h-11 w-full items-center justify-between rounded-full px-4 text-sm font-semibold transition-colors ${
                     location.pathname.startsWith('/products')
@@ -694,36 +694,48 @@ export function Navbar() {
                 >
                   <span>{isId ? 'Produk' : 'Product'}</span>
                   <ChevronDown
-                    className={`h-4 w-4 transition-transform duration-150 ${
+                    className={`h-4 w-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       mobileProductsOpen ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
-                {mobileProductsOpen && (
-                  <div className="mt-1 ml-3 flex flex-col space-y-1 border-l border-border pl-3">
-                    {TIXFLY_PRODUCTS.map((product) => (
-                      <Link
-                        key={product.slug}
-                        to={`/products/${product.slug}`}
-                        className={`rounded-full px-3.5 py-2 text-xs font-semibold transition-colors ${
-                          location.pathname === `/products/${product.slug}`
-                            ? 'bg-soft-purple text-brand'
-                            : 'text-muted hover:bg-surface2 hover:text-ink'
-                        }`}
-                      >
-                        {product.name}
-                      </Link>
-                    ))}
-                    <Link
-                      to="/products"
-                      className="rounded-full px-3.5 py-2 text-xs font-bold text-brand dark:text-lime"
+                <AnimatePresence initial={false}>
+                  {mobileProductsOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
                     >
-                      {isId
-                        ? `Semua ${TIXFLY_PRODUCTS.length} Produk →`
-                        : `All ${TIXFLY_PRODUCTS.length} Products →`}
-                    </Link>
-                  </div>
-                )}
+                      <div className="mt-1 ml-3 flex flex-col space-y-1 border-l border-border pl-3 pb-1">
+                        {TIXFLY_PRODUCTS.map((product) => (
+                          <Link
+                            key={product.slug}
+                            to={`/products/${product.slug}`}
+                            onClick={() => setMobileOpen(false)}
+                            className={`rounded-full px-3.5 py-2 text-xs font-semibold transition-colors ${
+                              location.pathname === `/products/${product.slug}`
+                                ? 'bg-soft-purple text-brand'
+                                : 'text-muted hover:bg-surface2 hover:text-ink'
+                            }`}
+                          >
+                            {product.name}
+                          </Link>
+                        ))}
+                        <Link
+                          to="/products"
+                          onClick={() => setMobileOpen(false)}
+                          className="rounded-full px-3.5 py-2 text-xs font-bold text-brand dark:text-lime"
+                        >
+                          {isId
+                            ? `Semua ${TIXFLY_PRODUCTS.length} Produk →`
+                            : `All ${TIXFLY_PRODUCTS.length} Products →`}
+                        </Link>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {[
@@ -784,11 +796,12 @@ export function Navbar() {
                     <span>{isId ? 'Dashboard Organizer' : 'Organizer Dashboard'}</span>
                   </Link>
                   <Link
-                    to="/simulator"
+                    to="/create-event"
+                    onClick={() => setMobileOpen(false)}
                     className="flex h-11 items-center justify-center gap-2 rounded-full bg-lime text-sm font-bold text-black hover:opacity-95"
                   >
-                    <Sparkles className="h-4 w-4" />
-                    <span>{isId ? 'Simulasi Buat Event' : 'Live Event Simulator'}</span>
+                    <PlusCircle className="h-4 w-4" />
+                    <span>{isId ? 'Buat Event Baru' : 'Create Event'}</span>
                   </Link>
                   <button
                     type="button"

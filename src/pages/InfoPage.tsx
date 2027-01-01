@@ -260,7 +260,11 @@ export function SolutionsPage() {
                   ))}
                 </div>
                 <p className="mt-auto pt-5 text-sm font-bold text-ink tabular-nums">
-                  {isId ? 'Mulai dari' : 'From'} {formatIDR(addon.price)}
+                  {addon.model === 'fixed_per_person'
+                    ? `${formatIDR(addon.price)} / ${isId ? 'orang' : 'person'}`
+                    : addon.model === 'fixed_per_ticket'
+                      ? `${formatIDR(addon.price)} / ${isId ? 'tiket' : 'ticket'}`
+                      : `${isId ? 'Mulai dari' : 'From'} ${formatIDR(addon.price)}`}
                 </p>
               </div>
             ))}

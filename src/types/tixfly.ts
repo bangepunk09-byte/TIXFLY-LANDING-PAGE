@@ -1,3 +1,5 @@
+import type { EmbeddedEventSeatmap } from '../lib/seatmapLocalStore';
+
 export type EventStatus = 'upcoming' | 'ongoing' | 'sold-out' | 'completed';
 
 export type EventCategory =
@@ -91,11 +93,13 @@ export interface EventItem {
   checkoutFields?: CustomCheckoutField[];
   feeResponsibility: 'creator' | 'buyer';
   activatedAddons: string[];
+  addonQuantities?: Record<string, number>;
   paymentChannels?: string[];
   customPaymentNote?: string;
   requestStatus?: 'requested' | 'active';
   setupMode?: 'ticketing' | 'standalone';
   featured?: boolean;
+  seatmapLayout?: EmbeddedEventSeatmap;
 }
 
 export interface IndustryMeta {
@@ -109,8 +113,12 @@ export interface IndustryMeta {
 export interface AddonConfig {
   id: string;
   name: string;
-  model: 'fixed_per_event' | 'fixed_per_ticket' | 'monthly' | 'custom';
+  model: 'fixed_per_event' | 'fixed_per_ticket' | 'fixed_per_person' | 'monthly' | 'custom';
   price: number;
+  defaultQuantity?: number;
+  minQuantity?: number;
+  maxQuantity?: number;
+  unitLabel?: string;
   description: string;
   label: string;
   suitableFor: EventCategory[];
