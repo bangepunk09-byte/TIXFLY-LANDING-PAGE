@@ -235,6 +235,134 @@ function appendModuleCollisionBoxes(
   }
 }
 
+interface NormalizedGamepadState {
+  lx: number;
+  ly: number;
+  rx: number;
+  ry: number;
+  l2: number;
+  r2: number;
+  l1: boolean;
+  r1: boolean;
+  cross: boolean;
+  circle: boolean;
+  square: boolean;
+  triangle: boolean;
+  l3: boolean;
+  r3: boolean;
+  options: boolean;
+  dpadUp: boolean;
+  dpadDown: boolean;
+  dpadLeft: boolean;
+  dpadRight: boolean;
+}
+
+function parseDualSenseGamepad(pad: Gamepad): NormalizedGamepadState {
+  const deadzone = (v: number) =>
+    Math.abs(v) < 0.13 ? 0 : (v - Math.sign(v) * 0.13) / 0.87;
+  const isRawDualSenseHid = pad.mapping !== 'standard' && pad.axes.length >= 6;
+
+  const lx = deadzone(pad.axes[0] ?? 0);
+  const ly = deadzone(pad.axes[1] ?? 0);
+  const rx = deadzone(pad.axes[2] ?? 0);
+  const ry = deadzone(isRawDualSenseHid ? (pad.axes[5] ?? 0) : (pad.axes[3] ?? 0));
+
+  let l2 = pad.buttons[6]?.value ?? 0;
+  let r2 = pad.buttons[7]?.value ?? 0;
+  if (isRawDualSenseHid) {
+    // On raw DualSense HID, axes[3] & axes[4] carry analog triggers in [-1, 1] when buttons[6/7] act digital
+    if (l2 === 0 && typeof pad.axes[3] === 'number') {
+      l2 = Math.max(0, Math.min(1, (pad.axes[3] + 1) * 0.5));
+    }
+    if (r2 === 0 && typeof pad.axes[4] === 'number') {
+      r2 = Math.max(0, Math.min(1, (pad.axes[4] + 1) * 0.5));
+    }
+  }
+
+  let dpadUp = Boolean(pad.buttons[12]?.pressed);
+  let dpadDown = Boolean(pad.buttons[13]?.pressed);
+  let dpadLeft = Boolean(pad.buttons[14]?.pressed);
+  let dpadRight = Boolean(pad.buttons[15]?.pressed);
+
+  // Raw HID D-Pad HAT switch in axes[9] (neutral is ~ +1.2857, active is [-1.0 .. +1.0])
+  if (pad.mapping !== 'standard' && pad.axes.length >= 10) {
+    const hat = pad.axes[9];
+    if (hat <= 1.05 && hat >= -1.05) {
+      if ((hat >= -1.05 && hat <= -0.6) || (hat >= 0.85 && hat <= 1.05)) dpadUp = true;
+      if (hat >= -0.82 && hat <= -0.05) dpadRight = true;
+      if (hat >= -0.22 && hat <= 0.52) dpadDown = true;
+      if (hat >= 0.34 && hat <= 1.05) dpadLeft = true;
+    }
+  }
+
+  // Raw DualSense HID shifts face buttons: 0=Square, 1=Cross, 2=Circle, 3=Triangle
+  const cross = Boolean((isRawDualSenseHid ? pad.buttons[1] : pad.buttons[0])?.pressed);
+  const circle = Boolean((isRawDualSenseHid ? pad.buttons[2] : pad.buttons[1])?.pressed);
+  const square = Boolean((isRawDualSenseHid ? pad.buttons[0] : pad.buttons[2])?.pressed);
+  const triangle = Boolean(pad.buttons[3]?.pressed);
+
+  return {
+    lx,
+    ly,
+    rx,
+    ry,
+    l2,
+    r2,
+    l1: Boolean(pad.buttons[4]?.pressed),
+    r1: Boolean(pad.buttons[5]?.pressed),
+    cross,
+    circle,
+    square,
+    triangle,
+    l3: Boolean(pad.buttons[10]?.pressed),
+    r3: Boolean(pad.buttons[11]?.pressed),
+    options: Boolean(pad.buttons[9]?.pressed),
+    dpadUp,
+    dpadDown,
+    dpadLeft,
+    dpadRight,
+  };
+}
+
+function createCinematicDroneCurves() {
+  // Smooth multi-stage orbital spline: South Gate Dive -> West F&B Boulevard -> Main Stage Sweep -> East Promenade -> 360deg Elevated Spiral
+  const posPoints = [
+    new THREE.Vector3(0.0, 5.8, 22.8),    // 0: South Gate hero reveal
+    new THREE.Vector3(-4.2, 4.7, 13.8),   // 1: Enter West plaza low
+    new THREE.Vector3(-12.2, 4.9, 5.5),   // 2: Skim past West F&B booths
+    new THREE.Vector3(-13.8, 6.8, -4.5),  // 3: Climb toward Stage Left flank
+    new THREE.Vector3(-5.5, 8.6, -12.6),  // 4: Sweep across Main Stage / VIP
+    new THREE.Vector3(6.8, 8.0, -12.0),   // 5: Stage Right banking turn
+    new THREE.Vector3(14.2, 5.5, -2.5),   // 6: East F&B & Sponsor glide
+    new THREE.Vector3(12.8, 5.2, 10.5),   // 7: South-East promenade hero exit
+    new THREE.Vector3(21.5, 13.5, 16.5),  // 8: Ascend into 360deg aerial spiral SE
+    new THREE.Vector3(23.5, 19.2, -9.5),  // 9: High NE panoramic orbit
+    new THREE.Vector3(0.0, 21.8, -24.5),  // 10: High North skyline pinnacle
+    new THREE.Vector3(-22.5, 16.4, -4.0), // 11: West sunset sweep
+    new THREE.Vector3(-15.5, 10.2, 17.5), // 12: Smooth descent back to South Gate
+  ];
+
+  const lookPoints = [
+    new THREE.Vector3(0.0, 2.5, 7.5),     // 0: Look through South Gate into plaza
+    new THREE.Vector3(-5.5, 2.2, 3.0),    // 1: Frame West F&B tents & crowd
+    new THREE.Vector3(-4.0, 2.6, -4.5),   // 2: Pivot inward toward Main Stage
+    new THREE.Vector3(0.0, 3.4, -8.5),    // 3: Focus glowing stage arch
+    new THREE.Vector3(1.5, 3.1, -6.5),    // 4: Sweep across performers & audience
+    new THREE.Vector3(4.5, 2.5, -2.0),    // 5: Lead East promenade
+    new THREE.Vector3(4.0, 2.4, 3.5),     // 6: Center courtyard & booths
+    new THREE.Vector3(0.0, 2.4, 4.0),     // 7: Look across South plaza
+    new THREE.Vector3(0.0, 2.8, 0.0),     // 8: Venue core establishing lock
+    new THREE.Vector3(0.0, 3.0, -1.5),    // 9: Full festival stadium overview
+    new THREE.Vector3(0.0, 3.2, -1.0),    // 10: Full horizon overview
+    new THREE.Vector3(0.0, 2.6, 0.5),     // 11: Courtyard sunset reveal
+    new THREE.Vector3(0.0, 2.6, 6.0),     // 12: Re-align smoothly with South Gate
+  ];
+
+  const posCurve = new THREE.CatmullRomCurve3(posPoints, true, 'centripetal', 0.48);
+  const lookCurve = new THREE.CatmullRomCurve3(lookPoints, true, 'centripetal', 0.48);
+  return { posCurve, lookCurve };
+}
+
 export function EventWorldGame() {
   const { openCreateEventModal } = useCreateEventModal();
   const { isId } = useLanguage();
@@ -272,15 +400,36 @@ export function EventWorldGame() {
   const [navMode, setNavMode] = useState<'orbit' | 'walk' | 'drone'>('orbit');
   const walkMode = navMode === 'walk';
   const droneMode = navMode === 'drone';
+  const [droneAutoPlay, setDroneAutoPlay] = useState(false);
   const [showOnScreenSticks, setShowOnScreenSticks] = useState(true);
   const [showGamepadLegend, setShowGamepadLegend] = useState(false);
+  const [gamepadBlockedReason, setGamepadBlockedReason] = useState<string | null>(null);
   const [gamepadInfo, setGamepadInfo] = useState<{ connected: boolean; name: string | null }>({
     connected: false,
     name: null,
   });
+  const connectedGamepadIdRef = useRef<string | null>(null);
   const droneAltSpanRef = useRef<HTMLSpanElement | null>(null);
   const droneSpeedSpanRef = useRef<HTMLSpanElement | null>(null);
   const droneHorizonRef = useRef<HTMLDivElement | null>(null);
+
+  const [sceneLoading, setSceneLoading] = useState<{
+    active: boolean;
+    progress: number;
+    title: string;
+    subtitle: string;
+  }>(() => ({
+    active: true,
+    progress: 14,
+    title: isId ? 'Menyiapkan simulator 3D' : 'Preparing 3D simulator',
+    subtitle: isId ? 'Menginisialisasi dunia & pencahayaan…' : 'Initializing 3D world & lighting…',
+  }));
+  const loadingArenaRef = useRef(false);
+  const initialMapBuiltRef = useRef(false);
+  const isSoftwareGlRef = useRef(false);
+  const launchArenaRef = useRef<
+    (targetBiome: BiomeId, targetEventType: EventTypeId, language: 'en' | 'id', resetModules?: boolean) => void
+  >(() => {});
 
   // Interactive 3D Station Field-Case Inspection State
   const [hoveredModuleId, setHoveredModuleId] = useState<GameModuleId | null>(null);
@@ -503,56 +652,132 @@ export function EventWorldGame() {
 
   const handleTouchLeftStick = useCallback((x: number, y: number) => {
     if (!threeHandlesRef.current) return;
+    if (Math.abs(x) > 0.08 || Math.abs(y) > 0.08) {
+      setDroneAutoPlay((prev) => (prev ? false : prev));
+    }
     threeHandlesRef.current.touchInput.moveX = x;
     threeHandlesRef.current.touchInput.moveY = y;
   }, []);
 
   const handleTouchRightStick = useCallback((x: number, y: number) => {
     if (!threeHandlesRef.current) return;
+    if (Math.abs(x) > 0.08 || Math.abs(y) > 0.08) {
+      setDroneAutoPlay((prev) => (prev ? false : prev));
+    }
     threeHandlesRef.current.touchInput.lookX = x;
     threeHandlesRef.current.touchInput.lookY = y;
   }, []);
 
+  const handleTouchLookSwipe = useCallback((dx: number, dy: number) => {
+    const h = threeHandlesRef.current;
+    if (!h || liveGameOpenRef.current) return;
+    setDroneAutoPlay((prev) => (prev ? false : prev));
+    h.walkYaw -= dx * 0.0055;
+    const maxPitch = sceneStateRef.current.navMode === 'drone' ? 1.05 : 0.45;
+    h.walkPitch = THREE.MathUtils.clamp(h.walkPitch - dy * 0.0042, -maxPitch, maxPitch);
+  }, []);
+
   const handleTouchAltitude = useCallback((dir: number) => {
     if (!threeHandlesRef.current) return;
+    if (dir !== 0) {
+      setDroneAutoPlay((prev) => (prev ? false : prev));
+    }
     threeHandlesRef.current.touchInput.altDir = dir;
   }, []);
 
   const handleTouchBoost = useCallback((active: boolean) => {
     if (!threeHandlesRef.current) return;
+    if (active) {
+      setDroneAutoPlay((prev) => (prev ? false : prev));
+    }
     threeHandlesRef.current.touchInput.boost = active;
+  }, []);
+
+  const toggleDroneAutoTour = useCallback(() => {
+    const h = threeHandlesRef.current;
+    setDroneAutoPlay((wasPlaying) => {
+      if (wasPlaying) {
+        if (h) {
+          h.camera.fov = 40;
+          h.camera.updateProjectionMatrix();
+        }
+        playProceduralChime(sceneStateRef.current.soundEnabled, 'pin');
+        return false;
+      }
+      setHoveredModuleId(null);
+      setPinnedModuleId(null);
+      setNavMode('drone');
+      if (h) {
+        h.cameraGoalPos = null;
+        h.cameraGoalTarget = null;
+        h.droneTourT = 0;
+        h.droneVel.set(0, 0, 0);
+        const startPos = h.droneTourPosCurve.getPointAt(0);
+        const startLook = h.droneTourLookCurve.getPointAt(0);
+        if (sceneStateRef.current.navMode !== 'drone') {
+          h.droneLookCur.copy(startLook);
+        } else {
+          // Smooth handoff from current drone gaze direction
+          const curDir = new THREE.Vector3(0, 0, -1).applyQuaternion(h.camera.quaternion);
+          h.droneLookCur.copy(h.camera.position).addScaledVector(curDir, 10);
+          const curT = h.droneTourT % 1;
+          void startPos;
+          void curT;
+        }
+      }
+      playProceduralChime(sceneStateRef.current.soundEnabled, 'solve');
+      return true;
+    });
   }, []);
 
   useEffect(() => {
     const syncConnectedGamepad = (announce: boolean) => {
-      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      let pads: (Gamepad | null)[] = [];
+      try {
+        pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
+        setGamepadBlockedReason(null);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gamepad API restricted';
+        setGamepadBlockedReason(msg);
+        setGamepadInfo({ connected: false, name: null });
+        connectedGamepadIdRef.current = null;
+        return;
+      }
+
       let found: Gamepad | null = null;
       for (let i = 0; i < pads.length; i++) {
         const p = pads[i];
         if (p && p.connected) {
           found = p;
-          if (/dualsense|ps5|wireless controller|sony/i.test(p.id)) break;
+          if (/dualsense|ps5|wireless controller|sony|054c/i.test(p.id)) break;
         }
       }
-      setGamepadInfo({
-        connected: Boolean(found),
-        name: found ? found.id.replace(/\s*\(STANDARD GAMEPAD.*?\)/i, '').trim() : null,
-      });
-      if (announce && found) {
-        toast.success(
-          isId
-            ? `Kontroler terhubung: ${found.id.slice(0, 32)}`
-            : `Controller connected: ${found.id.slice(0, 32)}`,
-        );
+
+      const nextId = found ? `${found.index}:${found.id}` : null;
+      if (nextId !== connectedGamepadIdRef.current) {
+        connectedGamepadIdRef.current = nextId;
+        setGamepadInfo({
+          connected: Boolean(found),
+          name: found ? found.id.replace(/\s*\(STANDARD GAMEPAD.*?\)/i, '').trim() : null,
+        });
+        if (announce && found) {
+          toast.success(
+            isId
+              ? `Kontroler terhubung: ${found.id.slice(0, 32)}`
+              : `Controller connected: ${found.id.slice(0, 32)}`,
+          );
+        }
       }
     };
 
     syncConnectedGamepad(false);
+    const pollTimer = window.setInterval(() => syncConnectedGamepad(false), 750);
     const onConnect = () => syncConnectedGamepad(true);
     const onDisconnect = () => syncConnectedGamepad(false);
     window.addEventListener('gamepadconnected', onConnect);
     window.addEventListener('gamepaddisconnected', onDisconnect);
     return () => {
+      window.clearInterval(pollTimer);
       window.removeEventListener('gamepadconnected', onConnect);
       window.removeEventListener('gamepaddisconnected', onDisconnect);
     };
@@ -659,6 +884,7 @@ export function EventWorldGame() {
   // Mutable refs for 60fps Three.js loop
   const sceneStateRef = useRef({
     viewMode,
+    showEventTypePicker,
     timeOfDay,
     eventType,
     biomeId: selectedBiome,
@@ -668,6 +894,7 @@ export function EventWorldGame() {
     navMode,
     walkMode,
     droneMode,
+    droneAutoPlay,
     controlsCollapsed,
     visibleVisitorCount,
     hoveredModuleId,
@@ -677,6 +904,7 @@ export function EventWorldGame() {
   });
   sceneStateRef.current = {
     viewMode,
+    showEventTypePicker,
     timeOfDay,
     eventType,
     biomeId: selectedBiome,
@@ -686,6 +914,7 @@ export function EventWorldGame() {
     navMode,
     walkMode,
     droneMode,
+    droneAutoPlay,
     controlsCollapsed,
     visibleVisitorCount,
     hoveredModuleId,
@@ -716,6 +945,10 @@ export function EventWorldGame() {
     walkPitch: number;
     droneVel: THREE.Vector3;
     droneRoll: number;
+    droneTourT: number;
+    droneTourPosCurve: THREE.CatmullRomCurve3;
+    droneTourLookCurve: THREE.CatmullRomCurve3;
+    droneLookCur: THREE.Vector3;
     touchInput: {
       moveX: number;
       moveY: number;
@@ -724,7 +957,8 @@ export function EventWorldGame() {
       altDir: number;
       boost: boolean;
     };
-    prevGpButtons: boolean[];
+    prevGpButtons: Record<string, boolean>;
+    prevGpNavDir: number;
     keysPressed: Record<string, boolean>;
     nightMix: number;
     builtArenaKey: string;
@@ -978,7 +1212,7 @@ export function EventWorldGame() {
       const cfg = BIOMES[selectedBiome];
       // Lazily build the 3D arena only when entering arena view (avoids blocking initial map load & map pin clicks!)
       const desiredArenaKey = `${selectedBiome}:${eventType}:${langId}`;
-      if (h.builtArenaKey !== desiredArenaKey) {
+      if (h.builtArenaKey !== desiredArenaKey && !loadingArenaRef.current) {
         rebuildBiomeInScene(selectedBiome, eventType, langId);
       }
       h.mapContainer.visible = false;
@@ -1009,22 +1243,23 @@ export function EventWorldGame() {
 
   // Sync placedModules array -> 3D structures with crisp brick snap-drop animation (only when arena is active)
   useEffect(() => {
-    if (viewMode !== 'arena') return;
+    if (viewMode !== 'arena' || loadingArenaRef.current) return;
     syncPlacedModulesToScene(selectedBiome, eventType, placedModules, langId, true);
   }, [placedModules, selectedBiome, eventType, langId, viewMode, syncPlacedModulesToScene]);
 
-  // Rebuild biome immediately if user changes biome, eventType, or language while inside arena
+  // Rebuild biome with loading bar if user changes biome, eventType, or language while inside arena
   useEffect(() => {
-    if (viewMode !== 'arena') return;
+    if (viewMode !== 'arena' || loadingArenaRef.current) return;
     const h = threeHandlesRef.current;
     if (!h) return;
     const desiredArenaKey = `${selectedBiome}:${eventType}:${langId}`;
     if (h.builtArenaKey !== desiredArenaKey) {
-      rebuildBiomeInScene(selectedBiome, eventType, langId);
+      launchArenaRef.current(selectedBiome, eventType, langId, false);
     }
-  }, [viewMode, selectedBiome, eventType, langId, rebuildBiomeInScene]);
+  }, [viewMode, selectedBiome, eventType, langId]);
 
   useEffect(() => {
+    if (!initialMapBuiltRef.current) return;
     rebuildJabodetabekMap(langId);
   }, [langId, rebuildJabodetabekMap]);
 
@@ -1036,6 +1271,13 @@ export function EventWorldGame() {
     h.droneVel.set(0, 0, 0);
     h.droneRoll = 0;
     h.camera.up.set(0, 1, 0);
+    if (navMode !== 'drone') {
+      setDroneAutoPlay(false);
+      if (Math.abs(h.camera.fov - 40) > 0.05) {
+        h.camera.fov = 40;
+        h.camera.updateProjectionMatrix();
+      }
+    }
     if (navMode === 'walk') {
       setHoveredModuleId(null);
       setPinnedModuleId(null);
@@ -1048,10 +1290,12 @@ export function EventWorldGame() {
     } else if (navMode === 'drone') {
       setHoveredModuleId(null);
       setPinnedModuleId(null);
-      h.cameraGoalPos = new THREE.Vector3(0, 13.5, 22.0);
-      h.cameraGoalTarget = null;
-      h.walkYaw = 0;
-      h.walkPitch = -0.32;
+      if (!sceneStateRef.current.droneAutoPlay) {
+        h.cameraGoalPos = new THREE.Vector3(0, 13.5, 22.0);
+        h.cameraGoalTarget = null;
+        h.walkYaw = 0;
+        h.walkPitch = -0.32;
+      }
     } else {
       h.cameraGoalPos = ISO_CAM_POS.clone();
       h.cameraGoalTarget = ISO_CAM_TARGET.clone();
@@ -1077,6 +1321,7 @@ export function EventWorldGame() {
       }
     })();
 
+    isSoftwareGlRef.current = isSoftwareGl;
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -1085,6 +1330,7 @@ export function EventWorldGame() {
       });
     } catch {
       setWebglReady(false);
+      setSceneLoading((s) => ({ ...s, active: false }));
       return;
     }
 
@@ -1125,11 +1371,8 @@ export function EventWorldGame() {
     const skyDome = createVoxelSkyDome(skyTracker, 215);
     scene.add(skyDome.mesh);
 
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
+    let envTex: THREE.Texture | null = null;
     scene.environmentIntensity = 0.52;
-    pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.75, 290);
     camera.position.copy(MAP_CAM_POS);
@@ -1203,6 +1446,8 @@ export function EventWorldGame() {
     modulesContainer.visible = false;
     scene.add(mapContainer, worldContainer, modulesContainer);
 
+    const { posCurve: droneTourPosCurve, lookCurve: droneTourLookCurve } = createCinematicDroneCurves();
+
     const handlesObj = {
       scene,
       camera,
@@ -1225,6 +1470,10 @@ export function EventWorldGame() {
       walkPitch: -0.05,
       droneVel: new THREE.Vector3(),
       droneRoll: 0,
+      droneTourT: 0,
+      droneTourPosCurve,
+      droneTourLookCurve,
+      droneLookCur: new THREE.Vector3(0, 2.5, 5),
       touchInput: {
         moveX: 0,
         moveY: 0,
@@ -1233,7 +1482,8 @@ export function EventWorldGame() {
         altDir: 0,
         boost: false,
       },
-      prevGpButtons: new Array<boolean>(20).fill(false),
+      prevGpButtons: {} as Record<string, boolean>,
+      prevGpNavDir: 0,
       keysPressed: {} as Record<string, boolean>,
       nightMix: 0,
       builtArenaKey: '',
@@ -1247,17 +1497,7 @@ export function EventWorldGame() {
 
     scene.background = new THREE.Color(0x6ec5d4);
     scene.fog = new THREE.Fog(0xb8e6dc, 58, 160);
-    // Build only the active initial 3D Map synchronously; Arena builds lazily on first entry for instant startup
-    rebuildJabodetabekMap(langId);
-    if (sceneStateRef.current.viewMode === 'arena') {
-      rebuildBiomeInScene(sceneStateRef.current.biomeId, sceneStateRef.current.eventType, langId);
-      mapContainer.visible = false;
-      worldContainer.visible = true;
-      modulesContainer.visible = sceneStateRef.current.simulationMode === 'tixfly';
-    }
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
+    // Initial 3D boot runs in staged frames below so the loading bar animates smoothly without freezing UI
 
     // Raycaster for 3D Jabodetabek Map Pins + 3D Ecosystem Station Hover & Pin
     const raycaster = new THREE.Raycaster();
@@ -1327,9 +1567,13 @@ export function EventWorldGame() {
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      arenaSectionRef.current?.focus({ preventScroll: true });
       pointerDownX = e.clientX;
       pointerDownY = e.clientY;
       if (sceneStateRef.current.viewMode === 'arena' && sceneStateRef.current.navMode !== 'orbit') {
+        if (sceneStateRef.current.droneAutoPlay) {
+          setDroneAutoPlay(false);
+        }
         draggingLook = true;
         lastPtrX = e.clientX;
         lastPtrY = e.clientY;
@@ -1435,11 +1679,7 @@ export function EventWorldGame() {
       if (sceneStateRef.current.viewMode !== 'map') return;
       const hit = getHitBiomeFromEvent(e as unknown as PointerEvent);
       if (hit) {
-        setSelectedBiome(hit);
-        setPinnedModuleId(null);
-        setHoveredModuleId(null);
-        setViewMode('arena');
-        playProceduralChime(sceneStateRef.current.soundEnabled, 'solve');
+        launchArenaRef.current(hit, sceneStateRef.current.eventType, langId, true);
       }
     };
 
@@ -1495,6 +1735,16 @@ export function EventWorldGame() {
 
     // Pre-allocated math scratch objects (zero allocations per frame)
     const _lookTarget = new THREE.Vector3();
+    const _autoPos = new THREE.Vector3();
+    const _autoLook = new THREE.Vector3();
+    const _autoTan = new THREE.Vector3();
+    const _autoTanNext = new THREE.Vector3();
+    const _autoRight = new THREE.Vector3();
+    const _autoUp = new THREE.Vector3();
+    const _autoFwd = new THREE.Vector3();
+    const _orbitOffset = new THREE.Vector3();
+    const _orbitRight = new THREE.Vector3();
+    const _autoCross = new THREE.Vector3();
     const _daySky = new THREE.Color();
     const _dayFog = new THREE.Color();
     const _daySun = new THREE.Color();
@@ -2125,7 +2375,7 @@ export function EventWorldGame() {
         }
       }
 
-      // Poll PS5 DualSense / Standard Gamepad API (zero extra RAF loops)
+      // Poll PS5 DualSense / Standard Gamepad API (USB + Bluetooth HID, all simulator screens)
       let gpLx = 0;
       let gpLy = 0;
       let gpRx = 0;
@@ -2135,62 +2385,127 @@ export function EventWorldGame() {
       let gpL1 = false;
       let gpR1 = false;
       if (typeof navigator.getGamepads === 'function') {
-        const pads = navigator.getGamepads();
+        let pads: (Gamepad | null)[] = [];
+        try {
+          pads = Array.from(navigator.getGamepads());
+        } catch {
+          pads = [];
+        }
         let activePad: Gamepad | null = null;
         for (let i = 0; i < pads.length; i++) {
           const p = pads[i];
           if (p && p.connected) {
             activePad = p;
-            if (/dualsense|ps5|wireless controller|sony/i.test(p.id)) break;
+            if (/dualsense|ps5|wireless controller|sony|054c/i.test(p.id)) break;
           }
         }
         if (activePad) {
-          const deadzone = (v: number) => (Math.abs(v) < 0.13 ? 0 : (v - Math.sign(v) * 0.13) / 0.87);
-          gpLx = deadzone(activePad.axes[0] ?? 0);
-          gpLy = deadzone(activePad.axes[1] ?? 0);
-          gpRx = deadzone(activePad.axes[2] ?? 0);
-          gpRy = deadzone(activePad.axes[3] ?? 0);
-          gpL2 = activePad.buttons[6]?.value ?? 0;
-          gpR2 = activePad.buttons[7]?.value ?? 0;
-          gpL1 = Boolean(activePad.buttons[4]?.pressed);
-          gpR1 = Boolean(activePad.buttons[5]?.pressed);
+          const activeIdKey = `${activePad.index}:${activePad.id}`;
+          if (connectedGamepadIdRef.current !== activeIdKey) {
+            connectedGamepadIdRef.current = activeIdKey;
+            setGamepadBlockedReason(null);
+            setGamepadInfo({
+              connected: true,
+              name: activePad.id.replace(/\s*\(STANDARD GAMEPAD.*?\)/i, '').trim(),
+            });
+          }
+
+          const gp = parseDualSenseGamepad(activePad);
+          gpLx = gp.lx;
+          gpLy = gp.ly;
+          gpRx = gp.rx;
+          gpRy = gp.ry;
+          gpL2 = gp.l2;
+          gpR2 = gp.r2;
+          gpL1 = gp.l1;
+          gpR1 = gp.r1;
 
           // D-Pad digital assist on Left Stick
-          if (activePad.buttons[12]?.pressed) gpLy = -1;
-          if (activePad.buttons[13]?.pressed) gpLy = 1;
-          if (activePad.buttons[14]?.pressed) gpLx = -1;
-          if (activePad.buttons[15]?.pressed) gpLx = 1;
+          if (gp.dpadUp) gpLy = -1;
+          if (gp.dpadDown) gpLy = 1;
+          if (gp.dpadLeft) gpLx = -1;
+          if (gp.dpadRight) gpLx = 1;
 
-          const edgePressed = (idx: number) => {
-            const nowP = Boolean(activePad.buttons[idx]?.pressed);
-            const wasP = handlesObj.prevGpButtons[idx] ?? false;
-            handlesObj.prevGpButtons[idx] = nowP;
+          const edgePressed = (key: string, nowP: boolean) => {
+            const wasP = handlesObj.prevGpButtons[key] ?? false;
+            handlesObj.prevGpButtons[key] = nowP;
             return nowP && !wasP;
           };
 
-          const crossHit = edgePressed(0);
-          const circleHit = edgePressed(1);
-          const squareHit = edgePressed(2);
-          const triHit = edgePressed(3);
-          const r3Hit = edgePressed(11);
+          const crossHit = edgePressed('cross', gp.cross);
+          const circleHit = edgePressed('circle', gp.circle);
+          const squareHit = edgePressed('square', gp.square);
+          const triHit = edgePressed('triangle', gp.triangle);
+          const l3Hit = edgePressed('l3', gp.l3);
+          const r3Hit = edgePressed('r3', gp.r3);
+          const optHit = edgePressed('options', gp.options);
 
-          if (stateSnap.viewMode === 'arena') {
+          const rawNavDir =
+            gp.dpadRight || gp.dpadDown || gpLx > 0.55 || gpLy > 0.55
+              ? 1
+              : gp.dpadLeft || gp.dpadUp || gpLx < -0.55 || gpLy < -0.55
+                ? -1
+                : 0;
+          const navStep = rawNavDir !== 0 && handlesObj.prevGpNavDir === 0 ? rawNavDir : 0;
+          handlesObj.prevGpNavDir = rawNavDir;
+
+          if (stateSnap.showEventTypePicker) {
+            if (navStep !== 0) {
+              const curIdx = EVENT_TYPE_LIST.findIndex((item) => item.id === stateSnap.eventType);
+              const nextIdx =
+                (Math.max(0, curIdx) + navStep + EVENT_TYPE_LIST.length) % EVENT_TYPE_LIST.length;
+              setEventType(EVENT_TYPE_LIST[nextIdx].id);
+              playProceduralChime(stateSnap.soundEnabled, 'pin');
+            }
+            if (crossHit) {
+              setShowEventTypePicker(false);
+              playProceduralChime(stateSnap.soundEnabled, 'solve');
+            }
+            if (circleHit) {
+              setShowEventTypePicker(false);
+            }
+          } else if (stateSnap.viewMode === 'map') {
+            if (navStep !== 0) {
+              const curIdx = JABODETABEK_REGIONS.findIndex(
+                (reg) => reg.biomeId === stateSnap.biomeId,
+              );
+              const nextIdx =
+                (Math.max(0, curIdx) + navStep + JABODETABEK_REGIONS.length) %
+                JABODETABEK_REGIONS.length;
+              setSelectedBiome(JABODETABEK_REGIONS[nextIdx].biomeId);
+              playProceduralChime(stateSnap.soundEnabled, 'pin');
+            }
+            if (crossHit) {
+              launchArenaRef.current(stateSnap.biomeId, stateSnap.eventType, langId, true);
+            }
+            if (triHit) {
+              setShowEventTypePicker(true);
+            }
+          } else if (stateSnap.viewMode === 'arena') {
             if (triHit && !liveGameOpenRef.current) {
+              setDroneAutoPlay(false);
               setNavMode((m) => (m === 'orbit' ? 'walk' : m === 'walk' ? 'drone' : 'orbit'));
               playProceduralChime(stateSnap.soundEnabled, 'pin');
             }
             if (squareHit && !liveGameOpenRef.current) {
+              toggleDroneAutoTour();
+            }
+            if ((l3Hit || optHit) && !liveGameOpenRef.current) {
               setTimeOfDay((t) => (t === 'day' ? 'night' : 'day'));
               playProceduralChime(stateSnap.soundEnabled, 'pin');
             }
             if (r3Hit && !liveGameOpenRef.current) {
+              setDroneAutoPlay(false);
               setNavMode('orbit');
               handlesObj.cameraGoalPos = ISO_CAM_POS.clone();
               handlesObj.cameraGoalTarget = ISO_CAM_TARGET.clone();
               playProceduralChime(stateSnap.soundEnabled, 'pin');
             }
-            if (crossHit && !liveGameOpenRef.current && stateSnap.navMode !== 'orbit') {
-              if (nearbyFnbRef.current) {
+            if (crossHit && !liveGameOpenRef.current) {
+              if (stateSnap.navMode === 'orbit') {
+                setNavMode('walk');
+                playProceduralChime(stateSnap.soundEnabled, 'pin');
+              } else if (nearbyFnbRef.current) {
                 setLiveGameModuleId(null);
                 setActiveFnbTenant(nearbyFnbRef.current);
               } else if (nearbyModuleRef.current) {
@@ -2203,6 +2518,9 @@ export function EventWorldGame() {
                 setLiveGameModuleId(null);
                 setActiveFnbTenant(null);
                 setShowMyTicketModal(false);
+              } else if (stateSnap.droneAutoPlay) {
+                setDroneAutoPlay(false);
+                playProceduralChime(stateSnap.soundEnabled, 'pin');
               } else if (stateSnap.navMode !== 'orbit') {
                 setNavMode('orbit');
                 playProceduralChime(stateSnap.soundEnabled, 'pin');
@@ -2212,7 +2530,7 @@ export function EventWorldGame() {
         }
       }
 
-      // Camera Controls (Map Orbit / Arena Orbit / Arena Walk Mode / Arena Drone FPV Mode)
+      // Camera Controls (Map Orbit / Arena Orbit / Arena Walk Mode / Arena Drone FPV + Cinematic Orbital Tour)
       if (stateSnap.viewMode === 'arena' && (stateSnap.navMode === 'walk' || stateSnap.navMode === 'drone') && anim) {
         const isDrone = stateSnap.navMode === 'drone';
         const keys = handlesObj.keysPressed;
@@ -2244,117 +2562,209 @@ export function EventWorldGame() {
           !liveGameOpenRef.current &&
           (Boolean(keys.ShiftLeft || keys.ShiftRight) || touch.boost || gpR1 || (!isDrone && gpR2 > 0.35));
 
-        // Virtual Right Stick + Gamepad Right Stick camera rotation
-        if (!liveGameOpenRef.current) {
-          const lookYawRate = touch.lookX * 2.1 + gpRx * 2.35 - kbYaw * 1.65;
-          const lookPitchRate = touch.lookY * 1.45 + gpRy * 1.65;
-          if (Math.abs(lookYawRate) > 0.001) {
-            handlesObj.walkYaw -= lookYawRate * delta;
-          }
-          if (Math.abs(lookPitchRate) > 0.001) {
-            const maxPitch = isDrone ? 1.05 : 0.45;
-            handlesObj.walkPitch = THREE.MathUtils.clamp(
-              handlesObj.walkPitch - lookPitchRate * delta,
-              -maxPitch,
-              maxPitch,
-            );
-          }
+        const manualOverrideDetected =
+          Math.abs(analogFwd) > 0.14 ||
+          Math.abs(analogStrafe) > 0.14 ||
+          Math.abs(gpRx) > 0.16 ||
+          Math.abs(gpRy) > 0.16 ||
+          Math.abs(kbYaw) > 0 ||
+          Math.abs(kbAlt) > 0 ||
+          Math.abs(touch.altDir) > 0;
+
+        if (isDrone && stateSnap.droneAutoPlay && manualOverrideDetected && !liveGameOpenRef.current) {
+          setDroneAutoPlay(false);
         }
 
-        if (isDrone) {
-          if (handlesObj.cameraGoalPos) {
-            camera.position.lerp(handlesObj.cameraGoalPos, 1 - Math.exp(-7.5 * delta));
-            if (camera.position.distanceTo(handlesObj.cameraGoalPos) < 0.2) {
-              handlesObj.cameraGoalPos = null;
-            }
-          } else {
-            const maxHorizontal = boostActive ? 20.5 : 11.8;
-            const maxVertical = boostActive ? 12.0 : 8.2;
-            const sinY = Math.sin(handlesObj.walkYaw);
-            const cosY = Math.cos(handlesObj.walkYaw);
-            const desiredVx = (-sinY * analogFwd + cosY * analogStrafe) * maxHorizontal;
-            const desiredVz = (-cosY * analogFwd - sinY * analogStrafe) * maxHorizontal;
-            const altInput = liveGameOpenRef.current
-              ? 0
-              : THREE.MathUtils.clamp(kbAlt + touch.altDir + (gpR2 - gpL2) - (gpL1 ? 0.8 : 0), -1.2, 1.2);
-            const desiredVy = altInput * maxVertical;
+        if (isDrone && stateSnap.droneAutoPlay && !manualOverrideDetected) {
+          // Advanced multi-stage CatmullRom orbital drone tour with cosine pacing, curvature banking & breathing FOV
+          const rawPhase = handlesObj.droneTourT % 1;
+          // Slower close hero glide through South Gate/F&B/Stage (0..0.62), faster sweeping high 360 spiral (0.62..1.0)
+          const paceRate = rawPhase < 0.62 ? 0.0145 : 0.021;
+          const speedMod =
+            paceRate * (1 + 0.18 * Math.sin(rawPhase * Math.PI * 2 - Math.PI * 0.3));
+          handlesObj.droneTourT = (handlesObj.droneTourT + delta * speedMod) % 1;
+          const u = handlesObj.droneTourT;
+          const uAhead = (u + 0.018) % 1;
 
-            handlesObj.droneVel.x = THREE.MathUtils.damp(handlesObj.droneVel.x, desiredVx, 6.2, delta);
-            handlesObj.droneVel.y = THREE.MathUtils.damp(handlesObj.droneVel.y, desiredVy, 6.8, delta);
-            handlesObj.droneVel.z = THREE.MathUtils.damp(handlesObj.droneVel.z, desiredVz, 6.2, delta);
+          handlesObj.droneTourPosCurve.getPointAt(u, _autoPos);
+          handlesObj.droneTourLookCurve.getPointAt(u, _autoLook);
+          handlesObj.droneTourPosCurve.getTangentAt(u, _autoTan);
+          handlesObj.droneTourPosCurve.getTangentAt(uAhead, _autoTanNext);
 
-            camera.position.x = THREE.MathUtils.clamp(
-              camera.position.x + handlesObj.droneVel.x * delta,
-              -38.0,
-              38.0,
-            );
-            camera.position.z = THREE.MathUtils.clamp(
-              camera.position.z + handlesObj.droneVel.z * delta,
-              -34.0,
-              38.0,
-            );
-            const floorY = groundHeightAt(stateSnap.biomeId, camera.position.x, camera.position.z) + 1.35;
-            camera.position.y = THREE.MathUtils.clamp(
-              camera.position.y + handlesObj.droneVel.y * delta,
-              floorY,
-              42.0,
-            );
+          const prevX = camera.position.x;
+          const prevY = camera.position.y;
+          const prevZ = camera.position.z;
 
-            // Subtle FPV banking tilt on strafe/turn
-            const targetRoll = THREE.MathUtils.clamp(
-              -analogStrafe * 0.075 - (touch.lookX + gpRx) * 0.035,
-              -0.11,
-              0.11,
-            );
-            handlesObj.droneRoll = THREE.MathUtils.damp(handlesObj.droneRoll, targetRoll, 7.5, delta);
+          const posAlpha = 1 - Math.exp(-4.6 * delta);
+          camera.position.lerp(_autoPos, posAlpha);
+          const minSafeY = groundHeightAt(stateSnap.biomeId, camera.position.x, camera.position.z) + 2.2;
+          if (camera.position.y < minSafeY) camera.position.y = minSafeY;
 
-            if (droneAltSpanRef.current) {
-              droneAltSpanRef.current.textContent = `${camera.position.y.toFixed(1)}m`;
-            }
-            if (droneSpeedSpanRef.current) {
-              const spd = handlesObj.droneVel.length();
-              droneSpeedSpanRef.current.textContent = `${spd.toFixed(1)} m/s`;
-            }
-            if (droneHorizonRef.current) {
-              const deg = (handlesObj.droneRoll * 180) / Math.PI;
-              droneHorizonRef.current.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-            }
+          const lookAlpha = 1 - Math.exp(-5.4 * delta);
+          handlesObj.droneLookCur.lerp(_autoLook, lookAlpha);
+
+          // Real horizontal curvature roll (camera banks organically into orbital curves)
+          _autoCross.crossVectors(_autoTan, _autoTanNext);
+          const curvatureRoll = THREE.MathUtils.clamp(_autoCross.y * 5.2, -0.17, 0.17);
+          handlesObj.droneRoll = THREE.MathUtils.damp(handlesObj.droneRoll, curvatureRoll, 4.2, delta);
+
+          _autoFwd.subVectors(handlesObj.droneLookCur, camera.position).normalize();
+          _autoRight.crossVectors(_autoFwd, THREE.Object3D.DEFAULT_UP).normalize();
+          _autoUp.crossVectors(_autoRight, _autoFwd).normalize();
+          // Rotate local camera up by bank angle around forward axis
+          const sinR = Math.sin(handlesObj.droneRoll);
+          const cosR = Math.cos(handlesObj.droneRoll);
+          camera.up.set(
+            _autoUp.x * cosR + _autoRight.x * sinR,
+            _autoUp.y * cosR + _autoRight.y * sinR,
+            _autoUp.z * cosR + _autoRight.z * sinR,
+          );
+          camera.lookAt(handlesObj.droneLookCur);
+
+          // Dynamic cinema lens breathing: wider 44.5deg on elevated panoramic orbit, tighter 39.2deg on F&B/stage hero glides
+          const targetFov = rawPhase >= 0.62 ? 44.2 : 39.4;
+          const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 2.8, delta);
+          if (Math.abs(nextFov - camera.fov) > 0.02) {
+            camera.fov = nextFov;
+            camera.updateProjectionMatrix();
+          }
+
+          // Sync walkYaw & walkPitch continuously so manual pause/override transitions without any jump
+          handlesObj.walkYaw = Math.atan2(-_autoFwd.x, -_autoFwd.z);
+          handlesObj.walkPitch = Math.asin(THREE.MathUtils.clamp(_autoFwd.y, -0.94, 0.94));
+
+          const instSpeed =
+            Math.hypot(camera.position.x - prevX, camera.position.y - prevY, camera.position.z - prevZ) /
+            Math.max(delta, 0.001);
+          if (droneAltSpanRef.current) {
+            droneAltSpanRef.current.textContent = `${camera.position.y.toFixed(1)}m`;
+          }
+          if (droneSpeedSpanRef.current) {
+            droneSpeedSpanRef.current.textContent = `${instSpeed.toFixed(1)} m/s`;
+          }
+          if (droneHorizonRef.current) {
+            const deg = (handlesObj.droneRoll * 180) / Math.PI;
+            droneHorizonRef.current.style.transform = `rotate(${deg.toFixed(1)}deg)`;
           }
         } else {
-          camera.up.set(0, 1, 0);
-          const moveSpeed = (boostActive ? 10.6 : 7.2) * delta;
-          if (handlesObj.cameraGoalPos) {
-            camera.position.lerp(handlesObj.cameraGoalPos, 1 - Math.exp(-8 * delta));
-            if (camera.position.distanceTo(handlesObj.cameraGoalPos) < 0.15) {
-              handlesObj.cameraGoalPos = null;
-            }
-          } else {
-            const sinY = Math.sin(handlesObj.walkYaw);
-            const cosY = Math.cos(handlesObj.walkYaw);
-            const stepX = (-sinY * analogFwd + cosY * analogStrafe) * moveSpeed;
-            const stepZ = (-cosY * analogFwd - sinY * analogStrafe) * moveSpeed;
-            const rawX = THREE.MathUtils.clamp(camera.position.x + stepX, -22.5, 22.5);
-            let rawZ = THREE.MathUtils.clamp(camera.position.z + stepZ, -19.0, 20.6);
+          // Restore standard 40deg cinema FOV when manually flying
+          if (Math.abs(camera.fov - 40) > 0.05) {
+            camera.fov = THREE.MathUtils.damp(camera.fov, 40, 5.5, delta);
+            camera.updateProjectionMatrix();
+          }
 
-            // Soft South Gate barrier until user scans their QR e-ticket
-            if (!gateUnlockedRef.current && camera.position.z >= 16.9 && rawZ < 17.2 && Math.abs(rawX) < 5.0) {
-              rawZ = 17.2;
-              const nowMs = performance.now();
-              if (nowMs - lastGateToastMsRef.current > 3500) {
-                lastGateToastMsRef.current = nowMs;
-                toast.info(
-                  liveBoardPayloadRef.current.langId === 'id'
-                    ? 'Tekan E untuk tampilkan Tiket QR, lalu scan pakai HP!'
-                    : 'Press E to show your QR Ticket, then scan with your phone!',
-                );
+          // Virtual Right Stick + Gamepad Right Stick camera rotation
+          if (!liveGameOpenRef.current) {
+            const lookYawRate = touch.lookX * 2.1 + gpRx * 2.35 - kbYaw * 1.65;
+            const lookPitchRate = touch.lookY * 1.45 + gpRy * 1.65;
+            if (Math.abs(lookYawRate) > 0.001) {
+              handlesObj.walkYaw -= lookYawRate * delta;
+            }
+            if (Math.abs(lookPitchRate) > 0.001) {
+              const maxPitch = isDrone ? 1.05 : 0.45;
+              handlesObj.walkPitch = THREE.MathUtils.clamp(
+                handlesObj.walkPitch - lookPitchRate * delta,
+                -maxPitch,
+                maxPitch,
+              );
+            }
+          }
+
+          if (isDrone) {
+            if (handlesObj.cameraGoalPos) {
+              camera.position.lerp(handlesObj.cameraGoalPos, 1 - Math.exp(-7.5 * delta));
+              if (camera.position.distanceTo(handlesObj.cameraGoalPos) < 0.2) {
+                handlesObj.cameraGoalPos = null;
+              }
+            } else {
+              const maxHorizontal = boostActive ? 20.5 : 11.8;
+              const maxVertical = boostActive ? 12.0 : 8.2;
+              const sinY = Math.sin(handlesObj.walkYaw);
+              const cosY = Math.cos(handlesObj.walkYaw);
+              const desiredVx = (-sinY * analogFwd + cosY * analogStrafe) * maxHorizontal;
+              const desiredVz = (-cosY * analogFwd - sinY * analogStrafe) * maxHorizontal;
+              const altInput = liveGameOpenRef.current
+                ? 0
+                : THREE.MathUtils.clamp(kbAlt + touch.altDir + (gpR2 - gpL2) - (gpL1 ? 0.8 : 0), -1.2, 1.2);
+              const desiredVy = altInput * maxVertical;
+
+              handlesObj.droneVel.x = THREE.MathUtils.damp(handlesObj.droneVel.x, desiredVx, 6.2, delta);
+              handlesObj.droneVel.y = THREE.MathUtils.damp(handlesObj.droneVel.y, desiredVy, 6.8, delta);
+              handlesObj.droneVel.z = THREE.MathUtils.damp(handlesObj.droneVel.z, desiredVz, 6.2, delta);
+
+              camera.position.x = THREE.MathUtils.clamp(
+                camera.position.x + handlesObj.droneVel.x * delta,
+                -38.0,
+                38.0,
+              );
+              camera.position.z = THREE.MathUtils.clamp(
+                camera.position.z + handlesObj.droneVel.z * delta,
+                -34.0,
+                38.0,
+              );
+              const floorY = groundHeightAt(stateSnap.biomeId, camera.position.x, camera.position.z) + 1.35;
+              camera.position.y = THREE.MathUtils.clamp(
+                camera.position.y + handlesObj.droneVel.y * delta,
+                floorY,
+                42.0,
+              );
+
+              // Subtle FPV banking tilt on strafe/turn
+              const targetRoll = THREE.MathUtils.clamp(
+                -analogStrafe * 0.075 - (touch.lookX + gpRx) * 0.035,
+                -0.11,
+                0.11,
+              );
+              handlesObj.droneRoll = THREE.MathUtils.damp(handlesObj.droneRoll, targetRoll, 7.5, delta);
+
+              if (droneAltSpanRef.current) {
+                droneAltSpanRef.current.textContent = `${camera.position.y.toFixed(1)}m`;
+              }
+              if (droneSpeedSpanRef.current) {
+                const spd = handlesObj.droneVel.length();
+                droneSpeedSpanRef.current.textContent = `${spd.toFixed(1)} m/s`;
+              }
+              if (droneHorizonRef.current) {
+                const deg = (handlesObj.droneRoll * 180) / Math.PI;
+                droneHorizonRef.current.style.transform = `rotate(${deg.toFixed(1)}deg)`;
               }
             }
+          } else {
+            camera.up.set(0, 1, 0);
+            const moveSpeed = (boostActive ? 10.6 : 7.2) * delta;
+            if (handlesObj.cameraGoalPos) {
+              camera.position.lerp(handlesObj.cameraGoalPos, 1 - Math.exp(-8 * delta));
+              if (camera.position.distanceTo(handlesObj.cameraGoalPos) < 0.15) {
+                handlesObj.cameraGoalPos = null;
+              }
+            } else {
+              const sinY = Math.sin(handlesObj.walkYaw);
+              const cosY = Math.cos(handlesObj.walkYaw);
+              const stepX = (-sinY * analogFwd + cosY * analogStrafe) * moveSpeed;
+              const stepZ = (-cosY * analogFwd - sinY * analogStrafe) * moveSpeed;
+              const rawX = THREE.MathUtils.clamp(camera.position.x + stepX, -22.5, 22.5);
+              let rawZ = THREE.MathUtils.clamp(camera.position.z + stepZ, -19.0, 20.6);
 
-            const camRes = anim.obstacles.resolve(rawX, rawZ, 0.45, activeModuleBoxes);
-            camera.position.x = camRes.x;
-            camera.position.z = camRes.z;
-            const targetEyeY = groundHeightAt(stateSnap.biomeId, camRes.x, camRes.z) + 1.75;
-            camera.position.y = THREE.MathUtils.damp(camera.position.y, targetEyeY, 10, delta);
+              // Soft South Gate barrier until user scans their QR e-ticket
+              if (!gateUnlockedRef.current && camera.position.z >= 16.9 && rawZ < 17.2 && Math.abs(rawX) < 5.0) {
+                rawZ = 17.2;
+                const nowMs = performance.now();
+                if (nowMs - lastGateToastMsRef.current > 3500) {
+                  lastGateToastMsRef.current = nowMs;
+                  toast.info(
+                    liveBoardPayloadRef.current.langId === 'id'
+                      ? 'Tekan E untuk tampilkan Tiket QR, lalu scan pakai HP!'
+                      : 'Press E to show your QR Ticket, then scan with your phone!',
+                  );
+                }
+              }
+
+              const camRes = anim.obstacles.resolve(rawX, rawZ, 0.45, activeModuleBoxes);
+              camera.position.x = camRes.x;
+              camera.position.z = camRes.z;
+              const targetEyeY = groundHeightAt(stateSnap.biomeId, camRes.x, camRes.z) + 1.75;
+              camera.position.y = THREE.MathUtils.damp(camera.position.y, targetEyeY, 10, delta);
+            }
           }
         }
 
@@ -2366,7 +2776,7 @@ export function EventWorldGame() {
         let closestDistSq = 4.9 * 4.9;
         let fnbBestDistSq = 4.25 * 4.25;
 
-        if (canInteractAtHeight) {
+        if (canInteractAtHeight && !stateSnap.droneAutoPlay) {
           for (let i = 0; i < FNB_TENANTS.length; i++) {
             const t = FNB_TENANTS[i];
             const dx = camera.position.x - t.x;
@@ -2413,41 +2823,64 @@ export function EventWorldGame() {
           setNearbyFnbTenant(closestFnb);
         }
 
-        if (isDrone) {
-          const sinY = Math.sin(handlesObj.walkYaw);
-          const cosY = Math.cos(handlesObj.walkYaw);
-          camera.up.set(
-            cosY * Math.sin(handlesObj.droneRoll),
-            Math.cos(handlesObj.droneRoll),
-            -sinY * Math.sin(handlesObj.droneRoll),
-          );
-        } else {
-          camera.up.set(0, 1, 0);
-        }
+        if (!stateSnap.droneAutoPlay) {
+          if (isDrone) {
+            const sinY = Math.sin(handlesObj.walkYaw);
+            const cosY = Math.cos(handlesObj.walkYaw);
+            camera.up.set(
+              cosY * Math.sin(handlesObj.droneRoll),
+              Math.cos(handlesObj.droneRoll),
+              -sinY * Math.sin(handlesObj.droneRoll),
+            );
+          } else {
+            camera.up.set(0, 1, 0);
+          }
 
-        _lookTarget.set(
-          camera.position.x - Math.sin(handlesObj.walkYaw) * Math.cos(handlesObj.walkPitch) * 6,
-          camera.position.y + Math.sin(handlesObj.walkPitch) * 6,
-          camera.position.z - Math.cos(handlesObj.walkYaw) * Math.cos(handlesObj.walkPitch) * 6,
-        );
-        camera.lookAt(_lookTarget);
+          _lookTarget.set(
+            camera.position.x - Math.sin(handlesObj.walkYaw) * Math.cos(handlesObj.walkPitch) * 6,
+            camera.position.y + Math.sin(handlesObj.walkPitch) * 6,
+            camera.position.z - Math.cos(handlesObj.walkYaw) * Math.cos(handlesObj.walkPitch) * 6,
+          );
+          camera.lookAt(_lookTarget);
+        }
       } else {
         camera.up.set(0, 1, 0);
-        // Allow PS5 DualSense sticks to smoothly pan/orbit in Overview mode too
-        if (stateSnap.viewMode === 'arena' && !liveGameOpenRef.current && (gpLx || gpLy || gpRx || gpRy || gpR2 || gpL2)) {
-          const yawTurn = (gpRx * 1.45 + gpLx * 0.8) * delta;
-          if (Math.abs(yawTurn) > 0.0005) {
-            const offset = camera.position.clone().sub(controls.target);
-            offset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yawTurn);
-            camera.position.copy(controls.target).add(offset);
+        // Allow PS5 DualSense sticks to smoothly orbit horizontally, pitch vertically & zoom in Overview & 3D Map modes
+        if (
+          !stateSnap.showEventTypePicker &&
+          !liveGameOpenRef.current &&
+          (gpLx || gpLy || gpRx || gpRy || gpR2 || gpL2)
+        ) {
+          _orbitOffset.copy(camera.position).sub(controls.target);
+          const yawTurn = (gpRx * 1.65 + (stateSnap.viewMode === 'arena' ? gpLx * 0.75 : 0)) * delta;
+          if (Math.abs(yawTurn) > 0.0004) {
+            _orbitOffset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yawTurn);
           }
-          const zoomDelta = (gpLy * 14 + (gpL2 - gpR2) * 14 + gpRy * 9) * delta;
+          const pitchTurn = gpRy * 1.15 * delta;
+          if (Math.abs(pitchTurn) > 0.0004) {
+            _orbitRight.crossVectors(_orbitOffset, THREE.Object3D.DEFAULT_UP).normalize();
+            if (_orbitRight.lengthSq() > 0.001) {
+              const curPolar = Math.acos(
+                THREE.MathUtils.clamp(_orbitOffset.y / Math.max(_orbitOffset.length(), 0.001), -1, 1),
+              );
+              const nextPolar = THREE.MathUtils.clamp(
+                curPolar - pitchTurn,
+                controls.minPolarAngle,
+                controls.maxPolarAngle,
+              );
+              _orbitOffset.applyAxisAngle(_orbitRight, nextPolar - curPolar);
+            }
+          }
+          const zoomDelta = (gpLy * 14 + (gpL2 - gpR2) * 16) * delta;
           if (Math.abs(zoomDelta) > 0.001) {
-            const dir = camera.position.clone().sub(controls.target);
-            const nextLen = THREE.MathUtils.clamp(dir.length() + zoomDelta, controls.minDistance, controls.maxDistance);
-            dir.setLength(nextLen);
-            camera.position.copy(controls.target).add(dir);
+            const nextLen = THREE.MathUtils.clamp(
+              _orbitOffset.length() + zoomDelta,
+              controls.minDistance,
+              controls.maxDistance,
+            );
+            _orbitOffset.setLength(nextLen);
           }
+          camera.position.copy(controls.target).add(_orbitOffset);
         }
         if (handlesObj.cameraGoalPos && handlesObj.cameraGoalTarget) {
           const alpha = 1 - Math.exp(-7 * delta);
@@ -2712,7 +3145,80 @@ export function EventWorldGame() {
     );
     intersectionObserver.observe(container);
 
-    startLoopIfActive();
+    const waitInitFrames = (count = 2) =>
+      new Promise<void>((resolve) => {
+        let left = count;
+        const step = () => {
+          left -= 1;
+          if (left <= 0 || disposed) resolve();
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+
+    void (async () => {
+      const initId = langId === 'id';
+      setSceneLoading({
+        active: true,
+        progress: 22,
+        title: initId ? 'Menyiapkan simulator 3D' : 'Preparing 3D simulator',
+        subtitle: initId ? 'Menyiapkan mesin WebGL & langit 3D…' : 'Initializing WebGL & 3D sky…',
+      });
+      await waitInitFrames(2);
+      if (disposed) return;
+
+      setSceneLoading({
+        active: true,
+        progress: 48,
+        title: initId ? 'Menyiapkan simulator 3D' : 'Preparing 3D simulator',
+        subtitle: initId ? 'Meracik pencahayaan & refleksi…' : 'Baking studio lighting & reflections…',
+      });
+      await waitInitFrames(2);
+      if (disposed) return;
+
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+      pmremGenerator.dispose();
+
+      setSceneLoading({
+        active: true,
+        progress: 72,
+        title: initId ? 'Menyiapkan simulator 3D' : 'Preparing 3D simulator',
+        subtitle: initId ? 'Menyiapkan peta Jabodetabek 3D…' : 'Building 3D Jabodetabek venue map…',
+      });
+      await waitInitFrames(2);
+      if (disposed) return;
+
+      rebuildJabodetabekMap(langId);
+      initialMapBuiltRef.current = true;
+      if (sceneStateRef.current.viewMode === 'arena') {
+        rebuildBiomeInScene(sceneStateRef.current.biomeId, sceneStateRef.current.eventType, langId);
+        mapContainer.visible = false;
+        worldContainer.visible = true;
+        modulesContainer.visible = sceneStateRef.current.simulationMode === 'tixfly';
+      }
+
+      setSceneLoading({
+        active: true,
+        progress: 92,
+        title: initId ? 'Menyiapkan simulator 3D' : 'Preparing 3D simulator',
+        subtitle: initId ? 'Menghaluskan shader & bayangan…' : 'Compiling shaders & shadows…',
+      });
+      await waitInitFrames(2);
+      if (disposed) return;
+
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+      startLoopIfActive();
+
+      setSceneLoading((s) => ({ ...s, progress: 100 }));
+      await waitInitFrames(3);
+      if (!disposed) {
+        setSceneLoading((s) => ({ ...s, active: false }));
+      }
+    })();
 
     return () => {
       disposed = true;
@@ -2743,14 +3249,15 @@ export function EventWorldGame() {
         materials: skyTracker.materials,
         textures: skyTracker.textures,
       });
-      envTex.dispose();
+      envTex?.dispose();
       renderer.dispose();
       if (canvas.parentElement === container) {
         container.removeChild(canvas);
       }
       threeHandlesRef.current = null;
     };
-  }, [langId, positionPopupAboveBooth, rebuildBiomeInScene, rebuildJabodetabekMap]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [positionPopupAboveBooth, rebuildBiomeInScene, rebuildJabodetabekMap]);
 
   // Keep twin flanking 3D leaderboard screens synced live with Firestore & Google auth state
   useEffect(() => {
@@ -2806,20 +3313,114 @@ export function EventWorldGame() {
     playProceduralChime(soundEnabled, 'place');
   };
 
+  const waitPaintFrames = useCallback(
+    (count = 2) =>
+      new Promise<void>((resolve) => {
+        let rem = count;
+        const step = () => {
+          rem -= 1;
+          if (rem <= 0) resolve();
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+    [],
+  );
+
+  const launchArenaWithProgress = useCallback(
+    async (
+      targetBiome: BiomeId,
+      targetEventType: EventTypeId,
+      language: 'en' | 'id',
+      resetModules = true,
+    ) => {
+      const h = threeHandlesRef.current;
+      if (!h) {
+        setViewMode('arena');
+        return;
+      }
+
+      const biomeLabel = BIOMES[targetBiome].name[language];
+      const eventLabel = EVENT_TYPES[targetEventType].shortName[language];
+      loadingArenaRef.current = true;
+
+      setSceneLoading({
+        active: true,
+        progress: 18,
+        title: language === 'id' ? 'Menyiapkan venue kamu' : 'Preparing your venue',
+        subtitle: `${biomeLabel} · ${eventLabel}`,
+      });
+      await waitPaintFrames(2);
+
+      setSceneLoading({
+        active: true,
+        progress: 46,
+        title: language === 'id' ? 'Menyiapkan venue kamu' : 'Preparing your venue',
+        subtitle:
+          language === 'id'
+            ? 'Membangun panggung, arena & booth F&B…'
+            : 'Building stage, plaza & F&B booths…',
+      });
+      await waitPaintFrames(2);
+
+      const desiredArenaKey = `${targetBiome}:${targetEventType}:${language}`;
+      if (h.builtArenaKey !== desiredArenaKey) {
+        rebuildBiomeInScene(targetBiome, targetEventType, language);
+      }
+
+      setSceneLoading({
+        active: true,
+        progress: 82,
+        title: language === 'id' ? 'Menyiapkan venue kamu' : 'Preparing your venue',
+        subtitle:
+          language === 'id'
+            ? 'Menempatkan seluruh modul ekosistem TixFly…'
+            : 'Placing TixFly ecosystem stations…',
+      });
+      await waitPaintFrames(2);
+
+      setSelectedBiome(targetBiome);
+      setEventType(targetEventType);
+      if (resetModules) {
+        setSimulationMode('tixfly');
+        setPlacedModules(getModuleIdsForEventType(targetEventType));
+      }
+      setHoveredModuleId(null);
+      setPinnedModuleId(null);
+      setShowImpactModal(false);
+      setControlsCollapsed(true);
+      setTimeOfDay('day');
+      setDroneAutoPlay(false);
+      setNavMode('orbit');
+      setViewMode('arena');
+
+      if (!isSoftwareGlRef.current) {
+        h.mapContainer.visible = false;
+        h.worldContainer.visible = true;
+        h.modulesContainer.visible = resetModules || sceneStateRef.current.simulationMode === 'tixfly';
+        h.renderer.compile(h.scene, h.camera);
+      }
+
+      setSceneLoading((s) => ({ ...s, progress: 100 }));
+      await waitPaintFrames(3);
+
+      loadingArenaRef.current = false;
+      setSceneLoading((s) => ({ ...s, active: false }));
+      playProceduralChime(sceneStateRef.current.soundEnabled, 'solve');
+    },
+    [rebuildBiomeInScene, waitPaintFrames],
+  );
+
+  launchArenaRef.current = (b, ev, lang, resetModules = true) => {
+    void launchArenaWithProgress(b, ev, lang, resetModules);
+  };
+
   const enterSelectedArena = () => {
-    setSimulationMode('tixfly');
-    setPlacedModules(getModuleIdsForEventType(eventType));
-    setHoveredModuleId(null);
-    setPinnedModuleId(null);
-    setShowImpactModal(false);
-    setControlsCollapsed(true);
-    setTimeOfDay('day');
-    setNavMode('orbit');
-    setViewMode('arena');
-    playProceduralChime(soundEnabled, 'solve');
+    void launchArenaWithProgress(selectedBiome, eventType, langId, true);
   };
 
   const returnToJabodetabekMap = () => {
+    setDroneAutoPlay(false);
     setNavMode('orbit');
     setHoveredModuleId(null);
     setPinnedModuleId(null);
@@ -2829,6 +3430,7 @@ export function EventWorldGame() {
   };
 
   const resetCameraToIso = () => {
+    setDroneAutoPlay(false);
     setNavMode('orbit');
     setPinnedModuleId(null);
     setHoveredModuleId(null);
@@ -3191,8 +3793,9 @@ export function EventWorldGame() {
       />
       <section
         ref={arenaSectionRef}
+        tabIndex={0}
         aria-label="TixFly 3D Voxel Ecosystem Simulator"
-        className={`overflow-hidden bg-[#0C4C80] transition-[border-radius,transform] duration-300 ease-out ${
+        className={`overflow-hidden bg-[#0C4C80] outline-none transition-[border-radius,transform] duration-300 ease-out ${
           isFullscreen
             ? nativeFsActiveRef.current
               ? 'relative h-screen w-screen rounded-none border-0 shadow-none'
@@ -3209,6 +3812,38 @@ export function EventWorldGame() {
         />
         {/* Full-Viewport Interactive 3D WebGL Canvas */}
         <div ref={mountRef} className="h-full w-full" />
+
+      {/* Smooth Staged 3D Loading Overlay */}
+      <div
+        aria-live="polite"
+        aria-busy={sceneLoading.active}
+        className={`absolute inset-0 z-50 flex items-center justify-center bg-[#0B091A]/88 px-4 backdrop-blur-md transition-opacity duration-300 ${
+          sceneLoading.active ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
+        <div className="w-[min(420px,100%)] rounded-2xl border border-white/12 bg-[#141129]/95 p-6 text-white shadow-2xl">
+          <div className="text-xs font-bold text-[#B6F51B]">
+            TixFly 3D Simulator
+          </div>
+          <h2 className="mt-1 text-lg font-extrabold tracking-tight text-white sm:text-xl">
+            {sceneLoading.title}
+          </h2>
+
+          <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#6043E8] to-[#B6F51B] transition-[width] duration-300 ease-out"
+              style={{ width: `${sceneLoading.progress}%` }}
+            />
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between gap-3 text-xs">
+            <span className="truncate text-white/70">{sceneLoading.subtitle}</span>
+            <span className="shrink-0 font-extrabold text-[#B6F51B] tabular-nums">
+              {sceneLoading.progress}%
+            </span>
+          </div>
+        </div>
+      </div>
 
       {!webglReady && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-surface p-8 text-center">
@@ -3650,6 +4285,34 @@ export function EventWorldGame() {
                 ) : (
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
+              </button>
+
+              {/* Top-Right Cinematic Orbital Drone Play Button */}
+              <button
+                type="button"
+                onClick={toggleDroneAutoTour}
+                aria-pressed={droneAutoPlay}
+                title={
+                  droneAutoPlay
+                    ? isId
+                      ? 'Jeda Tur Drone Sinematik'
+                      : 'Pause Cinematic Drone Tour'
+                    : isId
+                      ? 'Putar Tur Drone Orbital Sinematik'
+                      : 'Play Cinematic Orbital Drone Tour'
+                }
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[11px] font-black shadow-md backdrop-blur-md transition-all whitespace-nowrap shrink-0 ${
+                  droneAutoPlay
+                    ? 'border-[#B6F51B] bg-[#B6F51B] text-[#0B091A] ring-2 ring-[#B6F51B]/40 hover:brightness-105'
+                    : 'border-brand/70 bg-brand text-white hover:bg-brand-hover'
+                }`}
+              >
+                {droneAutoPlay ? (
+                  <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                ) : (
+                  <Play className="h-3.5 w-3.5 fill-current text-lime" aria-hidden="true" />
+                )}
+                <span>{droneAutoPlay ? (isId ? 'Jeda' : 'Pause') : 'Play'}</span>
               </button>
             </div>
           </div>
@@ -4528,7 +5191,7 @@ export function EventWorldGame() {
           />
         </Suspense>
       )}
-      {/* Dual Mobile-Game Style Virtual Joysticks & FPV Drone HUD (Walk & Drone modes) */}
+      {/* Dual MLBB-Style Virtual Joysticks & FPV Drone HUD (Walk & Drone modes) */}
       {viewMode === 'arena' &&
         (navMode === 'walk' || navMode === 'drone') &&
         !liveGameModuleId &&
@@ -4537,6 +5200,7 @@ export function EventWorldGame() {
         !showLeaderboardModal && (
           <GameControllerHud
             mode={navMode}
+            autoPlay={droneAutoPlay}
             isId={isId}
             showSticks={showOnScreenSticks}
             altSpanRef={droneAltSpanRef}
@@ -4544,6 +5208,7 @@ export function EventWorldGame() {
             horizonRef={droneHorizonRef}
             onLeftStickChange={handleTouchLeftStick}
             onRightStickChange={handleTouchRightStick}
+            onLookSwipe={handleTouchLookSwipe}
             onAltitudeChange={handleTouchAltitude}
             onBoostChange={handleTouchBoost}
           />
@@ -4553,6 +5218,7 @@ export function EventWorldGame() {
         <GamepadLegendPopover
           isId={isId}
           connectedName={gamepadInfo.name}
+          blockedReason={gamepadBlockedReason}
           onClose={() => setShowGamepadLegend(false)}
         />
       )}
