@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Calendar, CheckCircle2, Layers, MapPin, Users } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { ScrollReveal } from '../components/ScrollReveal';
 import { SmoothImage } from '../components/SmoothImage';
 import { useCmsData } from '../hooks/useCmsData';
 import { useLanguage } from '../lib/i18n';
@@ -31,49 +32,50 @@ export function CaseStudyPage() {
           </div>
 
           <div className="mt-10 grid gap-6 lg:grid-cols-3">
-            {caseStudies.map((study) => (
-              <Link
-                key={study.slug}
-                to={`/case-studies/${study.slug}`}
-                className="tixfly-card group flex flex-col overflow-hidden"
-              >
-                <div className="relative aspect-[16/10] overflow-hidden bg-surface2">
-                  <SmoothImage
-                    src={study.heroImage}
-                    alt={study.heroAlt}
-                    referrerPolicy="no-referrer"
-                    wrapperClassName="h-full w-full"
-                    className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-                  />
-                </div>
-                <div className="flex flex-1 flex-col p-6">
-                  <p className="text-xs font-bold text-brand dark:text-lime">
-                    {study.category} · {study.date}
-                  </p>
-                  <h2 className="mt-2 text-xl font-bold tracking-tight text-ink group-hover:text-brand">
-                    {study.title}
-                  </h2>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">
-                    {study.summary}
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-1.5">
-                    {study.productsUsed.slice(0, 3).map((p) => (
-                      <span
-                        key={p.name}
-                        className="rounded-full bg-surface2 px-3 py-1 text-[11px] font-semibold text-ink"
-                      >
-                        {p.name}
+            {caseStudies.map((study, idx) => (
+              <ScrollReveal key={study.slug} delay={Math.min(idx * 0.07, 0.28)} className="h-full">
+                <Link
+                  to={`/case-studies/${study.slug}`}
+                  className="tixfly-card group flex h-full flex-col overflow-hidden"
+                >
+                  <div className="relative aspect-[16/10] overflow-hidden bg-surface2">
+                    <SmoothImage
+                      src={study.heroImage}
+                      alt={study.heroAlt}
+                      referrerPolicy="no-referrer"
+                      wrapperClassName="h-full w-full"
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="flex flex-1 flex-col p-6">
+                    <p className="text-xs font-bold text-brand dark:text-lime">
+                      {study.category} · {study.date}
+                    </p>
+                    <h2 className="mt-2 text-xl font-bold tracking-tight text-ink group-hover:text-brand">
+                      {study.title}
+                    </h2>
+                    <p className="mt-2 text-sm leading-relaxed text-muted">
+                      {study.summary}
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {study.productsUsed.slice(0, 3).map((p) => (
+                        <span
+                          key={p.name}
+                          className="rounded-full bg-surface2 px-3 py-1 text-[11px] font-semibold text-ink"
+                        >
+                          {p.name}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="mt-auto pt-5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand dark:text-white">
+                        <span>{isId ? 'Lihat Portofolio & Foto' : 'View Portfolio & Photos'}</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
-                    ))}
+                    </div>
                   </div>
-                  <div className="mt-auto pt-5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand dark:text-white">
-                      <span>{isId ? 'Lihat Portofolio & Foto' : 'View Portfolio & Photos'}</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </span>
-                  </div>
-                </div>
-              </Link>
+                </Link>
+              </ScrollReveal>
             ))}
           </div>
         </div>

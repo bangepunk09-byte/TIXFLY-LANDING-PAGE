@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { HoldToConfirmButton } from '../components/HoldToConfirmButton';
+import { triggerTixFlyConfetti } from '../lib/confetti';
 import { getCurrentOrganizer } from '../data/auth';
 import {
   PRODUCT_SLUG_TO_ADDON_IDS,
@@ -216,6 +218,7 @@ export function PackagePurchasePage() {
         toast.error(isId ? 'Gagal mengaktifkan workspace.' : 'Failed to provision workspace.');
         return;
       }
+      triggerTixFlyConfetti({ originY: 0.45, count: 80 });
       toast.success(
         isId
           ? `Pembayaran beres! Dashboard "${result.event.title}" langsung siap dipakai.`
@@ -447,26 +450,18 @@ export function PackagePurchasePage() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={provisioning}
-                onClick={() => runInstantProvision(pendingOrder.id)}
-                className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-lime px-5 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] disabled:opacity-70"
-              >
-                {provisioning ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span>{isId ? 'Menyiapkan Dashboard...' : 'Provisioning Dashboard...'}</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                    <span>
-                      {isId ? 'Bayar & Aktifkan Dashboard Sekarang' : 'Pay & Activate Dashboard'}
-                    </span>
-                  </>
-                )}
-              </button>
+              <HoldToConfirmButton
+                label={isId ? 'Bayar & Aktifkan Dashboard Sekarang' : 'Pay & Activate Dashboard'}
+                loadingLabel={isId ? 'Menyiapkan Dashboard...' : 'Provisioning Dashboard...'}
+                holdHint={isId ? 'Tahan untuk bayar & aktifkan' : 'Hold to pay & activate'}
+                loading={provisioning}
+                onConfirm={() => runInstantProvision(pendingOrder.id)}
+                variant="lime"
+                size="lg"
+                fullWidth
+                className="mt-6"
+                icon={<ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />}
+              />
             </aside>
           </div>
         ) : (
@@ -529,7 +524,7 @@ export function PackagePurchasePage() {
                       <select
                         value={category}
                         onChange={(e) => setCategory(e.target.value as EventCategory)}
-                        className="h-10 w-full rounded-xl border border-border bg-surface2 px-3 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
+                        className="h-10 w-full rounded-xl border border-border bg-surface2 px-3 text-sm font-semibold text-ink focus:border-brand focus:outline-none"
                       >
                         {CATEGORIES.map((c) => (
                           <option key={c} value={c}>
@@ -913,33 +908,41 @@ export function PackagePurchasePage() {
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={provisioning}
-                  onClick={handleCheckoutOrActivate}
-                  className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-lime px-5 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] disabled:opacity-70"
-                >
-                  {provisioning ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      <span>{isId ? 'Mengaktifkan Dashboard...' : 'Activating Dashboard...'}</span>
-                    </>
-                  ) : addonTotal > 0 ? (
-                    <>
-                      <span>{isId ? 'Lanjut ke Pembayaran' : 'Proceed to Payment'}</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        {isId
-                          ? 'Aktifkan Dashboard Gratis Sekarang'
-                          : 'Activate Dashboard Free Now'}
-                      </span>
-                    </>
-                  )}
-                </button>
+                {addonTotal > 0 ? (
+                  <button
+                    type="button"
+                    disabled={provisioning}
+                    onClick={handleCheckoutOrActivate}
+                    className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-lime px-5 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] disabled:opacity-70"
+                  >
+                    {provisioning ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <span>{isId ? 'Mengaktifkan Dashboard...' : 'Activating Dashboard...'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{isId ? 'Lanjut ke Pembayaran' : 'Proceed to Payment'}</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <HoldToConfirmButton
+                    label={
+                      isId ? 'Aktifkan Dashboard Gratis Sekarang' : 'Activate Dashboard Free Now'
+                    }
+                    loadingLabel={isId ? 'Mengaktifkan Dashboard...' : 'Activating Dashboard...'}
+                    holdHint={isId ? 'Tahan untuk aktifkan' : 'Hold to activate'}
+                    loading={provisioning}
+                    onConfirm={handleCheckoutOrActivate}
+                    variant="lime"
+                    size="lg"
+                    fullWidth
+                    className="mt-5"
+                    icon={<Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                  />
+                )}
 
                 <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[11px] text-white/70">
                   <CheckCircle2 className="h-3.5 w-3.5 text-lime" aria-hidden="true" />

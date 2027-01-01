@@ -19,6 +19,8 @@ import { TIXFLY_PRODUCTS } from '../data/products';
 import type { OrganizerAccount } from '../types/tixfly';
 import { useLanguage, LanguageToggleButton } from '../lib/i18n';
 import { useAuthModal } from './LoginModal';
+import { useLiveEventAuth } from './LiveEventAuthContext';
+import { MagneticWrap } from './MagneticWrap';
 import { usePageTransition } from './PageTransition';
 import { preloadImages } from './SmoothImage';
 import { ThemeToggleButton, useThemeMode } from './ThemeToggle';
@@ -133,6 +135,7 @@ export function Navbar() {
   const { isDark, toggleTheme } = useThemeMode();
   const { isId } = useLanguage();
   const { openLoginModal } = useAuthModal();
+  const { signOutUser } = useLiveEventAuth();
   const { triggerLogoReturnHome } = usePageTransition();
 
   const solutionsMenu: DropdownItem[] = isId
@@ -222,6 +225,7 @@ export function Navbar() {
 
   const handleLogout = () => {
     logoutOrganizer();
+    void signOutUser();
     setAccountOpen(false);
     setMobileOpen(false);
     toast.success(isId ? 'Berhasil keluar.' : 'Signed out successfully.');
@@ -235,13 +239,8 @@ export function Navbar() {
 
   const useLightText = isHeroPage && !scrolled && !mobileOpen;
 
-  const warmProductImages = () => {
-    preloadImages(TIXFLY_PRODUCTS.map((p) => p.heroImage));
-  };
-
   const openMenu = (name: string) => {
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    if (name === 'product') warmProductImages();
     setActiveDropdown(name);
   };
 
@@ -367,7 +366,6 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => {
-                warmProductImages();
                 setActiveDropdown((prev) => (prev === 'product' ? null : 'product'));
               }}
               aria-expanded={activeDropdown === 'product'}
@@ -421,14 +419,14 @@ export function Navbar() {
                   to="/products"
                   onClick={closeMenuImmediately}
                   tabIndex={activeDropdown === 'product' ? 0 : -1}
-                  className="flex items-center justify-between rounded-[14px] px-4 py-2 text-xs font-bold text-brand transition-colors hover:bg-soft-purple dark:text-lime"
+                  className="flex items-center justify-between rounded-[14px] px-4 py-2.5 text-sm font-bold text-brand transition-colors hover:bg-soft-purple dark:text-lime"
                 >
                   <span>
                     {isId
                       ? `Lihat Semua ${TIXFLY_PRODUCTS.length} Produk`
                       : `View All ${TIXFLY_PRODUCTS.length} Products`}
                   </span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </div>
             </div>
@@ -620,14 +618,16 @@ export function Navbar() {
               </AnimatePresence>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={openLoginModal}
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 text-[13px] font-semibold text-white whitespace-nowrap shrink-0 shadow-[0_6px_18px_-6px_rgba(96,67,232,0.55)] transition-all duration-200 hover:bg-brand-hover active:scale-[0.98]"
-            >
-              <span>{isId ? 'Masuk' : 'Log In'}</span>
-              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            <MagneticWrap maxOffset={7} strength={0.2}>
+              <button
+                type="button"
+                onClick={openLoginModal}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 text-[13px] font-semibold text-white whitespace-nowrap shrink-0 shadow-[0_6px_18px_-6px_rgba(96,67,232,0.55)] transition-all duration-200 hover:bg-brand-hover active:scale-[0.98]"
+              >
+                <span>{isId ? 'Masuk' : 'Log In'}</span>
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </MagneticWrap>
           )}
         </div>
 
@@ -682,7 +682,6 @@ export function Navbar() {
                 <button
                   type="button"
                   onClick={() => {
-                    warmProductImages();
                     setMobileProductsOpen((prev) => !prev);
                   }}
                   aria-expanded={mobileProductsOpen}

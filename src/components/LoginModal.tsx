@@ -29,6 +29,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useCreateEventModal } from './CreateEventModal';
+import { useLiveEventAuth } from './LiveEventAuthContext';
 import { PlatformFeeInfoCard } from './PlatformFeeInfoCard';
 import {
   authenticateOrganizer,
@@ -181,6 +182,7 @@ function AuthPopupModal({
   const navigate = useNavigate();
   const { isId } = useLanguage();
   const { openCreateEventModal } = useCreateEventModal();
+  const { signInWithGoogle, signOutUser, isSigningIn } = useLiveEventAuth();
   const [current, setCurrent] = useState<OrganizerAccount | null>(() =>
     getCurrentOrganizer(),
   );
@@ -258,36 +260,30 @@ function AuthPopupModal({
     }
   };
 
-  const handleGoogleConnect = () => {
-    const demoGoogleEmail = 'client.demo@gmail.com';
-    const demoGoogleName = 'Nusantara Creative Events';
+  const handleGoogleConnect = async () => {
+    const fbUser = await signInWithGoogle();
+    if (!fbUser || !fbUser.email) return;
 
-    const existing = findOrganizerByEmail(demoGoogleEmail);
-    if (existing && existing.picName && existing.picWhatsapp) {
-      const enriched = existing.avatarUrl
-        ? existing
-        : registerOrganizerAccount({ ...existing, avatarUrl: googleProfileAvatar });
-      setCurrentOrganizerSession(enriched.id);
-      setCurrent(enriched);
-      const cb = onAuthSuccess;
-      onClose();
-      toast.success(`Signed in with Google as ${enriched.email}`);
-      if (cb) {
-        cb();
-      } else {
-        navigate('/');
-      }
-      return;
+    const existing = findOrganizerByEmail(fbUser.email);
+    const enriched =
+      existing ??
+      registerOrganizerAccount({
+        authProvider: 'google',
+        clientName: fbUser.displayName || fbUser.email.split('@')[0] || 'TixFly User',
+        email: fbUser.email,
+        emailVerified: fbUser.emailVerified,
+        picName: fbUser.displayName || fbUser.email.split('@')[0] || 'TixFly User',
+        picWhatsapp: '',
+        micrositeUrl: DEFAULT_MICROSITE_URL,
+        avatarUrl: fbUser.photoURL || googleProfileAvatar,
+      });
+    setCurrentOrganizerSession(enriched.id);
+    setCurrent(enriched);
+    const cb = onAuthSuccess;
+    onClose();
+    if (cb) {
+      cb();
     }
-
-    setGoogleEmail(demoGoogleEmail);
-    setGoogleName(demoGoogleName);
-    setClientName(demoGoogleName);
-    setEmail(demoGoogleEmail);
-    setMicrositeUrl(DEFAULT_MICROSITE_URL);
-    onSwitchMode('register');
-    setRegStep('google-profile');
-    toast.success('Google account connected. Complete your PIC details to continue.');
   };
 
   const handleManualRegisterSubmit = (e: FormEvent) => {
@@ -364,9 +360,9 @@ function AuthPopupModal({
 
   const handleLogout = () => {
     logoutOrganizer();
+    void signOutUser();
     setCurrent(null);
     onClose();
-    toast.success('Signed out.');
   };
 
   const isWideModal = mode === 'register' && !current && regStep === 'form';
@@ -499,11 +495,20 @@ function AuthPopupModal({
 
                   <button
                     type="button"
-                    onClick={handleGoogleConnect}
-                    className="mt-6 inline-flex h-11 w-full items-center justify-center gap-3 rounded-full border border-border bg-surface px-6 text-sm font-bold text-ink transition-all hover:border-brand/50 hover:bg-surface2"
+                    disabled={isSigningIn}
+                    onClick={() => void handleGoogleConnect()}
+                    className="mt-6 inline-flex h-11 w-full items-center justify-center gap-3 rounded-full border border-border bg-surface px-6 text-sm font-bold text-ink transition-all hover:border-brand/50 hover:bg-surface2 disabled:opacity-60"
                   >
                     <GoogleMark />
-                    <span>{isId ? 'Lanjutkan dengan Google' : 'Continue with Google'}</span>
+                    <span>
+                      {isSigningIn
+                        ? isId
+                          ? 'Menghubungkan…'
+                          : 'Connecting…'
+                        : isId
+                          ? 'Lanjutkan dengan Google'
+                          : 'Continue with Google'}
+                    </span>
                   </button>
 
                   <div className="my-5 flex items-center gap-4 text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -610,11 +615,20 @@ function AuthPopupModal({
 
                   <button
                     type="button"
-                    onClick={handleGoogleConnect}
-                    className="mt-5 inline-flex h-11 w-full items-center justify-center gap-3 rounded-full border border-border bg-surface px-6 text-sm font-bold text-ink transition-all hover:border-brand/50 hover:bg-surface2"
+                    disabled={isSigningIn}
+                    onClick={() => void handleGoogleConnect()}
+                    className="mt-5 inline-flex h-11 w-full items-center justify-center gap-3 rounded-full border border-border bg-surface px-6 text-sm font-bold text-ink transition-all hover:border-brand/50 hover:bg-surface2 disabled:opacity-60"
                   >
                     <GoogleMark />
-                    <span>{isId ? 'Lanjutkan dengan Google' : 'Continue with Google'}</span>
+                    <span>
+                      {isSigningIn
+                        ? isId
+                          ? 'Menghubungkan…'
+                          : 'Connecting…'
+                        : isId
+                          ? 'Lanjutkan dengan Google'
+                          : 'Continue with Google'}
+                    </span>
                   </button>
 
                   <div className="my-5 flex items-center gap-4 text-[11px] font-semibold uppercase tracking-wider text-muted">

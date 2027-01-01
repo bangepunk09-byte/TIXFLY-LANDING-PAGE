@@ -17,8 +17,9 @@ import {
   FileBarChart2,
   Flame,
   Footprints,
-  Gauge,
   LayoutGrid,
+  Lock,
+  LogIn,
   MapPin,
   Maximize2,
   Megaphone,
@@ -32,11 +33,13 @@ import {
   Radio,
   RotateCcw,
   ShieldCheck,
+  ShoppingBag,
   Signal,
   SignalLow,
   Sparkles,
   Store,
   Sunset,
+  Ticket,
   TrendingUp,
   Trophy,
   Users,
@@ -45,8 +48,13 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { useCreateEventModal } from './CreateEventModal';
+import { useAuthModal } from './LoginModal';
+import { LiveLeaderboardDrawer } from './LiveLeaderboardDrawer';
+import { MobileWalkControls } from './MobileWalkControls';
+import { playCelebrationFanfare, spawnConfettiBurst } from '../lib/celebration';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -84,9 +92,24 @@ import {
   JABODETABEK_REGIONS,
   type JabodetabekMapHandles,
 } from './jabodetabekLegoMapBuilder';
-import type { ObstacleBox } from './legoBrickPrimitives';
+import { createResourceTracker, type ObstacleBox } from './legoBrickPrimitives';
+import { createVoxelSkyDome, updateProceduralMappingTime } from './proceduralVoxelMapping';
 import { createSsaoPipeline, type SsaoPipeline } from './ssaoPostProcess';
 import { EventWorldReportModal } from './EventWorldReportModal';
+import { useLiveEventAuth } from './LiveEventAuthContext';
+import {
+  getLiveEventTicketCode,
+  LiveBoothMiniGameModal,
+  MyTicketModal,
+} from './LiveBoothMiniGameModal';
+import { FNB_TENANTS, type FnbTenantSpec } from './legoVenueSurroundings';
+import {
+  createFreshGatePass,
+  createOrGetGatePass,
+  recordLiveEventPoints,
+  subscribeGatePass,
+  type GatePassDoc,
+} from '../lib/liveEventStore';
 
 interface ActiveModuleInstance {
   moduleId: GameModuleId;
@@ -181,23 +204,23 @@ function appendModuleCollisionBoxes(
   out: ObstacleBox[],
 ) {
   if (modId === 'qrCheckin') {
-    // Only outer arch piers + flanking umbul-umbul and 2 center turnstiles collide -> 3 wide open walkthrough lanes!
-    pushRotatedBox(plot.x, plot.z, plot.yaw, -3.72, 0.2, 1.05, 2.2, out);
-    pushRotatedBox(plot.x, plot.z, plot.yaw, 3.72, 0.2, 1.05, 2.2, out);
-    pushRotatedBox(plot.x, plot.z, plot.yaw, -0.94, 0, 0.14, 0.44, out);
-    pushRotatedBox(plot.x, plot.z, plot.yaw, 0.94, 0, 0.14, 0.44, out);
+    // Only outer arch piers + flanking umbul-umbul and 2 widened center turnstiles collide -> 3 wide open walkthrough lanes!
+    pushRotatedBox(plot.x, plot.z, plot.yaw, -4.27, 0.2, 1.05, 2.2, out);
+    pushRotatedBox(plot.x, plot.z, plot.yaw, 4.27, 0.2, 1.05, 2.2, out);
+    pushRotatedBox(plot.x, plot.z, plot.yaw, -1.32, 0, 0.14, 0.44, out);
+    pushRotatedBox(plot.x, plot.z, plot.yaw, 1.32, 0, 0.14, 0.44, out);
   } else if (modId === 'multipleGates') {
-    // Twin Left (local z=0) & Right (local z=41.6) road-end gates: only outer piers + 2 turnstiles collide -> 3 open lanes each!
+    // Twin Left (local z=0) & Right (local z=41.6) widened road-end gates: 3 passable lanes each!
     [0, 41.6].forEach((zOff) => {
-      pushRotatedBox(plot.x, plot.z, plot.yaw, -2.65, zOff + 0.2, 0.54, 0.92, out);
-      pushRotatedBox(plot.x, plot.z, plot.yaw, 2.65, zOff + 0.2, 0.54, 0.92, out);
-      pushRotatedBox(plot.x, plot.z, plot.yaw, -0.76, zOff, 0.14, 0.42, out);
-      pushRotatedBox(plot.x, plot.z, plot.yaw, 0.76, zOff, 0.14, 0.42, out);
+      pushRotatedBox(plot.x, plot.z, plot.yaw, -3.45, zOff + 0.2, 0.54, 0.92, out);
+      pushRotatedBox(plot.x, plot.z, plot.yaw, 3.45, zOff + 0.2, 0.54, 0.92, out);
+      pushRotatedBox(plot.x, plot.z, plot.yaw, -1.22, zOff, 0.14, 0.42, out);
+      pushRotatedBox(plot.x, plot.z, plot.yaw, 1.22, zOff, 0.14, 0.42, out);
     });
   } else if (modId === 'seatmap') {
-    pushRotatedBox(plot.x, plot.z, plot.yaw, 0, 0, 3.85, 2.35, out);
+    pushRotatedBox(plot.x, plot.z, plot.yaw, 0, 0, 3.35, 1.95, out);
   } else {
-    pushRotatedBox(plot.x, plot.z, plot.yaw, 0, 0, 1.85, 1.65, out);
+    pushRotatedBox(plot.x, plot.z, plot.yaw, 0, 0, 1.45, 1.25, out);
   }
 }
 
@@ -234,7 +257,7 @@ export function EventWorldGame() {
   );
   const [activeModuleTab, setActiveModuleTab] = useState<ModuleCategoryTab>('commerce');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [controlsCollapsed, setControlsCollapsed] = useState(false);
+  const [controlsCollapsed, setControlsCollapsed] = useState(true);
   const [walkMode, setWalkMode] = useState(false);
 
   // Interactive 3D Station Field-Case Inspection State
@@ -244,9 +267,228 @@ export function EventWorldGame() {
   const [liveRecordIndex, setLiveRecordIndex] = useState(0);
   const [showImpactModal, setShowImpactModal] = useState(false);
   const [showReportSummaryModal, setShowReportSummaryModal] = useState(false);
-  const [showMetricsPopover, setShowMetricsPopover] = useState(false);
-  const [showHintBanner, setShowHintBanner] = useState(true);
+  const [nearbyModuleId, setNearbyModuleId] = useState<GameModuleId | null>(null);
+  const [nearbyFnbTenant, setNearbyFnbTenant] = useState<FnbTenantSpec | null>(null);
+  const [liveGameModuleId, setLiveGameModuleId] = useState<GameModuleId | null>(null);
+  const [activeFnbTenant, setActiveFnbTenant] = useState<FnbTenantSpec | null>(null);
+  const [showMyTicketModal, setShowMyTicketModal] = useState(false);
+  const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
+  const [gateUnlocked, setGateUnlocked] = useState(false);
+  const [gatePass, setGatePass] = useState<GatePassDoc | null>(null);
+  const [gatePassLoading, setGatePassLoading] = useState(false);
+  const prevTopSpenderUidRef = useRef<string | null>(null);
+  const prevTopPointsUidRef = useRef<string | null>(null);
   const inspectedGateSideRef = useRef<'west' | 'east'>('west');
+  const nearbyModuleRef = useRef<GameModuleId | null>(null);
+  const nearbyFnbRef = useRef<FnbTenantSpec | null>(null);
+  const gateUnlockedRef = useRef(false);
+  gateUnlockedRef.current = gateUnlocked;
+  const lastGateToastMsRef = useRef(0);
+  const liveGameOpenRef = useRef(false);
+  liveGameOpenRef.current = liveGameModuleId !== null || activeFnbTenant !== null || showMyTicketModal;
+
+  const { openLoginModal } = useAuthModal();
+  const {
+    user: liveUser,
+    isSigningIn: isLiveSigningIn,
+    spenderBoard,
+    pointsBoard,
+    mySpender,
+    myPoints,
+    signInWithGoogle,
+  } = useLiveEventAuth();
+
+  // Issue or restore the signed-in user's GatePass for mobile QR scanning
+  useEffect(() => {
+    if (!liveUser || !liveUser.emailVerified) {
+      setGatePass(null);
+      setGateUnlocked(false);
+      return;
+    }
+
+    let cancelled = false;
+    setGatePassLoading(true);
+    const ticketCode = getLiveEventTicketCode(liveUser.uid);
+
+    void createOrGetGatePass(liveUser, ticketCode)
+      .then((pass) => {
+        if (cancelled) return;
+        setGatePass(pass);
+        if (pass.status === 'verified') {
+          setGateUnlocked(true);
+        } else {
+          try {
+            const saved = window.localStorage.getItem(`tixfly_gate_unlocked_${liveUser.uid}`);
+            setGateUnlocked(saved === '1');
+          } catch {
+            setGateUnlocked(false);
+          }
+        }
+      })
+      .catch(() => {
+        // Fallback silently if offline
+      })
+      .finally(() => {
+        if (!cancelled) setGatePassLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [liveUser]);
+
+  // Real-time listener: the instant the phone verifies the pass, unlock the 3D South Gate!
+  useEffect(() => {
+    if (!gatePass?.passId || !liveUser || !liveUser.emailVerified) return;
+
+    const unsub = subscribeGatePass(
+      gatePass.passId,
+      (latest) => {
+        if (!latest) return;
+        setGatePass(latest);
+        if (latest.status === 'verified') {
+          const wasUnlocked = gateUnlockedRef.current;
+          setGateUnlocked(true);
+          try {
+            window.localStorage.setItem(`tixfly_gate_unlocked_${liveUser.uid}`, '1');
+          } catch {
+            // Ignore storage errors
+          }
+
+          if (!wasUnlocked) {
+            playCelebrationFanfare(sceneStateRef.current.soundEnabled, 'gate');
+            spawnConfettiBurst(46);
+            toast.success(
+              liveBoardPayloadRef.current.langId === 'id'
+                ? 'Tiket & Anti-Forgery lolos! Gate Selatan terbuka!'
+                : 'Ticket & Anti-Forgery verified! South Gate unlocked!',
+            );
+
+            // Award +150 PTS check-in bonus only once per user
+            const bonusKey = `tixfly_gate_bonus_${liveUser.uid}`;
+            let alreadyClaimed = false;
+            try {
+              alreadyClaimed = window.localStorage.getItem(bonusKey) === '1';
+            } catch {
+              alreadyClaimed = false;
+            }
+            if (!alreadyClaimed) {
+              try {
+                window.localStorage.setItem(bonusKey, '1');
+              } catch {
+                // Ignore storage errors
+              }
+              void recordLiveEventPoints(liveUser, {
+                moduleId: 'qrCheckin',
+                label: `Mobile Gate Check-in (${latest.ticketCode})`,
+                pointsDelta: 150,
+                checkinDelta: 1,
+              }).catch(() => {});
+            }
+          }
+        }
+      },
+      () => {
+        // Ignore transient offline snapshot errors
+      },
+    );
+
+    return () => unsub();
+  }, [gatePass?.passId, liveUser]);
+
+  const handleResetGatePass = useCallback(async () => {
+    if (!liveUser || !liveUser.emailVerified) return;
+    setGatePassLoading(true);
+    try {
+      const fresh = await createFreshGatePass(liveUser, getLiveEventTicketCode(liveUser.uid));
+      setGatePass(fresh);
+      setGateUnlocked(false);
+      try {
+        window.localStorage.removeItem(`tixfly_gate_unlocked_${liveUser.uid}`);
+      } catch {
+        // Ignore
+      }
+      toast.info(
+        liveBoardPayloadRef.current.langId === 'id'
+          ? 'QR baru dibuat! Silakan scan ulang pakai HP.'
+          : 'New QR issued! Scan again with your phone.',
+      );
+    } catch {
+      toast.error(
+        liveBoardPayloadRef.current.langId === 'id'
+          ? 'Gagal membuat QR baru.'
+          : 'Failed to create new QR.',
+      );
+    } finally {
+      setGatePassLoading(false);
+    }
+  }, [liveUser]);
+
+  const liveBoardPayloadRef = useRef({
+    spenderRows: spenderBoard,
+    pointsRows: pointsBoard,
+    currentUid: liveUser?.uid ?? null,
+    isSignedIn: Boolean(liveUser && liveUser.emailVerified),
+    langId,
+  });
+  liveBoardPayloadRef.current = {
+    spenderRows: spenderBoard,
+    pointsRows: pointsBoard,
+    currentUid: liveUser?.uid ?? null,
+    isSignedIn: Boolean(liveUser && liveUser.emailVerified),
+    langId,
+  };
+
+  useEffect(() => {
+    const uid = liveUser?.uid ?? null;
+    const topSpender = spenderBoard[0]?.uid ?? null;
+    if (
+      uid &&
+      topSpender === uid &&
+      prevTopSpenderUidRef.current !== null &&
+      prevTopSpenderUidRef.current !== uid
+    ) {
+      playCelebrationFanfare(sceneStateRef.current.soundEnabled, 'rank1');
+      spawnConfettiBurst(58);
+      toast.success(
+        isId
+          ? 'Kamu naik ke #1 Top Spender POSFly!'
+          : 'You hit #1 Top Spender POSFly!',
+      );
+    }
+    prevTopSpenderUidRef.current = topSpender;
+  }, [isId, liveUser?.uid, spenderBoard]);
+
+  useEffect(() => {
+    const uid = liveUser?.uid ?? null;
+    const topPoints = pointsBoard[0]?.uid ?? null;
+    if (
+      uid &&
+      topPoints === uid &&
+      prevTopPointsUidRef.current !== null &&
+      prevTopPointsUidRef.current !== uid
+    ) {
+      playCelebrationFanfare(sceneStateRef.current.soundEnabled, 'rank1');
+      spawnConfettiBurst(58);
+      toast.success(
+        isId
+          ? 'Kamu naik ke #1 Top Points Gamification!'
+          : 'You hit #1 Top Points Gamification!',
+      );
+    }
+    prevTopPointsUidRef.current = topPoints;
+  }, [isId, liveUser?.uid, pointsBoard]);
+
+  const handleMobileWalkKeys = useCallback(
+    (next: { KeyW: boolean; KeyS: boolean; KeyA: boolean; KeyD: boolean }) => {
+      if (!threeHandlesRef.current) return;
+      threeHandlesRef.current.keysPressed.KeyW = next.KeyW;
+      threeHandlesRef.current.keysPressed.KeyS = next.KeyS;
+      threeHandlesRef.current.keysPressed.KeyA = next.KeyA;
+      threeHandlesRef.current.keysPressed.KeyD = next.KeyD;
+    },
+    [],
+  );
 
   const availableModules = useMemo(() => getModulesForEventType(eventType), [eventType]);
   const availableModuleIds = useMemo(
@@ -334,20 +576,12 @@ export function EventWorldGame() {
     return () => window.clearInterval(id);
   }, [inspectedFieldCase, feedPaused]);
 
-  // Dismiss helper chip automatically after hovering first module
-  useEffect(() => {
-    if (inspectedModuleId && showHintBanner) {
-      setShowHintBanner(false);
-    }
-  }, [inspectedModuleId, showHintBanner]);
-
   // Close pinned popup with Escape key
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPinnedModuleId(null);
         setHoveredModuleId(null);
-        setShowMetricsPopover(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -410,6 +644,7 @@ export function EventWorldGame() {
     walkPitch: number;
     keysPressed: Record<string, boolean>;
     nightMix: number;
+    builtArenaKey: string;
   } | null>(null);
 
   const positionPopupAboveBooth = useCallback(
@@ -583,6 +818,7 @@ export function EventWorldGame() {
       );
       h.worldContainer.add(worldGroup);
       h.worldAnim = handles;
+      handles.leaderboardScreens.update(liveBoardPayloadRef.current);
 
       const desiredModules = sceneStateRef.current.placedModules.filter((id) =>
         isModuleAllowedForEventType(id, targetEventType),
@@ -617,6 +853,7 @@ export function EventWorldGame() {
           disposables: built.disposables,
         });
       }
+      h.builtArenaKey = `${targetBiome}:${targetEventType}:${language}`;
     },
     [],
   );
@@ -630,15 +867,25 @@ export function EventWorldGame() {
       h.mapContainer.visible = true;
       h.worldContainer.visible = false;
       h.modulesContainer.visible = false;
-      h.scene.background = new THREE.Color(0x0c4c80);
-      h.scene.fog = new THREE.Fog(0x0c4c80, 48, 120);
-      h.sunLight.color.setHex(0xffc98b);
-      h.sunLight.intensity = 1.85;
-      h.sunLight.position.set(-22, 18, 16);
-      h.hemiLight.color.setHex(0xb8c8f5);
-      h.hemiLight.groundColor.setHex(0x1f3a5c);
-      h.rimLight.color.setHex(0xff9b54);
-      h.rimLight.intensity = 0.52;
+      if (h.scene.background instanceof THREE.Color) {
+        h.scene.background.setHex(0x6ec5d4);
+      } else {
+        h.scene.background = new THREE.Color(0x6ec5d4);
+      }
+      if (h.scene.fog instanceof THREE.Fog) {
+        h.scene.fog.color.setHex(0xb8e6dc);
+        h.scene.fog.near = 58;
+        h.scene.fog.far = 160;
+      } else {
+        h.scene.fog = new THREE.Fog(0xb8e6dc, 58, 160);
+      }
+      h.sunLight.color.setHex(0xffe8bc);
+      h.sunLight.intensity = 1.98;
+      h.sunLight.position.set(-24, 21, 16);
+      h.hemiLight.color.setHex(0x80cde0);
+      h.hemiLight.groundColor.setHex(0x5e4938);
+      h.rimLight.color.setHex(0xffdfa2);
+      h.rimLight.intensity = 0.68;
       h.controls.enabled = true;
       h.controls.minDistance = 15;
       h.controls.maxDistance = 38;
@@ -646,11 +893,26 @@ export function EventWorldGame() {
       h.cameraGoalTarget = MAP_CAM_TARGET.clone();
     } else {
       const cfg = BIOMES[selectedBiome];
+      // Lazily build the 3D arena only when entering arena view (avoids blocking initial map load & map pin clicks!)
+      const desiredArenaKey = `${selectedBiome}:${eventType}:${langId}`;
+      if (h.builtArenaKey !== desiredArenaKey) {
+        rebuildBiomeInScene(selectedBiome, eventType, langId);
+      }
       h.mapContainer.visible = false;
       h.worldContainer.visible = true;
       h.modulesContainer.visible = simulationMode === 'tixfly';
-      h.scene.background = new THREE.Color(cfg.skyColor);
-      h.scene.fog = new THREE.Fog(cfg.fogColor, 62, 175);
+      if (h.scene.background instanceof THREE.Color) {
+        h.scene.background.setHex(cfg.skyColor);
+      } else {
+        h.scene.background = new THREE.Color(cfg.skyColor);
+      }
+      if (h.scene.fog instanceof THREE.Fog) {
+        h.scene.fog.color.setHex(cfg.fogColor);
+        h.scene.fog.near = 62;
+        h.scene.fog.far = 175;
+      } else {
+        h.scene.fog = new THREE.Fog(cfg.fogColor, 62, 175);
+      }
       h.sunLight.color.setHex(cfg.sunColor);
       h.sunLight.intensity = cfg.sunIntensity;
       h.hemiLight.color.setHex(cfg.hemiSky);
@@ -660,16 +922,24 @@ export function EventWorldGame() {
       h.cameraGoalPos = ISO_CAM_POS.clone();
       h.cameraGoalTarget = ISO_CAM_TARGET.clone();
     }
-  }, [viewMode, selectedBiome, simulationMode]);
+  }, [viewMode, selectedBiome, eventType, langId, simulationMode, rebuildBiomeInScene]);
 
-  // Sync placedModules array -> 3D structures with crisp brick snap-drop animation
+  // Sync placedModules array -> 3D structures with crisp brick snap-drop animation (only when arena is active)
   useEffect(() => {
-    syncPlacedModulesToScene(selectedBiome, eventType, placedModules, langId, viewMode === 'arena');
+    if (viewMode !== 'arena') return;
+    syncPlacedModulesToScene(selectedBiome, eventType, placedModules, langId, true);
   }, [placedModules, selectedBiome, eventType, langId, viewMode, syncPlacedModulesToScene]);
 
+  // Rebuild biome immediately if user changes biome, eventType, or language while inside arena
   useEffect(() => {
-    rebuildBiomeInScene(selectedBiome, eventType, langId);
-  }, [selectedBiome, eventType, langId, rebuildBiomeInScene]);
+    if (viewMode !== 'arena') return;
+    const h = threeHandlesRef.current;
+    if (!h) return;
+    const desiredArenaKey = `${selectedBiome}:${eventType}:${langId}`;
+    if (h.builtArenaKey !== desiredArenaKey) {
+      rebuildBiomeInScene(selectedBiome, eventType, langId);
+    }
+  }, [viewMode, selectedBiome, eventType, langId, rebuildBiomeInScene]);
 
   useEffect(() => {
     rebuildJabodetabekMap(langId);
@@ -683,11 +953,12 @@ export function EventWorldGame() {
     if (walkMode) {
       setHoveredModuleId(null);
       setPinnedModuleId(null);
-      const startY = groundHeightAt(sceneStateRef.current.biomeId, 0, 19.2) + 1.75;
-      h.cameraGoalPos = new THREE.Vector3(0, startY, 19.2);
+      const spawnZ = gateUnlockedRef.current ? 14.5 : 19.6;
+      const startY = groundHeightAt(sceneStateRef.current.biomeId, 0, spawnZ) + 1.75;
+      h.cameraGoalPos = new THREE.Vector3(0, startY, spawnZ);
       h.cameraGoalTarget = null;
       h.walkYaw = 0;
-      h.walkPitch = -0.05;
+      h.walkPitch = -0.04;
     } else {
       h.cameraGoalPos = ISO_CAM_POS.clone();
       h.cameraGoalTarget = ISO_CAM_TARGET.clone();
@@ -726,11 +997,16 @@ export function EventWorldGame() {
 
     const initW = Math.max(container.clientWidth, 320);
     const initH = Math.max(container.clientHeight, 320);
+    const isMobileGpu =
+      window.innerWidth < 768 || (navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
+    const getOptimalDpr = () =>
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isMobileGpu ? 1.25 : 1.5);
+    const initDpr = getOptimalDpr();
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.toneMappingExposure = 0.96;
+    renderer.setPixelRatio(initDpr);
     renderer.setSize(initW, initH);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -752,13 +1028,17 @@ export function EventWorldGame() {
     canvas.addEventListener('webglcontextrestored', onContextRestored);
 
     const scene = new THREE.Scene();
+    const skyTracker = createResourceTracker();
+    const skyDome = createVoxelSkyDome(skyTracker, 215);
+    scene.add(skyDome.mesh);
+
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.42;
+    scene.environmentIntensity = 0.52;
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.25, 260);
+    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.75, 290);
     camera.position.copy(MAP_CAM_POS);
 
     const controls = new OrbitControls(camera, canvas);
@@ -771,27 +1051,30 @@ export function EventWorldGame() {
     controls.target.copy(MAP_CAM_TARGET);
     controls.update();
 
-    const hemiLight = new THREE.HemisphereLight(0x9aa4df, 0x5c3b2a, 0.58);
+    const hemiLight = new THREE.HemisphereLight(0x7cd3ec, 0x6b4c34, 0.78);
     hemiLight.position.set(0, 40, 0);
     scene.add(hemiLight);
 
-    const shadowRes = Math.min(4096, renderer.capabilities.maxTextureSize || 2048);
-    const sunLight = new THREE.DirectionalLight(0xffb86b, 2.15);
+    // 2048x2048 on desktop (1024 on mobile) with tightened +-32 frustum gives higher shadow texel density at zero extra GPU cost
+    const shadowRes = isMobileGpu
+      ? 1024
+      : Math.min(2048, renderer.capabilities.maxTextureSize || 2048);
+    const sunLight = new THREE.DirectionalLight(0xffbd75, 2.28);
     sunLight.position.set(-26, 13.5, 14);
     sunLight.castShadow = !isSoftwareGl;
     sunLight.shadow.mapSize.set(shadowRes, shadowRes);
-    sunLight.shadow.camera.near = 3;
-    sunLight.shadow.camera.far = 115;
-    sunLight.shadow.camera.left = -34;
-    sunLight.shadow.camera.right = 34;
-    sunLight.shadow.camera.top = 34;
-    sunLight.shadow.camera.bottom = -34;
-    sunLight.shadow.radius = 3.8;
-    sunLight.shadow.bias = -0.00048;
-    sunLight.shadow.normalBias = 0.032;
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 92;
+    sunLight.shadow.camera.left = -32;
+    sunLight.shadow.camera.right = 32;
+    sunLight.shadow.camera.top = 32;
+    sunLight.shadow.camera.bottom = -32;
+    sunLight.shadow.radius = 2.6;
+    sunLight.shadow.bias = -0.00038;
+    sunLight.shadow.normalBias = 0.026;
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0xff914d, 0.78);
+    const rimLight = new THREE.DirectionalLight(0xff9b5e, 0.84);
     rimLight.position.set(20, 11, -22);
     scene.add(rimLight);
 
@@ -812,7 +1095,8 @@ export function EventWorldGame() {
           renderer,
           initW,
           initH,
-          Math.min(window.devicePixelRatio, 2),
+          initDpr,
+          isMobileGpu ? 'balanced' : 'ultra',
         );
       } catch {
         ssaoPipeline = null;
@@ -848,6 +1132,7 @@ export function EventWorldGame() {
       walkPitch: -0.05,
       keysPressed: {} as Record<string, boolean>,
       nightMix: 0,
+      builtArenaKey: '',
     };
     threeHandlesRef.current = handlesObj;
 
@@ -856,17 +1141,16 @@ export function EventWorldGame() {
       handlesObj.cameraGoalTarget = null;
     });
 
-    scene.background = new THREE.Color(0x09538f);
-    scene.fog = new THREE.Fog(0x09538f, 44, 110);
+    scene.background = new THREE.Color(0x6ec5d4);
+    scene.fog = new THREE.Fog(0xb8e6dc, 58, 160);
+    // Build only the active initial 3D Map synchronously; Arena builds lazily on first entry for instant startup
     rebuildJabodetabekMap(langId);
-    rebuildBiomeInScene(sceneStateRef.current.biomeId, sceneStateRef.current.eventType, langId);
-    syncPlacedModulesToScene(
-      sceneStateRef.current.biomeId,
-      sceneStateRef.current.eventType,
-      sceneStateRef.current.placedModules,
-      langId,
-      false,
-    );
+    if (sceneStateRef.current.viewMode === 'arena') {
+      rebuildBiomeInScene(sceneStateRef.current.biomeId, sceneStateRef.current.eventType, langId);
+      mapContainer.visible = false;
+      worldContainer.visible = true;
+      modulesContainer.visible = sceneStateRef.current.simulationMode === 'tixfly';
+    }
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
@@ -934,6 +1218,9 @@ export function EventWorldGame() {
     const onCanvasPointerMove = (e: PointerEvent) => {
       const snap = sceneStateRef.current;
       if (snap.viewMode === 'map') {
+        const now = performance.now();
+        if (now - lastHoverCheckMs < 36) return;
+        lastHoverCheckMs = now;
         const hit = getHitBiomeFromEvent(e);
         canvas.style.cursor = hit ? 'pointer' : 'grab';
         if (hit !== snap.hoveredMapBiome) {
@@ -1021,7 +1308,23 @@ export function EventWorldGame() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (liveGameOpenRef.current) return;
       handlesObj.keysPressed[e.code] = true;
+      if (
+        e.code === 'KeyE' &&
+        sceneStateRef.current.viewMode === 'arena' &&
+        sceneStateRef.current.walkMode
+      ) {
+        if (nearbyFnbRef.current) {
+          e.preventDefault();
+          setLiveGameModuleId(null);
+          setActiveFnbTenant(nearbyFnbRef.current);
+        } else if (nearbyModuleRef.current) {
+          e.preventDefault();
+          setActiveFnbTenant(null);
+          setLiveGameModuleId(nearbyModuleRef.current);
+        }
+      }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       handlesObj.keysPressed[e.code] = false;
@@ -1042,7 +1345,8 @@ export function EventWorldGame() {
       if (!entry) return;
       const w = Math.max(container.clientWidth || entry.contentRect.width, 200);
       const ht = Math.max(container.clientHeight || entry.contentRect.height, 200);
-      const dpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2);
+      const dpr = getOptimalDpr();
+      currentDpr = dpr;
       camera.aspect = w / ht;
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(dpr);
@@ -1055,7 +1359,6 @@ export function EventWorldGame() {
 
     // Pre-allocated math scratch objects (zero allocations per frame)
     const _lookTarget = new THREE.Vector3();
-    const _projVec = new THREE.Vector3();
     const _daySky = new THREE.Color();
     const _dayFog = new THREE.Color();
     const _daySun = new THREE.Color();
@@ -1073,11 +1376,32 @@ export function EventWorldGame() {
     const _spotColorR1 = new THREE.Color(0xf59e0b);
     const _spotColorR2 = new THREE.Color(0xb6f51b);
     const _tmpCol = new THREE.Color();
+    const _volDaySunCol = new THREE.Color(0xffd287);
+    const _volNightMoonCol = new THREE.Color(0x7c6bff);
+    const _volIndoorDayCol = new THREE.Color(0xffe6ba);
+    const _volIndoorNightCol = new THREE.Color(0x8b6cff);
+    const _dustDayCol = new THREE.Color(0xffe4ad);
+    const _dustNightCol = new THREE.Color(0xc4b5fd);
+    const _resolveOut = { x: 0, z: 0, hit: false };
     const activeModuleBoxes: ObstacleBox[] = [];
     const activePlotCenters: Array<{ x: number; z: number; radius: number }> = [];
+    let cachedAllowedPlaced: GameModuleId[] = [];
+    const cachedPlotByMod = new Map<GameModuleId, (typeof BIOMES)['stadium']['plots'][number]>();
+    let cachedLayoutKey = '';
+    let lastWaterUpdate = -1;
+    let lastNightWasActive = true;
+    let lastWorldAnimRef: AnimatedWorldHandles | null = null;
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
+    let loopRunning = false;
+    let isTabVisible = !document.hidden;
+    let isInViewport = true;
+    // Adaptive performance controller (zero React re-renders): steps DPR & HBAO quality smoothly under sustained GPU load
+    let currentDpr = initDpr;
+    let emaFrameMs = 16.6;
+    let lastAdaptiveAdjustAt = 0;
+    let lastTickNow = performance.now();
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1105,9 +1429,49 @@ export function EventWorldGame() {
 
     function tick() {
       if (disposed) return;
-      const delta = Math.min(clock.getDelta(), 0.08);
+      const nowMs = performance.now();
+      const rawFrameMs = Math.min(nowMs - lastTickNow, 120);
+      lastTickNow = nowMs;
+      const delta = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
+      updateProceduralMappingTime(elapsed);
       const stateSnap = sceneStateRef.current;
+
+      if (!isSoftwareGl && ssaoPipeline && rawFrameMs > 2) {
+        emaFrameMs = emaFrameMs * 0.92 + rawFrameMs * 0.08;
+        if (nowMs - lastAdaptiveAdjustAt > 2400) {
+          const targetMaxDpr = getOptimalDpr();
+          const slowThreshold = isMobileGpu ? 32 : 25;
+          const fastThreshold = isMobileGpu ? 19 : 14;
+          if (emaFrameMs > slowThreshold) {
+            if (ssaoPipeline.getQuality() === 'ultra') {
+              ssaoPipeline.setQuality('balanced');
+              lastAdaptiveAdjustAt = nowMs;
+            } else if (currentDpr > 1.0) {
+              currentDpr = Math.max(1.0, Number((currentDpr - 0.25).toFixed(2)));
+              const cw = Math.max(container?.clientWidth ?? 200, 200);
+              const ch = Math.max(container?.clientHeight ?? 200, 200);
+              renderer.setPixelRatio(currentDpr);
+              renderer.setSize(cw, ch, false);
+              ssaoPipeline.resize(cw, ch, currentDpr);
+              lastAdaptiveAdjustAt = nowMs;
+            }
+          } else if (emaFrameMs < fastThreshold) {
+            if (currentDpr < targetMaxDpr) {
+              currentDpr = Math.min(targetMaxDpr, Number((currentDpr + 0.25).toFixed(2)));
+              const cw = Math.max(container?.clientWidth ?? 200, 200);
+              const ch = Math.max(container?.clientHeight ?? 200, 200);
+              renderer.setPixelRatio(currentDpr);
+              renderer.setSize(cw, ch, false);
+              ssaoPipeline.resize(cw, ch, currentDpr);
+              lastAdaptiveAdjustAt = nowMs;
+            } else if (!isMobileGpu && ssaoPipeline.getQuality() === 'balanced') {
+              ssaoPipeline.setQuality('ultra');
+              lastAdaptiveAdjustAt = nowMs;
+            }
+          }
+        }
+      }
 
       // ================================================================
       // MODE A: INTERACTIVE 3D LEGO JABODETABEK VENUE MAP
@@ -1133,7 +1497,50 @@ export function EventWorldGame() {
             const pulse = 1 + Math.sin(elapsed * 4.5) * 0.08;
             pin.ringMesh.scale.setScalar(isSelected ? pulse * 1.12 : 0.95);
           }
+          // Subtle upward volumetric pin beacon shimmer (brightens on hover/selection)
+          pin.beamUniforms.uTime.value = elapsed;
+          const targetPinBeamOp = isSelected ? 0.34 : isHovered ? 0.25 : 0.12;
+          const pinBreathe = 0.88 + 0.12 * Math.sin(elapsed * 1.6 + pIdx * 1.1);
+          pin.beamUniforms.uOpacity.value = THREE.MathUtils.damp(
+            pin.beamUniforms.uOpacity.value,
+            targetPinBeamOp * pinBreathe,
+            7,
+            delta,
+          );
           pIdx++;
+        }
+
+        // Animate Jabodetabek Map golden-hour volumetric sun shafts
+        const mapShafts = handlesObj.mapAnim.volumetricShafts;
+        for (let i = 0; i < mapShafts.length; i++) {
+          const sh = mapShafts[i];
+          sh.uniforms.uTime.value = elapsed;
+          const sway = 0.84 + 0.16 * Math.sin(elapsed * 0.45 + sh.phase);
+          sh.uniforms.uOpacity.value = sh.dayOpacity * sway;
+        }
+
+        // Gently drift golden volumetric dust motes above the Jabodetabek map
+        const mDust = handlesObj.mapAnim.dustMotes;
+        const mPosAttr = mDust.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const mArr = mPosAttr.array as Float32Array;
+        const mBase = mDust.basePositions;
+        const mPhases = mDust.phases;
+        for (let i = 0; i < mPhases.length; i++) {
+          const idx3 = i * 3;
+          const ph = mPhases[i];
+          mArr[idx3] = mBase[idx3] + Math.sin(elapsed * 0.32 + ph) * 0.45;
+          mArr[idx3 + 1] = mBase[idx3 + 1] + Math.sin(elapsed * 0.42 + ph * 1.3) * 0.35;
+          mArr[idx3 + 2] = mBase[idx3 + 2] + Math.cos(elapsed * 0.28 + ph) * 0.45;
+        }
+        mPosAttr.needsUpdate = true;
+        mDust.material.opacity = mDust.dayOpacity * (0.85 + 0.15 * Math.sin(elapsed * 0.9));
+
+        // Gently drift the stepped white voxel clouds overhead
+        const mapClouds = handlesObj.mapAnim.clouds;
+        for (let i = 0; i < mapClouds.length; i++) {
+          const c = mapClouds[i];
+          c.mesh.position.x = c.baseX + Math.sin(elapsed * c.speed + c.phase) * 2.8;
+          c.mesh.position.y += Math.sin(elapsed * 0.65 + c.phase) * 0.0016;
         }
       }
 
@@ -1141,6 +1548,11 @@ export function EventWorldGame() {
       // MODE B: LIVE TIXFLY ECOSYSTEM SIMULATOR ARENA
       // ================================================================
       const anim = handlesObj.worldAnim;
+      if (anim !== lastWorldAnimRef) {
+        lastWorldAnimRef = anim;
+        lastNightWasActive = true;
+        lastWaterUpdate = -1;
+      }
       if (stateSnap.viewMode === 'arena' && anim) {
         for (let i = 0; i < anim.clouds.length; i++) {
           const c = anim.clouds[i];
@@ -1157,21 +1569,27 @@ export function EventWorldGame() {
           }
         }
         if (anim.waterMesh && anim.waterBaseY) {
-          const posAttr = anim.waterMesh.geometry.attributes.position as THREE.BufferAttribute;
-          const base = anim.waterBaseY;
-          const ampX = stateSnap.biomeId === 'beach' ? 0.08 : 0.014;
-          const ampZ = stateSnap.biomeId === 'beach' ? 0.06 : 0.012;
-          for (let i = 0; i < posAttr.count; i++) {
-            const vx = posAttr.getX(i);
-            const vz = posAttr.getZ(i);
-            posAttr.setY(
-              i,
-              base[i] +
-                Math.sin(vx * 0.45 + elapsed * 1.8) * ampX +
-                Math.cos(vz * 0.4 + elapsed * 1.4) * ampZ,
-            );
+          // Throttle CPU vertex-wave geometry upload to ~30Hz (visually identical, 50% fewer GPU buffer uploads)
+          if (elapsed - lastWaterUpdate >= 0.032) {
+            lastWaterUpdate = elapsed;
+            const posAttr = anim.waterMesh.geometry.attributes.position as THREE.BufferAttribute;
+            const base = anim.waterBaseY;
+            const ampX = stateSnap.biomeId === 'beach' ? 0.08 : 0.014;
+            const ampZ = stateSnap.biomeId === 'beach' ? 0.06 : 0.012;
+            const tX = elapsed * 1.8;
+            const tZ = elapsed * 1.4;
+            for (let i = 0; i < posAttr.count; i++) {
+              const vx = posAttr.getX(i);
+              const vz = posAttr.getZ(i);
+              posAttr.setY(
+                i,
+                base[i] +
+                  Math.sin(vx * 0.45 + tX) * ampX +
+                  Math.cos(vz * 0.4 + tZ) * ampZ,
+              );
+            }
+            posAttr.needsUpdate = true;
           }
-          posAttr.needsUpdate = true;
           const waterMat = anim.waterMesh.material;
           if (waterMat instanceof THREE.MeshStandardMaterial && waterMat.normalMap) {
             waterMat.normalMap.offset.set(elapsed * 0.045, elapsed * 0.028);
@@ -1228,28 +1646,39 @@ export function EventWorldGame() {
           pinIdx++;
         }
 
-        // Dynamic collision boxes for active TixFly LEGO stations (gates stay passable through open lanes!)
-        const activeBiomeCfg = BIOMES[stateSnap.biomeId];
-        activeModuleBoxes.length = 0;
-        activePlotCenters.length = 0;
-        const allowedPlaced = stateSnap.placedModules.filter((mId) =>
-          isModuleAllowedForEventType(mId, stateSnap.eventType),
-        );
-        if (stateSnap.simulationMode === 'tixfly') {
-          for (const modId of allowedPlaced) {
-            const plot = activeBiomeCfg.plots.find((p) => p.moduleId === modId);
-            if (plot) {
-              if (modId !== 'qrCheckin' && modId !== 'multipleGates') {
-                activePlotCenters.push({
-                  x: plot.x,
-                  z: plot.z,
-                  radius: modId === 'seatmap' ? 4.15 : 2.45,
-                });
+        // Dynamic collision boxes & plot lookup cached across frames (recomputed only when biome/event/modules change!)
+        const layoutKey = `${stateSnap.biomeId}|${stateSnap.eventType}|${stateSnap.simulationMode}|${stateSnap.placedModules.join(',')}`;
+        if (layoutKey !== cachedLayoutKey) {
+          cachedLayoutKey = layoutKey;
+          const activeBiomeCfg = BIOMES[stateSnap.biomeId];
+          activeModuleBoxes.length = 0;
+          activePlotCenters.length = 0;
+          cachedPlotByMod.clear();
+          for (let p = 0; p < activeBiomeCfg.plots.length; p++) {
+            const pl = activeBiomeCfg.plots[p];
+            cachedPlotByMod.set(pl.moduleId, pl);
+          }
+          cachedAllowedPlaced = stateSnap.placedModules.filter((mId) =>
+            isModuleAllowedForEventType(mId, stateSnap.eventType),
+          );
+          if (stateSnap.simulationMode === 'tixfly') {
+            for (let m = 0; m < cachedAllowedPlaced.length; m++) {
+              const modId = cachedAllowedPlaced[m];
+              const plot = cachedPlotByMod.get(modId);
+              if (plot) {
+                if (modId !== 'qrCheckin' && modId !== 'multipleGates') {
+                  activePlotCenters.push({
+                    x: plot.x,
+                    z: plot.z,
+                    radius: modId === 'seatmap' ? 3.55 : 1.95,
+                  });
+                }
+                appendModuleCollisionBoxes(modId, plot, activeModuleBoxes);
               }
-              appendModuleCollisionBoxes(modId, plot, activeModuleBoxes);
             }
           }
         }
+        const allowedPlaced = cachedAllowedPlaced;
 
         const isPointClear = (px: number, pz: number, r = 0.56) => {
           if (Math.abs(px) > 22.5 || pz < -19.0 || pz > 18.8) return false;
@@ -1263,16 +1692,37 @@ export function EventWorldGame() {
           return true;
         };
 
-        // Bustling LEGO Minifigures visiting active stations with predictive collision-free steering
+        // Calm, structured LEGO Minifigures strolling walkway lanes & booth front aprons
         const visLimit = stateSnap.visibleVisitorCount;
-        const simBoost = stateSnap.simulationMode === 'tixfly' ? 1.2 : 0.65;
+        const simBoost = stateSnap.simulationMode === 'tixfly' ? 1.02 : 0.6;
         const activeCount = Math.min(visLimit, anim.visitors.length);
+        const peerSpaceSq = 1.25 * 1.25;
+        const avoidRadius = 1.55;
+        const avoidRadiusSq = avoidRadius * avoidRadius;
+
+        const walkwayNodes: ReadonlyArray<{ x: number; z: number }> = [
+          { x: 0, z: 13.8 }, // Inside South Gate
+          { x: -3.2, z: 12.8 },
+          { x: 3.2, z: 12.8 },
+          { x: -7.5, z: 7.4 }, // West South Promenade
+          { x: 0, z: 7.4 }, // Center Plaza
+          { x: 7.5, z: 7.4 }, // East South Promenade
+          { x: -12.6, z: 2.0 }, // West Cross-Road
+          { x: -4.2, z: 2.0 },
+          { x: 4.2, z: 2.0 },
+          { x: 12.6, z: 2.0 }, // East Cross-Road
+          { x: -6.2, z: -5.2 }, // West Stage Apron
+          { x: 0, z: -5.5 }, // Center Stage Viewing
+          { x: 6.2, z: -5.2 }, // East Stage Apron
+        ];
 
         const isTargetSpacedFromPeers = (cx: number, cz: number, selfIdx: number) => {
           for (let j = 0; j < activeCount; j++) {
             if (j === selfIdx) continue;
             const other = anim.visitors[j];
-            if (Math.hypot(other.targetX - cx, other.targetZ - cz) < 1.3) {
+            const ddx = other.targetX - cx;
+            const ddz = other.targetZ - cz;
+            if (ddx * ddx + ddz * ddz < peerSpaceSq) {
               return false;
             }
           }
@@ -1290,23 +1740,35 @@ export function EventWorldGame() {
 
           const dx = v.targetX - v.x;
           const dz = v.targetZ - v.z;
-          const dist = Math.hypot(dx, dz);
+          const distSq = dx * dx + dz * dz;
 
           const pickSafeTarget = () => {
+            // 1) Visit purple F&B tenant front aprons naturally
+            if (i % 6 === 1) {
+              const t = FNB_TENANTS[(i + Math.floor(elapsed * 0.2)) % FNB_TENANTS.length];
+              const cx = t.x + ((i % 3) - 1) * 0.45;
+              const cz = t.z - 1.55;
+              if (isPointClear(cx, cz, 0.44) && isTargetSpacedFromPeers(cx, cz, i)) {
+                v.targetX = cx;
+                v.targetZ = cz;
+                return;
+              }
+            }
+
+            // 2) Visit active TixFly booth front aprons neatly
             if (stateSnap.simulationMode === 'tixfly' && allowedPlaced.length > 0 && i % 4 !== 0) {
               const targetMod =
                 stateSnap.inspectedModuleId && i % 5 === 0
                   ? stateSnap.inspectedModuleId
-                  : allowedPlaced[(i + Math.floor(elapsed * 0.35)) % allowedPlaced.length];
-              const plot = activeBiomeCfg.plots.find((p) => p.moduleId === targetMod);
+                  : allowedPlaced[(i + Math.floor(elapsed * 0.25)) % allowedPlaced.length];
+              const plot = cachedPlotByMod.get(targetMod);
               if (plot) {
                 if (targetMod === 'qrCheckin' || targetMod === 'multipleGates') {
-                  // Guide visitors straight through the widened gate lanes (both West & East for multipleGates!)
                   const lanes =
                     targetMod === 'qrCheckin' ? [-1.65, 0, 1.65] : [-1.45, 0, 1.45];
-                  const lx = lanes[(i + Math.floor(elapsed * 0.5)) % lanes.length];
+                  const lx = lanes[(i + Math.floor(elapsed * 0.4)) % lanes.length];
                   let gx = plot.x;
-                  let gz = plot.z;
+                  const gz = plot.z;
                   let gYaw = plot.yaw;
                   if (targetMod === 'multipleGates' && i % 2 === 1) {
                     gx = -plot.x;
@@ -1328,41 +1790,42 @@ export function EventWorldGame() {
                   const sinY = Math.sin(gYaw);
                   const cx = gx + lx * cosY + lz * sinY;
                   const cz = gz - lx * sinY + lz * cosY;
-                  if (isPointClear(cx, cz, 0.56)) {
+                  if (isPointClear(cx, cz, 0.44)) {
                     v.targetX = cx;
                     v.targetZ = cz;
                     return;
                   }
                 } else {
-                  const baseRad = targetMod === 'seatmap' ? 4.55 : 2.65;
-                  for (let k = 0; k < 10; k++) {
-                    const ang = i * 2.39996 + k * 0.72 + Math.floor(elapsed * 0.2) * 0.55;
-                    const rad = baseRad + (k % 3) * 0.38;
-                    const cx = plot.x + Math.cos(ang) * rad;
-                    const cz = plot.z + Math.sin(ang) * rad;
-                    if (isPointClear(cx, cz, 0.68) && isTargetSpacedFromPeers(cx, cz, i)) {
-                      v.targetX = cx;
-                      v.targetZ = cz;
-                      return;
-                    }
+                  const frontDist = targetMod === 'seatmap' ? 3.9 : 2.35;
+                  const sideSpread = ((i % 3) - 1) * 0.85;
+                  const fx = plot.x + Math.sin(plot.yaw) * frontDist + Math.cos(plot.yaw) * sideSpread;
+                  const fz = plot.z + Math.cos(plot.yaw) * frontDist - Math.sin(plot.yaw) * sideSpread;
+                  if (isPointClear(fx, fz, 0.46) && isTargetSpacedFromPeers(fx, fz, i)) {
+                    v.targetX = fx;
+                    v.targetZ = fz;
+                    return;
                   }
                 }
               }
             }
-            for (let k = 0; k < 16; k++) {
-              const cx = Math.sin(i * 3.1 + elapsed * 0.55 + k * 1.65) * 19.5;
-              const cz = 2.0 + Math.cos(i * 2.2 + elapsed * 0.45 + k * 2.05) * 15.8;
-              if (isPointClear(cx, cz, 0.72) && isTargetSpacedFromPeers(cx, cz, i)) {
+
+            // 3) Stroll along structured arena walkway nodes (zero erratic zig-zag!)
+            for (let k = 0; k < walkwayNodes.length; k++) {
+              const node = walkwayNodes[(i * 3 + k + Math.floor(elapsed * 0.18)) % walkwayNodes.length];
+              const cx = node.x + (((i + k) % 3) - 1) * 0.9;
+              const cz = node.z + (((i * 2 + k) % 3) - 1) * 0.75;
+              if (isPointClear(cx, cz, 0.46) && isTargetSpacedFromPeers(cx, cz, i)) {
                 v.targetX = cx;
                 v.targetZ = cz;
                 return;
               }
             }
+
             v.targetX = ((i % 5) - 2) * 1.4;
             v.targetZ = 3.2 + ((i % 3) - 1) * 1.3;
           };
 
-          if (dist < 0.45) {
+          if (distSq < 0.22) {
             v.waitTimer -= delta;
             v.leftLeg.rotation.x = THREE.MathUtils.damp(v.leftLeg.rotation.x, 0, 10, delta);
             v.rightLeg.rotation.x = THREE.MathUtils.damp(v.rightLeg.rotation.x, 0, 10, delta);
@@ -1370,68 +1833,73 @@ export function EventWorldGame() {
             v.rightArm.rotation.x = THREE.MathUtils.damp(v.rightArm.rotation.x, 0, 10, delta);
 
             if (v.waitTimer <= 0) {
-              v.waitTimer = 0.9 + ((i * 37) % 10) * 0.25;
+              v.waitTimer = 1.6 + ((i * 37) % 10) * 0.32;
               pickSafeTarget();
             }
           } else {
+            const dist = Math.sqrt(distSq);
             const desiredX = dx / dist;
             const desiredZ = dz / dist;
 
-            // Predictive social-force steering: yield & pass cleanly to the right before colliding
+            // Smooth right-hand social-force steering
             let steerX = desiredX;
             let steerZ = desiredZ;
-            const avoidRadius = 2.25;
 
             for (let j = 0; j < activeCount; j++) {
               if (j === i) continue;
               const other = anim.visitors[j];
               const ox = v.x - other.x;
               const oz = v.z - other.z;
-              const pd = Math.hypot(ox, oz);
-              if (pd < avoidRadius && pd > 0.001) {
+              const pDistSq = ox * ox + oz * oz;
+              if (pDistSq < avoidRadiusSq && pDistSq > 0.000001) {
+                const pd = Math.sqrt(pDistSq);
                 const ux = ox / pd;
                 const uz = oz / pd;
-                const weight = Math.pow((avoidRadius - pd) / avoidRadius, 1.75);
-                // Personal space repulsion
-                steerX += ux * weight * 1.7;
-                steerZ += uz * weight * 1.7;
+                const tWeight = (avoidRadius - pd) / avoidRadius;
+                const weight = tWeight * tWeight;
+                steerX += ux * weight * 1.3;
+                steerZ += uz * weight * 1.3;
 
-                // Forward-cone sidestep (right-hand passing rule) prevents head-on deadlock
-                const aheadDot = (-ox * desiredX + -oz * desiredZ) / pd;
-                if (aheadDot > 0.15) {
-                  steerX += -desiredZ * weight * 1.45;
-                  steerZ += desiredX * weight * 1.45;
+                // Right-hand passing lane prevents head-on bumping
+                const aheadDot = (-ox * desiredX - oz * desiredZ) / pd;
+                if (aheadDot > 0.2) {
+                  steerX += -desiredZ * weight * 1.2;
+                  steerZ += desiredX * weight * 1.2;
                 }
               }
             }
 
-            // Gentle curve around active booth centers (gates excluded so visitors pass through!)
+            // Gentle curve around active booth centers
             for (let p = 0; p < activePlotCenters.length; p++) {
               const pc = activePlotCenters[p];
               const px = v.x - pc.x;
               const pz = v.z - pc.z;
-              const pDist = Math.hypot(px, pz);
-              if (pDist < pc.radius && pDist > 0.01) {
+              const pDistSq = px * px + pz * pz;
+              if (pDistSq < pc.radius * pc.radius && pDistSq > 0.0001) {
+                const pDist = Math.sqrt(pDistSq);
                 const pWeight = (pc.radius - pDist) / pc.radius;
-                steerX += (px / pDist) * pWeight * 1.35;
-                steerZ += (pz / pDist) * pWeight * 1.35;
+                steerX += (px / pDist) * pWeight * 1.15;
+                steerZ += (pz / pDist) * pWeight * 1.15;
               }
             }
 
-            const steerLen = Math.hypot(steerX, steerZ);
+            const steerLen = Math.sqrt(steerX * steerX + steerZ * steerZ);
             const moveX = steerLen > 0.001 ? steerX / steerLen : desiredX;
             const moveZ = steerLen > 0.001 ? steerZ / steerLen : desiredZ;
 
-            const stepDist = Math.min(dist, v.speed * simBoost * delta);
+            const stepDist = Math.min(dist, v.speed * simBoost * 0.85 * delta);
             const nextX = THREE.MathUtils.clamp(v.x + moveX * stepDist, -22.5, 22.5);
             const nextZ = THREE.MathUtils.clamp(v.z + moveZ * stepDist, -19.0, 18.8);
 
-            const resolved = anim.obstacles.resolve(nextX, nextZ, 0.54, activeModuleBoxes);
-            const movedDist = Math.hypot(resolved.x - v.x, resolved.z - v.z);
-            v.x = THREE.MathUtils.clamp(resolved.x, -22.5, 22.5);
-            v.z = THREE.MathUtils.clamp(resolved.z, -19.0, 18.8);
+            anim.obstacles.resolveInto(nextX, nextZ, 0.42, activeModuleBoxes, _resolveOut);
+            const movedX = _resolveOut.x - v.x;
+            const movedZ = _resolveOut.z - v.z;
+            const movedDistSq = movedX * movedX + movedZ * movedZ;
+            v.x = THREE.MathUtils.clamp(_resolveOut.x, -22.5, 22.5);
+            v.z = THREE.MathUtils.clamp(_resolveOut.z, -19.0, 18.8);
 
-            if (resolved.hit && movedDist < stepDist * 0.28) {
+            const stuckThreshold = stepDist * 0.25;
+            if (_resolveOut.hit && movedDistSq < stuckThreshold * stuckThreshold) {
               pickSafeTarget();
             } else {
               const targetYaw = Math.atan2(moveX, moveZ);
@@ -1439,23 +1907,19 @@ export function EventWorldGame() {
                 Math.sin(targetYaw - v.group.rotation.y),
                 Math.cos(targetYaw - v.group.rotation.y),
               );
-              v.group.rotation.y += yawDiff * (1 - Math.exp(-9 * delta));
+              v.group.rotation.y += yawDiff * (1 - Math.exp(-8 * delta));
             }
 
-            const stride = Math.sin(elapsed * 8.0 * simBoost + v.phase) * 0.48;
+            const stride = Math.sin(elapsed * 7.2 * simBoost + v.phase) * 0.44;
             v.leftLeg.rotation.x = stride;
             v.rightLeg.rotation.x = -stride;
-            v.leftArm.rotation.x = -stride * 0.7;
-            v.rightArm.rotation.x = stride * 0.7;
+            v.leftArm.rotation.x = -stride * 0.65;
+            v.rightArm.rotation.x = stride * 0.65;
           }
-
-          const standCheck = anim.obstacles.resolve(v.x, v.z, 0.52, activeModuleBoxes);
-          v.x = THREE.MathUtils.clamp(standCheck.x, -22.5, 22.5);
-          v.z = THREE.MathUtils.clamp(standCheck.z, -19.0, 18.8);
         }
 
-        // 2-pass hard personal-space separation solver so minifigs never overlap
-        const minPersonDist = 1.06;
+        // Personal-space separation solver so minifigs never overlap
+        const minPersonDist = 0.94;
         const minPersonDistSq = minPersonDist * minPersonDist;
         for (let pass = 0; pass < 2; pass++) {
           for (let i = 0; i < activeCount; i++) {
@@ -1468,7 +1932,7 @@ export function EventWorldGame() {
               if (dSq < minPersonDistSq) {
                 if (dSq > 0.0001) {
                   const d = Math.sqrt(dSq);
-                  const push = (minPersonDist - d) * 0.52;
+                  const push = (minPersonDist - d) * 0.5;
                   const ux = (dx / d) * push;
                   const uz = (dz / d) * push;
                   a.x -= ux;
@@ -1476,8 +1940,8 @@ export function EventWorldGame() {
                   b.x += ux;
                   b.z += uz;
                 } else {
-                  a.x -= 0.45;
-                  b.x += 0.45;
+                  a.x -= 0.4;
+                  b.x += 0.4;
                 }
               }
             }
@@ -1485,9 +1949,9 @@ export function EventWorldGame() {
         }
         for (let i = 0; i < activeCount; i++) {
           const a = anim.visitors[i];
-          const finalPos = anim.obstacles.resolve(a.x, a.z, 0.52, activeModuleBoxes);
-          a.x = THREE.MathUtils.clamp(finalPos.x, -22.5, 22.5);
-          a.z = THREE.MathUtils.clamp(finalPos.z, -19.0, 18.8);
+          anim.obstacles.resolveInto(a.x, a.z, 0.42, activeModuleBoxes, _resolveOut);
+          a.x = THREE.MathUtils.clamp(_resolveOut.x, -22.5, 22.5);
+          a.z = THREE.MathUtils.clamp(_resolveOut.z, -19.0, 18.8);
           a.group.position.set(a.x, groundHeightAt(stateSnap.biomeId, a.x, a.z), a.z);
         }
 
@@ -1531,10 +1995,12 @@ export function EventWorldGame() {
         const keys = handlesObj.keysPressed;
         let fwd = 0;
         let strafe = 0;
-        if (keys.KeyW || keys.ArrowUp) fwd += 1;
-        if (keys.KeyS || keys.ArrowDown) fwd -= 1;
-        if (keys.KeyA || keys.ArrowLeft) strafe -= 1;
-        if (keys.KeyD || keys.ArrowRight) strafe += 1;
+        if (!liveGameOpenRef.current) {
+          if (keys.KeyW || keys.ArrowUp) fwd += 1;
+          if (keys.KeyS || keys.ArrowDown) fwd -= 1;
+          if (keys.KeyA || keys.ArrowLeft) strafe -= 1;
+          if (keys.KeyD || keys.ArrowRight) strafe += 1;
+        }
 
         if (handlesObj.cameraGoalPos) {
           camera.position.lerp(handlesObj.cameraGoalPos, 1 - Math.exp(-8 * delta));
@@ -1547,13 +2013,79 @@ export function EventWorldGame() {
           const stepX = (-sinY * fwd + cosY * strafe) * moveSpeed;
           const stepZ = (-cosY * fwd - sinY * strafe) * moveSpeed;
           const rawX = THREE.MathUtils.clamp(camera.position.x + stepX, -22.5, 22.5);
-          const rawZ = THREE.MathUtils.clamp(camera.position.z + stepZ, -19.0, 19.2);
+          let rawZ = THREE.MathUtils.clamp(camera.position.z + stepZ, -19.0, 20.6);
 
-          const camRes = anim.obstacles.resolve(rawX, rawZ, 0.68, activeModuleBoxes);
+          // Soft South Gate barrier until user scans their QR e-ticket
+          if (!gateUnlockedRef.current && camera.position.z >= 16.9 && rawZ < 17.2 && Math.abs(rawX) < 5.0) {
+            rawZ = 17.2;
+            const nowMs = performance.now();
+            if (nowMs - lastGateToastMsRef.current > 3500) {
+              lastGateToastMsRef.current = nowMs;
+              toast.info(
+                liveBoardPayloadRef.current.langId === 'id'
+                  ? 'Tekan E untuk tampilkan Tiket QR, lalu scan pakai HP!'
+                  : 'Press E to show your QR Ticket, then scan with your phone!',
+              );
+            }
+          }
+
+          const camRes = anim.obstacles.resolve(rawX, rawZ, 0.45, activeModuleBoxes);
           camera.position.x = camRes.x;
           camera.position.z = camRes.z;
           const targetEyeY = groundHeightAt(stateSnap.biomeId, camRes.x, camRes.z) + 1.75;
           camera.position.y = THREE.MathUtils.damp(camera.position.y, targetEyeY, 10, delta);
+        }
+
+        // Proximity check for both 6 purple F&B tenants (POSFly ordering) and TixFly booths
+        let closestMod: GameModuleId | null = null;
+        let closestFnb: FnbTenantSpec | null = null;
+        let closestDistSq = 4.9 * 4.9;
+
+        // Check F&B tenants first (player stands in front or behind tent)
+        let fnbBestDistSq = 3.55 * 3.55;
+        for (let i = 0; i < FNB_TENANTS.length; i++) {
+          const t = FNB_TENANTS[i];
+          const dx = camera.position.x - t.x;
+          const dz = camera.position.z - (t.z - 1.1);
+          const dSq = dx * dx + dz * dz;
+          if (dSq < fnbBestDistSq) {
+            fnbBestDistSq = dSq;
+            closestFnb = t;
+          }
+        }
+
+        if (stateSnap.simulationMode === 'tixfly') {
+          const activePlots = BIOMES[stateSnap.biomeId].plots;
+          for (let i = 0; i < activePlots.length; i++) {
+            const p = activePlots[i];
+            if (!stateSnap.placedModules.includes(p.moduleId)) continue;
+            const dx = camera.position.x - p.x;
+            const dz = camera.position.z - p.z;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < closestDistSq) {
+              closestDistSq = dSq;
+              closestMod = p.moduleId;
+            }
+          }
+        }
+
+        // If gate is still locked and player is standing near South Gate arch, prioritize gate scan prompt
+        if (!gateUnlockedRef.current && camera.position.z >= 15.6 && Math.abs(camera.position.x) < 5.2) {
+          closestMod = 'qrCheckin';
+          closestFnb = null;
+        } else if (closestFnb && (!closestMod || fnbBestDistSq < closestDistSq * 0.9)) {
+          closestMod = null;
+        } else {
+          closestFnb = null;
+        }
+
+        if (closestMod !== nearbyModuleRef.current) {
+          nearbyModuleRef.current = closestMod;
+          setNearbyModuleId(closestMod);
+        }
+        if ((closestFnb?.id ?? null) !== (nearbyFnbRef.current?.id ?? null)) {
+          nearbyFnbRef.current = closestFnb;
+          setNearbyFnbTenant(closestFnb);
         }
 
         _lookTarget.set(
@@ -1613,7 +2145,7 @@ export function EventWorldGame() {
         }
 
         sunLight.color.copy(_daySun).lerp(_nightMoon, nm);
-        sunLight.intensity = THREE.MathUtils.lerp(bCfg.sunIntensity, 0.36, nm);
+        sunLight.intensity = THREE.MathUtils.lerp(bCfg.sunIntensity * 1.06, 0.38, nm);
         sunLight.position.set(
           THREE.MathUtils.lerp(-26, -16, nm),
           THREE.MathUtils.lerp(13.5, 24, nm),
@@ -1622,34 +2154,42 @@ export function EventWorldGame() {
 
         hemiLight.color.copy(_dayHemiSky).lerp(_nightHemiSky, nm);
         hemiLight.groundColor.copy(_dayHemiGnd).lerp(_nightHemiGnd, nm);
-        hemiLight.intensity = THREE.MathUtils.lerp(0.62, 0.36, nm);
+        hemiLight.intensity = THREE.MathUtils.lerp(0.78, 0.38, nm);
 
         rimLight.color.copy(_soreRim).lerp(_nightRim, nm);
-        rimLight.intensity = THREE.MathUtils.lerp(0.78, 0.44, nm);
-        scene.environmentIntensity = THREE.MathUtils.lerp(0.42, 0.22, nm);
-        renderer.toneMappingExposure = THREE.MathUtils.lerp(0.98, 1.1, nm);
+        rimLight.intensity = THREE.MathUtils.lerp(0.74, 0.48, nm);
+        scene.environmentIntensity = THREE.MathUtils.lerp(0.44, 0.26, nm);
+        renderer.toneMappingExposure = THREE.MathUtils.lerp(0.96, 1.09, nm);
+        skyDome.uniforms.uNightMix.value = nm;
 
-        const spotWaveL = 0.5 + 0.5 * Math.sin(elapsed * 0.28);
-        const spotWaveR = 0.5 + 0.5 * Math.sin(elapsed * 0.24 + 2.1);
-        istoraSpotLeft.intensity = nm * (58 + 14 * Math.sin(elapsed * 0.6));
-        istoraSpotLeft.color.copy(_spotColorL1).lerp(_spotColorL2, spotWaveL);
-        istoraSpotLeft.target.position.set(
-          Math.sin(elapsed * 0.32) * 7.2,
-          0.42,
-          1.5 + Math.cos(elapsed * 0.24) * 5.8,
-        );
-        istoraSpotLeft.target.updateMatrixWorld();
+        const nightActive = nm > 0.003;
+        if (nightActive) {
+          const spotWaveL = 0.5 + 0.5 * Math.sin(elapsed * 0.28);
+          const spotWaveR = 0.5 + 0.5 * Math.sin(elapsed * 0.24 + 2.1);
+          istoraSpotLeft.intensity = nm * (58 + 14 * Math.sin(elapsed * 0.6));
+          istoraSpotLeft.color.copy(_spotColorL1).lerp(_spotColorL2, spotWaveL);
+          istoraSpotLeft.target.position.set(
+            Math.sin(elapsed * 0.32) * 7.2,
+            0.42,
+            1.5 + Math.cos(elapsed * 0.24) * 5.8,
+          );
+          istoraSpotLeft.target.updateMatrixWorld();
 
-        istoraSpotRight.intensity = nm * (56 + 14 * Math.cos(elapsed * 0.55));
-        istoraSpotRight.color.copy(_spotColorR1).lerp(_spotColorR2, spotWaveR);
-        istoraSpotRight.target.position.set(
-          Math.sin(elapsed * 0.29 + 2.6) * 7.2,
-          0.42,
-          1.8 + Math.sin(elapsed * 0.22 + 1.2) * 5.4,
-        );
-        istoraSpotRight.target.updateMatrixWorld();
+          istoraSpotRight.intensity = nm * (56 + 14 * Math.cos(elapsed * 0.55));
+          istoraSpotRight.color.copy(_spotColorR1).lerp(_spotColorR2, spotWaveR);
+          istoraSpotRight.target.position.set(
+            Math.sin(elapsed * 0.29 + 2.6) * 7.2,
+            0.42,
+            1.8 + Math.sin(elapsed * 0.22 + 1.2) * 5.4,
+          );
+          istoraSpotRight.target.updateMatrixWorld();
+        } else if (lastNightWasActive) {
+          istoraSpotLeft.intensity = 0;
+          istoraSpotRight.intensity = 0;
+        }
 
         if (anim) {
+          // 1. Always-active Cinematic Stage Volumetric Spotlights (subtle atmospheric haze by day, dramatic concert beams at night!)
           for (let i = 0; i < anim.beamFixtures.length; i++) {
             const f = anim.beamFixtures[i];
             const t = elapsed * f.sweepSpeed + f.phase;
@@ -1659,36 +2199,91 @@ export function EventWorldGame() {
             const cMix = 0.5 + 0.5 * Math.sin(elapsed * 0.25 + f.phase);
             _tmpCol.copy(f.colorA).lerp(f.colorB, cMix);
             f.beamUniforms.uColor.value.copy(_tmpCol);
+            f.beamUniforms.uTime.value = elapsed;
             const breathe = 0.88 + 0.12 * Math.sin(elapsed * 0.7 + f.phase);
-            f.beamUniforms.uOpacity.value = nm * f.maxOpacity * breathe;
+            // Soft visible volumetric shaft even during golden-hour daytime (0.28x), booming at night (1.42x)
+            const timeScale = THREE.MathUtils.lerp(0.28, 1.42, nm);
+            f.beamUniforms.uOpacity.value = timeScale * f.maxOpacity * breathe;
+
+            for (let c = 0; c < f.pivot.children.length; c++) {
+              const child = f.pivot.children[c];
+              if (child instanceof THREE.Mesh && child.material instanceof THREE.ShaderMaterial) {
+                child.visible = true;
+              }
+            }
 
             f.lensMat.color.copy(_tmpCol);
             f.lensMat.emissive.copy(_tmpCol);
-            f.lensMat.emissiveIntensity = THREE.MathUtils.lerp(0.65, 2.8, nm);
+            f.lensMat.emissiveIntensity = THREE.MathUtils.lerp(0.85, 3.0, nm);
           }
 
-          for (let i = 0; i < anim.nightPointLights.length; i++) {
-            const pl = anim.nightPointLights[i];
-            const pulse = 0.86 + 0.14 * Math.sin(elapsed * 0.9 + pl.phase);
-            pl.light.intensity = nm * pl.maxIntensity * pulse;
-            if (pl.altColor) {
-              const cm = 0.5 + 0.5 * Math.sin(elapsed * 0.22 + pl.phase);
-              pl.light.color.copy(pl.baseColor).lerp(pl.altColor, cm);
+          // 2. Atmospheric Volumetric Sunbeams (Golden-Hour God Rays -> Night Moonlight/Concert Haze Shafts)
+          const isIndoorBiome = stateSnap.biomeId === 'indoor';
+          _tmpCol
+            .copy(isIndoorBiome ? _volIndoorDayCol : _volDaySunCol)
+            .lerp(isIndoorBiome ? _volIndoorNightCol : _volNightMoonCol, nm);
+          for (let i = 0; i < anim.volumetricShafts.length; i++) {
+            const sh = anim.volumetricShafts[i];
+            sh.uniforms.uTime.value = elapsed;
+            sh.uniforms.uColor.value.copy(_tmpCol);
+            const targetOp = THREE.MathUtils.lerp(sh.dayOpacity, sh.nightOpacity, nm);
+            const sway = 0.84 + 0.16 * Math.sin(elapsed * 0.42 + sh.phase);
+            sh.uniforms.uOpacity.value = targetOp * sway;
+          }
+
+          // 3. Illuminated Volumetric Dust Motes drifting through sunbeams & stage spotlights
+          const vDust = anim.volumetricDust;
+          const dPosAttr = vDust.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+          const dArr = dPosAttr.array as Float32Array;
+          const dBase = vDust.basePositions;
+          const dPhases = vDust.phases;
+          for (let i = 0; i < dPhases.length; i++) {
+            const idx3 = i * 3;
+            const ph = dPhases[i];
+            dArr[idx3] = dBase[idx3] + Math.sin(elapsed * 0.35 + ph) * 0.55;
+            dArr[idx3 + 1] = dBase[idx3 + 1] + Math.sin(elapsed * 0.48 + ph * 1.4) * 0.42;
+            dArr[idx3 + 2] = dBase[idx3 + 2] + Math.cos(elapsed * 0.31 + ph) * 0.55;
+          }
+          dPosAttr.needsUpdate = true;
+          vDust.material.color.copy(_dustDayCol).lerp(_dustNightCol, nm);
+          vDust.material.opacity =
+            THREE.MathUtils.lerp(vDust.dayOpacity, vDust.nightOpacity, nm) *
+            (0.86 + 0.14 * Math.sin(elapsed * 0.85));
+
+          if (nightActive) {
+            for (let i = 0; i < anim.nightPointLights.length; i++) {
+              const pl = anim.nightPointLights[i];
+              const pulse = 0.86 + 0.14 * Math.sin(elapsed * 0.9 + pl.phase);
+              pl.light.intensity = nm * pl.maxIntensity * pulse;
+              if (pl.altColor) {
+                const cm = 0.5 + 0.5 * Math.sin(elapsed * 0.22 + pl.phase);
+                pl.light.color.copy(pl.baseColor).lerp(pl.altColor, cm);
+              }
+            }
+          } else if (lastNightWasActive) {
+            for (let i = 0; i < anim.nightPointLights.length; i++) {
+              anim.nightPointLights[i].light.intensity = 0;
             }
           }
 
-          for (let i = 0; i < anim.nightGlows.length; i++) {
-            const ng = anim.nightGlows[i];
-            ng.mat.emissiveIntensity = THREE.MathUtils.lerp(ng.dayEmissive, ng.nightEmissive, nm);
+          if (nightActive || lastNightWasActive) {
+            for (let i = 0; i < anim.nightGlows.length; i++) {
+              const ng = anim.nightGlows[i];
+              ng.mat.emissiveIntensity = THREE.MathUtils.lerp(ng.dayEmissive, ng.nightEmissive, nm);
+            }
           }
 
           if (anim.starField) {
-            const sm = anim.starField.material as THREE.PointsMaterial;
-            sm.opacity = nm * (0.78 + 0.14 * Math.sin(elapsed * 1.1));
-            anim.starField.rotation.y = elapsed * 0.008;
+            const showStars = nm > 0.01;
+            anim.starField.visible = showStars;
+            if (showStars) {
+              const sm = anim.starField.material as THREE.PointsMaterial;
+              sm.opacity = nm * (0.78 + 0.14 * Math.sin(elapsed * 1.1));
+              anim.starField.rotation.y = elapsed * 0.008;
+            }
           }
 
-          if (anim.sunsetSun) {
+          if (anim.sunsetSun && (nightActive || lastNightWasActive)) {
             const sunVis = Math.max(0, 1 - nm * 1.35);
             anim.sunsetSun.visible = sunVis > 0.01;
             anim.sunsetSun.position.y = THREE.MathUtils.lerp(11.5, -5.5, nm);
@@ -1701,11 +2296,13 @@ export function EventWorldGame() {
             }
           }
         }
+        lastNightWasActive = nightActive;
       } else {
         istoraSpotLeft.intensity = 0;
         istoraSpotRight.intensity = 0;
-        scene.environmentIntensity = 0.42;
+        scene.environmentIntensity = 0.46;
         renderer.toneMappingExposure = 0.96;
+        skyDome.uniforms.uNightMix.value = 0;
       }
 
       if (ssaoPipeline) {
@@ -1714,16 +2311,60 @@ export function EventWorldGame() {
         renderer.render(scene, camera);
       }
 
+      if (!isTabVisible || !isInViewport) {
+        loopRunning = false;
+        return;
+      }
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
     }
 
-    tick();
+    const startLoopIfActive = () => {
+      if (disposed || loopRunning || !isTabVisible || !isInViewport) return;
+      loopRunning = true;
+      clock.getDelta();
+      lastTickNow = performance.now();
+      tick();
+    };
+
+    const stopLoop = () => {
+      loopRunning = false;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+    };
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isTabVisible && isInViewport) {
+        startLoopIfActive();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        isInViewport = entry.isIntersecting;
+        if (isInViewport && isTabVisible) {
+          startLoopIfActive();
+        } else {
+          stopLoop();
+        }
+      },
+      { threshold: 0.01 },
+    );
+    intersectionObserver.observe(container);
+
+    startLoopIfActive();
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(frameId);
-      clearTimeout(frameId);
+      stopLoop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      intersectionObserver.disconnect();
       resizeObserver.disconnect();
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
@@ -1743,6 +2384,11 @@ export function EventWorldGame() {
       for (const [, inst] of handlesObj.activeModules) {
         disposeResourceSet(inst.disposables);
       }
+      disposeResourceSet({
+        geometries: skyTracker.geometries,
+        materials: skyTracker.materials,
+        textures: skyTracker.textures,
+      });
       envTex.dispose();
       renderer.dispose();
       if (canvas.parentElement === container) {
@@ -1750,7 +2396,30 @@ export function EventWorldGame() {
       }
       threeHandlesRef.current = null;
     };
-  }, [langId, positionPopupAboveBooth, rebuildBiomeInScene, rebuildJabodetabekMap, syncPlacedModulesToScene]);
+  }, [langId, positionPopupAboveBooth, rebuildBiomeInScene, rebuildJabodetabekMap]);
+
+  // Keep twin flanking 3D leaderboard screens synced live with Firestore & Google auth state
+  useEffect(() => {
+    const h = threeHandlesRef.current;
+    if (!h?.worldAnim?.leaderboardScreens) return;
+    h.worldAnim.leaderboardScreens.update({
+      spenderRows: spenderBoard,
+      pointsRows: pointsBoard,
+      currentUid: liveUser?.uid ?? null,
+      isSignedIn: Boolean(liveUser && liveUser.emailVerified),
+      langId,
+    });
+  }, [spenderBoard, pointsBoard, liveUser, langId, selectedBiome, eventType, viewMode]);
+
+  // Clear nearby prompts whenever exiting walk mode
+  useEffect(() => {
+    if (!walkMode) {
+      nearbyModuleRef.current = null;
+      nearbyFnbRef.current = null;
+      setNearbyModuleId(null);
+      setNearbyFnbTenant(null);
+    }
+  }, [walkMode]);
 
   const toggleModuleInEcosystem = (moduleId: GameModuleId) => {
     if (!isModuleAllowedForEventType(moduleId, eventType)) return;
@@ -1788,8 +2457,8 @@ export function EventWorldGame() {
     setPlacedModules(getModuleIdsForEventType(eventType));
     setHoveredModuleId(null);
     setPinnedModuleId(null);
-    setShowMetricsPopover(false);
     setShowImpactModal(false);
+    setControlsCollapsed(true);
     setTimeOfDay('day');
     setWalkMode(false);
     setViewMode('arena');
@@ -1801,7 +2470,6 @@ export function EventWorldGame() {
     setHoveredModuleId(null);
     setPinnedModuleId(null);
     setShowImpactModal(false);
-    setShowMetricsPopover(false);
     setViewMode('map');
     playProceduralChime(soundEnabled, 'pin');
   };
@@ -2169,7 +2837,7 @@ export function EventWorldGame() {
       />
       <section
         ref={arenaSectionRef}
-        aria-label="TixFly 3D LEGO Ecosystem Simulator"
+        aria-label="TixFly 3D Voxel Ecosystem Simulator"
         className={`overflow-hidden bg-[#0C4C80] transition-[border-radius,transform] duration-300 ease-out ${
           isFullscreen
             ? nativeFsActiveRef.current
@@ -2484,44 +3152,22 @@ export function EventWorldGame() {
       {/* =================================================================== */}
       {viewMode === 'arena' && (
         <>
-          {/* TOP BAR: Compact Venue Switcher (Left) + Ecosystem vs Manual Switcher & Metrics (Right) */}
-          <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start justify-between gap-2 sm:inset-x-4 sm:top-4">
-            {/* Top Left Control Pill */}
-            <div className="pointer-events-auto flex h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-2 text-ink shadow-md">
+          {/* SLIM TOP BAR: Venue Switcher (Left) + Unified Login/Ticket, Mode, Report, Fullscreen (Right) */}
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex items-center justify-between gap-2 sm:inset-x-4 sm:top-4">
+            {/* Left Slim Pill */}
+            <div className="pointer-events-auto flex h-9 items-center gap-1 rounded-full border border-border/80 bg-surface/92 px-1.5 text-ink shadow-md backdrop-blur-md">
               <button
                 type="button"
                 onClick={returnToJabodetabekMap}
                 className="inline-flex h-7 items-center gap-1 rounded-full bg-surface2 px-2.5 text-[11px] font-bold text-ink transition-colors hover:bg-brand hover:text-white whitespace-nowrap shrink-0"
               >
                 <MapPin className="h-3 w-3" aria-hidden="true" />
-                <span>{isId ? 'Venue' : 'Venues'}</span>
+                <span>{isId ? 'Peta' : 'Map'}</span>
               </button>
 
-              <span className="max-w-[120px] truncate px-1 text-xs font-extrabold text-ink sm:max-w-[165px]">
+              <span className="max-w-[115px] truncate px-1.5 text-xs font-extrabold text-ink sm:max-w-[165px]">
                 {activeRegionMeta.areaLabel}
               </span>
-
-              <span title={biome.signalStatus[langId]} className="inline-flex shrink-0 items-center">
-                {biome.signalLevel === 'blank' ? (
-                  <WifiOff className="h-3 w-3 text-red-500" aria-hidden="true" />
-                ) : biome.signalLevel === 'weak' ? (
-                  <SignalLow className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                ) : (
-                  <Signal className="h-3 w-3 text-emerald-500" aria-hidden="true" />
-                )}
-              </span>
-
-              <span className="h-4 w-px bg-border" aria-hidden="true" />
-
-              <button
-                type="button"
-                onClick={() => setShowEventTypePicker(true)}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-bold text-brand transition-colors hover:bg-brand/12 dark:text-lime whitespace-nowrap shrink-0"
-              >
-                {renderEventTypeIcon(eventType, 'h-3 w-3')}
-                <span className="hidden sm:inline">{activeEventType.shortName[langId]}</span>
-                <ChevronDown className="h-3 w-3 opacity-70" aria-hidden="true" />
-              </button>
 
               <button
                 type="button"
@@ -2541,25 +3187,51 @@ export function EventWorldGame() {
               </button>
             </div>
 
-            {/* Top Center-Right: Before / After Mode Toggle + Measurable Score Pill */}
-            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
-              <div className="flex h-10 items-center rounded-full border border-border bg-surface p-1 shadow-md">
+            {/* Right Slim Cluster */}
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              {/* Single Unified Auth / Ticket Pill */}
+              {liveUser && liveUser.emailVerified ? (
+                <button
+                  type="button"
+                  onClick={() => setShowMyTicketModal(true)}
+                  title={isId ? 'Lihat Tiket QR & Poin' : 'View QR Ticket & Points'}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-extrabold shadow-md backdrop-blur-md transition whitespace-nowrap ${
+                    gateUnlocked
+                      ? 'border-emerald-400/50 bg-[#121024]/90 text-emerald-300 hover:bg-[#191633]'
+                      : 'border-[#B6F51B]/60 bg-[#121024]/90 text-[#D9FF7A] hover:bg-[#191633]'
+                  }`}
+                >
+                  <Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {(myPoints?.gamificationPoints ?? 0).toLocaleString('id-ID')}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openLoginModal()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border/80 bg-surface/92 px-3 text-[11px] font-extrabold text-ink shadow-md backdrop-blur-md transition hover:border-brand hover:text-brand dark:hover:text-lime whitespace-nowrap"
+                >
+                  <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{isId ? 'Login' : 'Sign In'}</span>
+                </button>
+              )}
+
+              {/* Compact Mode Switch */}
+              <div className="hidden h-9 items-center rounded-full border border-border/80 bg-surface/92 p-0.5 shadow-md backdrop-blur-md sm:flex">
                 <button
                   type="button"
                   onClick={() => {
                     setSimulationMode('tixfly');
                     playProceduralChime(soundEnabled, 'solve');
                   }}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                  className={`inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
                     simulationMode === 'tixfly'
                       ? 'bg-brand text-white'
                       : 'text-muted hover:text-ink'
                   }`}
                 >
-                  <Sparkles className="h-3 w-3 text-lime" aria-hidden="true" />
-                  <span>
-                    {isId ? `Pakai TixFly (${placedModules.length})` : `TixFly Active (${placedModules.length})`}
-                  </span>
+                  TixFly
                 </button>
                 <button
                   type="button"
@@ -2569,197 +3241,78 @@ export function EventWorldGame() {
                     setPinnedModuleId(null);
                     playProceduralChime(soundEnabled, 'remove');
                   }}
-                  className={`inline-flex h-8 items-center rounded-full px-3 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                  className={`inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
                     simulationMode === 'manual'
                       ? 'bg-red-600 text-white'
                       : 'text-muted hover:text-ink'
                   }`}
                 >
-                  <span>{isId ? 'Tanpa TixFly' : 'No TixFly'}</span>
+                  Manual
                 </button>
               </div>
 
-              {/* Measurable Quick Telemetry Dropdown */}
-              <div className="relative flex flex-col items-end">
-                <button
-                  type="button"
-                  onClick={() => setShowMetricsPopover((v) => !v)}
-                  className="flex h-10 items-center gap-2.5 rounded-full border border-border bg-surface px-3.5 text-ink shadow-md transition-colors hover:border-brand/60 whitespace-nowrap"
-                >
-                  <Gauge
-                    className={`h-3.5 w-3.5 ${
-                      simulationMode === 'tixfly' ? 'text-brand dark:text-lime' : 'text-red-500'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="text-xs font-extrabold tabular-nums text-ink">
-                    {ecosystemImpact.gateSecondsPerPax}s/pax
-                  </span>
-                  <span className="h-4 w-px bg-border" aria-hidden="true" />
-                  <span
-                    className={`text-xs font-extrabold tabular-nums ${
-                      simulationMode === 'tixfly'
-                        ? 'text-emerald-600 dark:text-lime'
-                        : 'text-red-500'
-                    }`}
-                  >
-                    {ecosystemImpact.overallEfficiencyPct}%
-                  </span>
-                  <ChevronDown
-                    className={`h-3 w-3 text-muted transition-transform ${showMetricsPopover ? 'rotate-180' : ''}`}
-                    aria-hidden="true"
-                  />
-                </button>
-
-                {showMetricsPopover && (
-                  <div className="mt-2 w-[300px] rounded-[18px] border border-border bg-surface p-4 text-ink shadow-xl">
-                    <div className="flex items-center justify-between border-b border-border pb-2">
-                      <span className="text-xs font-extrabold text-ink">
-                        {simulationMode === 'tixfly'
-                          ? isId
-                            ? 'Dampak Terukur Ekosistem'
-                            : 'Measurable Ecosystem Impact'
-                          : isId
-                            ? 'Kondisi Operasional Manual'
-                            : 'Manual Ops Baseline'}
-                      </span>
-                      <span className="text-[11px] font-bold tabular-nums text-brand dark:text-lime">
-                        {targetAttendees.toLocaleString('id-ID')} pax
-                      </span>
-                    </div>
-
-                    <div className="mt-3 space-y-2.5 text-xs tabular-nums">
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted">
-                          {isId ? 'Omzet F&B & Merch' : 'F&B & Merch GMV'}
-                        </span>
-                        <span className="font-extrabold text-ink">
-                          {formatShortIDR(ecosystemImpact.projectedFnbMerchGross)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted">
-                          {isId ? 'Kebocoran Dicegah' : 'Leakage Prevented'}
-                        </span>
-                        <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                          {formatShortIDR(ecosystemImpact.leakagePreventedAmount)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted">
-                          {isId ? 'Habis Antre Gate' : 'Peak Gate Clear'}
-                        </span>
-                        <span className="font-extrabold text-ink">
-                          {ecosystemImpact.gateClearanceMinutes} {isId ? 'mnt' : 'min'} (
-                          {ecosystemImpact.gateSecondsPerPax}s/pax)
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted">
-                          {isId ? 'Kenaikan Trafik Sponsor' : 'Sponsor Lift'}
-                        </span>
-                        <span className="font-extrabold text-brand dark:text-lime">
-                          +{ecosystemImpact.sponsorLiftPct}%
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted">
-                          {isId ? 'Settlement EO' : 'EO Settlement'}
-                        </span>
-                        <span className="font-extrabold text-ink">
-                          {ecosystemImpact.settlementTimeLabel}
-                        </span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMetricsPopover(false);
-                        setShowImpactModal(true);
-                      }}
-                      className="mt-3.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-brand text-xs font-extrabold text-white transition-opacity hover:opacity-90"
-                    >
-                      <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{isId ? 'Bandingkan Before vs After' : 'Compare Before vs After'}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Top-Right Executive Summary Report Dashboard Trigger */}
+              {/* Compact Leaderboard & History Button */}
               <button
                 type="button"
                 onClick={() => {
-                  setShowMetricsPopover(false);
+                  setShowLeaderboardModal(true);
+                  playProceduralChime(soundEnabled, 'pin');
+                }}
+                title={isId ? 'Leaderboard & Riwayat' : 'Leaderboard & History'}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/80 bg-surface/92 text-ink shadow-md backdrop-blur-md transition hover:border-brand hover:text-brand dark:hover:text-lime shrink-0"
+              >
+                <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+              </button>
+
+              {/* Report Summary Button */}
+              <button
+                type="button"
+                onClick={() => {
                   setShowReportSummaryModal(true);
                   playProceduralChime(soundEnabled, 'pin');
                 }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-brand/60 bg-brand px-3.5 text-xs font-extrabold text-white shadow-md transition-opacity hover:opacity-95 whitespace-nowrap"
+                title={isId ? 'Rekap Report' : 'Report Summary'}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3 text-[11px] font-extrabold text-white shadow-md transition-opacity hover:opacity-95 whitespace-nowrap"
               >
                 <FileBarChart2 className="h-3.5 w-3.5 text-lime" aria-hidden="true" />
-                <span>{isId ? 'Rekap Report' : 'Report Summary'}</span>
+                <span className="hidden md:inline">{isId ? 'Report' : 'Report'}</span>
               </button>
 
-              {/* Seamless Fullscreen Toggle */}
+              {/* Fullscreen Toggle */}
               <button
                 type="button"
                 onClick={toggleFullscreen}
                 aria-label={isFullscreen ? (isId ? 'Keluar Full Screen' : 'Exit Full Screen') : isId ? 'Mode Full Screen' : 'Full Screen'}
                 aria-pressed={isFullscreen}
                 title={isFullscreen ? (isId ? 'Keluar Full Screen (Esc)' : 'Exit Full Screen (Esc)') : isId ? 'Layar Penuh' : 'Full Screen'}
-                className={`inline-flex h-10 w-10 items-center justify-center rounded-full border shadow-md transition-all shrink-0 ${
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-all shrink-0 ${
                   isFullscreen
                     ? 'border-lime/70 bg-brand text-lime hover:opacity-95'
-                    : 'border-border bg-surface text-ink hover:border-brand hover:text-brand dark:hover:text-lime'
+                    : 'border-border/80 bg-surface/92 text-ink hover:border-brand hover:text-brand dark:hover:text-lime'
                 }`}
               >
                 {isFullscreen ? (
-                  <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                  <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 ) : (
-                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
               </button>
             </div>
           </div>
 
-          {/* HELPFUL GUIDANCE CHIP WHEN NO STATION HOVERED YET */}
-          {simulationMode === 'tixfly' && !inspectedModuleId && showHintBanner && (
-            <div className="pointer-events-none absolute left-1/2 top-[62px] z-10 -translate-x-1/2">
-              <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-brand/45 bg-surface px-4 py-1.5 text-xs font-bold text-ink shadow-md">
-                <Eye className="h-3.5 w-3.5 text-brand dark:text-lime" aria-hidden="true" />
-                <span>
-                  {isId
-                    ? 'Arahkan kursor (hover) atau klik bangunan 3D untuk melihat cara kerja & transaksi pengunjung di lapangan'
-                    : 'Hover or click any 3D LEGO station to inspect live visitor transactions & field impact'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowHintBanner(false)}
-                  aria-label="Dismiss tip"
-                  className="text-muted hover:text-ink"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* MANUAL MODE COMPARISON BANNER WHEN TOGGLED OFF */}
+          {/* MANUAL MODE COMPARISON BANNER (ONLY WHEN TOGGLED OFF) */}
           {simulationMode === 'manual' && (
-            <div className="pointer-events-none absolute left-1/2 top-[62px] z-10 -translate-x-1/2">
-              <div className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-full border border-red-500/45 bg-surface px-4 py-1.5 text-xs font-bold text-ink shadow-lg">
+            <div className="pointer-events-none absolute left-1/2 top-[56px] z-10 -translate-x-1/2">
+              <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-red-500/45 bg-surface/95 px-3.5 py-1 text-[11px] font-bold text-ink shadow-lg backdrop-blur-md whitespace-nowrap">
                 <span className="text-red-600 dark:text-red-400">
-                  {isId
-                    ? `Mode Tanpa TixFly: Gate 18 dtk/orang (${ecosystemImpact.gateClearanceMinutes} mnt antri), potensi bocor ${formatShortIDR(manualBaseline.projectedFnbMerchGross * 0.1)}, rekap H+5`
-                    : `No TixFly Mode: 18s/guest entry (${ecosystemImpact.gateClearanceMinutes}m queue), higher cash leak, H+5 manual recon`}
+                  {isId ? 'Mode Manual (Tanpa TixFly)' : 'Manual Mode (No TixFly)'}
                 </span>
                 <button
                   type="button"
                   onClick={() => setSimulationMode('tixfly')}
-                  className="rounded-full bg-lime px-3 py-0.5 text-[11px] font-extrabold text-black"
+                  className="rounded-full bg-lime px-2.5 py-0.5 text-[10px] font-extrabold text-black"
                 >
-                  {isId ? 'Aktifkan Ekosistem' : 'Enable TixFly'}
+                  {isId ? 'Aktifkan' : 'Enable'}
                 </button>
               </div>
             </div>
@@ -2994,146 +3547,173 @@ export function EventWorldGame() {
                   <span>{isId ? 'Detail Produk' : 'Product Spec'}</span>
                   <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => focusCameraOnZone(inspectedModuleMeta.id)}
-                  className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-surface2 px-2 text-[10px] font-bold text-ink hover:border-brand"
-                >
-                  <Eye className="h-2.5 w-2.5" aria-hidden="true" />
-                  <span>{isId ? 'Zoom Booth' : 'Focus Booth'}</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setLiveGameModuleId(inspectedModuleMeta.id)}
+                    className="inline-flex h-6 items-center gap-1 rounded-full bg-lime px-2.5 text-[10px] font-black text-black hover:brightness-105"
+                  >
+                    {liveUser && liveUser.emailVerified ? (
+                      <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                    ) : (
+                      <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                    )}
+                    <span>{isId ? 'Mainkan' : 'Play Live'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => focusCameraOnZone(inspectedModuleMeta.id)}
+                    className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-surface2 px-2 text-[10px] font-bold text-ink hover:border-brand"
+                  >
+                    <Eye className="h-2.5 w-2.5" aria-hidden="true" />
+                    <span>{isId ? 'Zoom' : 'Focus'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}
 
           {/* ================================================================= */}
-          {/* BOTTOM ECOSYSTEM EXPLORER DOCK (COLLAPSIBLE!)                    */}
+          {/* SIMPLIFIED BOTTOM BAR + COLLAPSIBLE ECOSYSTEM DRAWER              */}
           {/* ================================================================= */}
-          <div
-            className={`pointer-events-none absolute inset-x-0 bottom-3 z-10 flex flex-col items-center px-3 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-              controlsCollapsed ? 'translate-y-[calc(100%-34px)]' : 'translate-y-0'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setControlsCollapsed((v) => !v)}
-              aria-label={controlsCollapsed ? 'Show ecosystem dock' : 'Hide ecosystem dock'}
-              className="pointer-events-auto mb-1.5 inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-[11px] font-bold text-ink shadow-md hover:border-brand"
-            >
-              {controlsCollapsed ? (
-                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>
-                {controlsCollapsed
-                  ? isId
-                    ? `Ekosistem TixFly (${placedModules.length}/${availableModuleIds.length} Fitur)`
-                    : `TixFly Ecosystem (${placedModules.length}/${availableModuleIds.length} Features)`
-                  : isId
-                    ? 'Sembunyikan Panel Fitur'
-                    : 'Minimize Controls'}
-              </span>
-            </button>
-
-            <div className="pointer-events-auto w-full max-w-[1060px] rounded-[20px] border border-border bg-surface p-3 text-ink shadow-[0_20px_50px_-14px_rgba(0,0,0,0.45)]">
-              {/* Row 1: Category tabs + presets + utilities + Measurable Impact CTA */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1">
-                  {MODULE_CATEGORY_TABS.map((tab) => {
-                    const tabMods = availableModules.filter((m) => m.tab === tab.id);
-                    const activeInTab = tabMods.filter((m) => placedModules.includes(m.id)).length;
-                    const active = activeModuleTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setActiveModuleTab(tab.id)}
-                        className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-brand text-white'
-                            : 'text-muted hover:bg-surface2 hover:text-ink'
-                        }`}
-                      >
-                        <span>{tab.label[langId]}</span>
-                        <span className={`text-[10px] tabular-nums ${active ? 'text-lime' : 'opacity-70'}`}>
-                          {activeInTab}/{tabMods.length}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={
-                      placedModules.length === availableModuleIds.length
-                        ? applyCategoryPriorityModules
-                        : applyAllEcosystem
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center px-3">
+            {/* Walk Mode Proximity Interaction Prompt — stacked cleanly above bottom bar */}
+            {viewMode === 'arena' &&
+              walkMode &&
+              (nearbyFnbTenant || nearbyModuleId) &&
+              !liveGameModuleId &&
+              !activeFnbTenant &&
+              !showMyTicketModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (nearbyFnbTenant) {
+                      setLiveGameModuleId(null);
+                      setActiveFnbTenant(nearbyFnbTenant);
+                    } else if (nearbyModuleId) {
+                      setActiveFnbTenant(null);
+                      setLiveGameModuleId(nearbyModuleId);
                     }
-                    className="inline-flex h-7 items-center rounded-full border border-border bg-surface2 px-2.5 text-[10px] font-bold text-ink hover:border-brand whitespace-nowrap"
-                  >
-                    {placedModules.length === availableModuleIds.length
+                  }}
+                  className="pointer-events-auto mb-2 inline-flex items-center gap-2.5 rounded-full border border-[#B6F51B]/75 bg-[#121024]/95 px-5 py-2.5 text-sm font-black text-white shadow-[0_10px_30px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:scale-[1.03]"
+                >
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#B6F51B] text-xs font-black text-[#0F0D24]">
+                    E
+                  </span>
+                  <span>
+                    {nearbyFnbTenant
                       ? isId
-                        ? 'Filter Prioritas'
-                        : 'Priority Only'
-                      : isId
-                        ? `Aktifkan Semua (${availableModuleIds.length})`
-                        : `Enable All (${availableModuleIds.length})`}
-                  </button>
+                        ? `Order di ${nearbyFnbTenant.name} (POSFly)`
+                        : `Order at ${nearbyFnbTenant.name} (POSFly)`
+                      : nearbyModuleId === 'qrCheckin' && !gateUnlocked
+                        ? isId
+                          ? 'Tampilkan Tiket QR Gate'
+                          : 'Show Gate QR Ticket'
+                        : liveUser && liveUser.emailVerified
+                          ? isId
+                            ? `Mainkan ${GAME_MODULES[nearbyModuleId!].shortName}`
+                            : `Play ${GAME_MODULES[nearbyModuleId!].shortName}`
+                          : isId
+                            ? `Login · ${GAME_MODULES[nearbyModuleId!].shortName}`
+                            : `Sign In · ${GAME_MODULES[nearbyModuleId!].shortName}`}
+                  </span>
+                  {liveUser && liveUser.emailVerified ? (
+                    nearbyFnbTenant ? (
+                      <ShoppingBag className="h-4 w-4 text-[#FDBA74]" />
+                    ) : (
+                      <Sparkles className="h-4 w-4 text-[#B6F51B]" />
+                    )
+                  ) : (
+                    <Lock className="h-4 w-4 text-[#FDBA74]" />
+                  )}
+                </button>
+              )}
 
-                  <button
-                    type="button"
-                    onClick={() => setWalkMode((v) => !v)}
-                    title={walkMode ? 'Exit Walk Mode' : 'First-Person Walk (WASD)'}
-                    className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                      walkMode
-                        ? 'border-brand bg-brand text-white'
-                        : 'border-border bg-surface2 text-muted hover:text-ink'
-                    }`}
-                  >
-                    <Footprints className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSoundEnabled((v) => !v)}
-                    aria-label="Toggle audio"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface2 text-muted hover:text-ink"
-                  >
-                    {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetCameraToIso}
-                    aria-label="Reset camera view"
-                    title={isId ? 'Reset Kamera' : 'Reset Camera'}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface2 text-muted hover:text-brand"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </button>
+            {/* Collapsible Ecosystem Feature Drawer (Closed by Default) */}
+            <div
+              className={`mb-2 w-full max-w-[1060px] overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                controlsCollapsed
+                  ? 'pointer-events-none max-h-0 opacity-0'
+                  : 'pointer-events-auto max-h-[420px] opacity-100'
+              }`}
+            >
+              <div className="w-full rounded-[20px] border border-border bg-surface/95 p-3 text-ink shadow-[0_20px_50px_-14px_rgba(0,0,0,0.45)] backdrop-blur-md">
+                {/* Row 1: Category tabs + presets + Impact Report */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {MODULE_CATEGORY_TABS.map((tab) => {
+                      const tabMods = availableModules.filter((m) => m.tab === tab.id);
+                      const activeInTab = tabMods.filter((m) => placedModules.includes(m.id)).length;
+                      const active = activeModuleTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setActiveModuleTab(tab.id)}
+                          className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-brand text-white'
+                              : 'text-muted hover:bg-surface2 hover:text-ink'
+                          }`}
+                        >
+                          <span>{tab.label[langId]}</span>
+                          <span className={`text-[10px] tabular-nums ${active ? 'text-lime' : 'opacity-70'}`}>
+                            {activeInTab}/{tabMods.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowImpactModal(true)}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-full bg-lime px-3.5 text-[11px] font-extrabold text-black shadow-sm transition-transform hover:scale-[1.02] whitespace-nowrap shrink-0"
-                  >
-                    <BarChart3 className="h-3 w-3" aria-hidden="true" />
-                    <span>{isId ? 'Dampak Terukur' : 'Impact Report'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowEventTypePicker(true)}
+                      className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-surface2 px-2.5 text-[10px] font-bold text-ink hover:border-brand whitespace-nowrap"
+                    >
+                      {renderEventTypeIcon(eventType, 'h-3 w-3')}
+                      <span>{activeEventType.shortName[langId]}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={
+                        placedModules.length === availableModuleIds.length
+                          ? applyCategoryPriorityModules
+                          : applyAllEcosystem
+                      }
+                      className="inline-flex h-7 items-center rounded-full border border-border bg-surface2 px-2.5 text-[10px] font-bold text-ink hover:border-brand whitespace-nowrap"
+                    >
+                      {placedModules.length === availableModuleIds.length
+                        ? isId
+                          ? 'Filter Prioritas'
+                          : 'Priority Only'
+                        : isId
+                          ? `Aktifkan Semua (${availableModuleIds.length})`
+                          : `Enable All (${availableModuleIds.length})`}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowImpactModal(true)}
+                      className="inline-flex h-7 items-center gap-1.5 rounded-full bg-lime px-3 text-[11px] font-extrabold text-black shadow-sm transition-transform hover:scale-[1.02] whitespace-nowrap shrink-0"
+                    >
+                      <BarChart3 className="h-3 w-3" aria-hidden="true" />
+                      <span>{isId ? 'Dampak' : 'Impact'}</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {/* Row 2: Hoverable & Clickable Feature Chips (Hover = Field Preview, Click = Pin & Zoom, Check = Include/Exclude) */}
-              <div
-                className={`mt-2 grid gap-1.5 ${
-                  modulesInActiveTab.length === 5
-                    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
-                    : modulesInActiveTab.length === 4
-                      ? 'grid-cols-2 lg:grid-cols-4'
-                      : 'grid-cols-1 sm:grid-cols-3'
-                }`}
-              >
+                {/* Row 2: Hoverable & Clickable Feature Chips */}
+                <div
+                  className={`mt-2 grid gap-1.5 ${
+                    modulesInActiveTab.length === 5
+                      ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+                      : modulesInActiveTab.length === 4
+                        ? 'grid-cols-2 lg:grid-cols-4'
+                        : 'grid-cols-1 sm:grid-cols-3'
+                  }`}
+                >
                 {modulesInActiveTab.map((mod) => {
                   const isPlaced = placedModules.includes(mod.id);
                   const isInspected = inspectedModuleId === mod.id;
@@ -3206,6 +3786,68 @@ export function EventWorldGame() {
                   );
                 })}
               </div>
+            </div>
+            </div>
+
+            {/* Always-Visible Slim Bottom Control Bar */}
+            <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/80 bg-surface/92 p-1 text-ink shadow-lg backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setWalkMode((v) => !v)}
+                title={walkMode ? (isId ? 'Keluar Mode Jalan' : 'Exit Walk Mode') : isId ? 'Mode Jalan (WASD)' : 'Walk Mode (WASD)'}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                  walkMode
+                    ? 'bg-brand text-white'
+                    : 'text-ink hover:bg-surface2'
+                }`}
+              >
+                <Footprints className={`h-3.5 w-3.5 ${walkMode ? 'text-lime' : ''}`} aria-hidden="true" />
+                <span>{walkMode ? (isId ? 'Keluar Jalan' : 'Exit Walk') : isId ? 'Jalan' : 'Walk'}</span>
+              </button>
+
+              <span className="h-4 w-px bg-border" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={() => setControlsCollapsed((v) => !v)}
+                aria-label={controlsCollapsed ? 'Show ecosystem dock' : 'Hide ecosystem dock'}
+                className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  !controlsCollapsed
+                    ? 'bg-brand/15 text-brand dark:text-lime'
+                    : 'text-ink hover:bg-surface2'
+                }`}
+              >
+                {controlsCollapsed ? (
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {isId ? `Fitur (${placedModules.length})` : `Features (${placedModules.length})`}
+                </span>
+              </button>
+
+              <span className="h-4 w-px bg-border" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((v) => !v)}
+                aria-label="Toggle audio"
+                title={soundEnabled ? (isId ? 'Matikan Suara' : 'Mute Audio') : isId ? 'Aktifkan Suara' : 'Unmute Audio'}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface2 hover:text-ink"
+              >
+                {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={resetCameraToIso}
+                aria-label="Reset camera view"
+                title={isId ? 'Reset Kamera' : 'Reset Camera'}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface2 hover:text-brand dark:hover:text-lime"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
         </>
@@ -3396,6 +4038,61 @@ export function EventWorldGame() {
           focusCameraOnZone(modId);
         }}
         onLaunchCreateEvent={handleProceedToCreateEvent}
+      />
+
+      {/* Digital Live Event E-Ticket QR Modal */}
+      <MyTicketModal
+        isOpen={showMyTicketModal}
+        onClose={() => setShowMyTicketModal(false)}
+        user={liveUser}
+        gateUnlocked={gateUnlocked}
+        gatePass={gatePass}
+        gatePassLoading={gatePassLoading}
+        langId={langId}
+        onResetGatePass={handleResetGatePass}
+      />
+
+      {/* Interactive Live Event Booth & F&B Mini-Game Modal (Google-auth gated) */}
+      <LiveBoothMiniGameModal
+        moduleId={liveGameModuleId}
+        activeFnbTenant={activeFnbTenant}
+        isOpen={liveGameModuleId !== null || activeFnbTenant !== null}
+        onClose={() => {
+          setLiveGameModuleId(null);
+          setActiveFnbTenant(null);
+        }}
+        user={liveUser}
+        isSigningIn={isLiveSigningIn}
+        onSignInGoogle={signInWithGoogle}
+        langId={langId}
+        mySpender={mySpender}
+        myPoints={myPoints}
+        spenderBoard={spenderBoard}
+        pointsBoard={pointsBoard}
+        gateUnlocked={gateUnlocked}
+        gatePass={gatePass}
+        gatePassLoading={gatePassLoading}
+        onResetGatePass={handleResetGatePass}
+      />
+      {/* Mobile / Tablet Virtual Joystick (Walk Mode only) */}
+      {viewMode === 'arena' &&
+        walkMode &&
+        !liveGameModuleId &&
+        !activeFnbTenant &&
+        !showMyTicketModal &&
+        !showLeaderboardModal && (
+          <MobileWalkControls onKeysChange={handleMobileWalkKeys} />
+        )}
+
+      {/* Live Top 10 Leaderboard & Personal Activity History */}
+      <LiveLeaderboardDrawer
+        isOpen={showLeaderboardModal}
+        onClose={() => setShowLeaderboardModal(false)}
+        user={liveUser}
+        isId={isId}
+        spenderBoard={spenderBoard}
+        pointsBoard={pointsBoard}
+        onOpenLogin={() => openLoginModal()}
       />
       </section>
     </div>

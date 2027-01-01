@@ -102,7 +102,7 @@ export const INITIAL_EVENTS: EventItem[] = [
     feeResponsibility: 'buyer',
     activatedAddons: ['qrCheckin', 'multipleGates', 'posSystem', 'gamification', 'manPower'],
     addonQuantities: { manPower: 16 },
-    seatmapLayout: buildEmbeddedSeatmapFromPreset('istora', 'center', true),
+    seatmapLayout: buildEmbeddedSeatmapFromPreset('istora', 'center', false),
     description:
       'Three nights of genre-bending live performances across four open-air stages, pairing local headliners with immersive light architecture and curated culinary lanes.',
     highlights: [

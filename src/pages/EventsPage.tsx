@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EventCard } from '../components/EventCard';
+import { useEventPurchaseModal } from '../components/EventPurchaseModal';
 import { PillDropdown } from '../components/PillDropdown';
+import { ScrollReveal } from '../components/ScrollReveal';
 import { preloadImages } from '../components/SmoothImage';
 import { INDUSTRIES } from '../data/mockEvents';
 import { formatIDR } from '../data/pricingConfig';
@@ -29,9 +31,24 @@ type PriceRange = 'all' | 'under-200k' | '200k-400k' | 'above-400k';
 
 export function EventsPage() {
   const { isId } = useLanguage();
+  const { openEventPurchaseModal } = useEventPurchaseModal();
   const [searchParams, setSearchParams] = useSearchParams();
-  const events = useMemo(() => loadEvents(), []);
-  const myTickets = useMemo(() => loadTickets(), []);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+
+  useEffect(() => {
+    const onUpdated = () => setRefreshVersion((v) => v + 1);
+    window.addEventListener('tixfly-provisioned', onUpdated);
+    return () => window.removeEventListener('tixfly-provisioned', onUpdated);
+  }, []);
+
+  const events = useMemo(() => {
+    void refreshVersion;
+    return loadEvents();
+  }, [refreshVersion]);
+  const myTickets = useMemo(() => {
+    void refreshVersion;
+    return loadTickets();
+  }, [refreshVersion]);
 
   const initialCategory = searchParams.get('category') || 'all';
   const [search, setSearch] = useState(searchParams.get('q') || '');
@@ -194,7 +211,10 @@ export function EventsPage() {
 
         <div className="relative mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
           {activeBanner && (
-            <div
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.54, ease: [0.22, 1, 0.36, 1] }}
               onMouseEnter={() => setBannerPaused(true)}
               onMouseLeave={() => setBannerPaused(false)}
               className="group relative h-[260px] w-full overflow-hidden rounded-[22px] border border-white/15 bg-[#1C1642] shadow-[0_22px_50px_-18px_rgba(0,0,0,0.6)] sm:h-[330px] sm:rounded-[26px] lg:h-[390px]"
@@ -320,6 +340,13 @@ export function EventsPage() {
                       <div className="mt-4 flex flex-wrap items-center gap-4 sm:mt-5">
                         <Link
                           to={`/events/${activeBanner.slug}`}
+                          onClick={(e) => {
+                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                              return;
+                            }
+                            e.preventDefault();
+                            openEventPurchaseModal(activeBanner.slug);
+                          }}
                           className="inline-flex h-10 items-center gap-2 rounded-full bg-lime px-5 text-xs font-extrabold text-black whitespace-nowrap shrink-0 transition-transform hover:opacity-95 active:scale-[0.98] sm:h-11 sm:px-6 sm:text-sm"
                         >
                           <span>{isId ? 'Beli Tiket' : 'Buy Tickets'}</span>
@@ -382,11 +409,16 @@ export function EventsPage() {
                   </div>
                 </>
               )}
-            </div>
+            </motion.div>
           )}
 
           {/* Integrated Marketplace Search & Filter Bar */}
-          <div className="mt-5 grid gap-2.5 rounded-[24px] border border-white/15 bg-surface p-2.5 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.45)] md:grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,1fr)] lg:rounded-full">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-5 grid gap-2.5 rounded-[24px] border border-white/15 bg-surface p-2.5 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.45)] md:grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,1fr)] lg:rounded-full"
+          >
             <label className="relative flex items-center">
               <Search className="pointer-events-none absolute left-4 h-4 w-4 text-muted" />
               <input
@@ -455,14 +487,19 @@ export function EventsPage() {
                 { value: 'newest', label: isId ? 'Terbaru' : 'Newest Added' },
               ]}
             />
-          </div>
+          </motion.div>
         </div>
       </section>
 
       {/* 2. Category Interactive Strip + Marketplace Catalog Grid */}
       <section className="mx-auto max-w-[1440px] px-4 pt-9 sm:px-6 lg:px-10">
         {/* Category Horizontal Filter Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.46, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          className="flex items-center gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           <button
             type="button"
             onClick={() => handleCategoryChange('all')}
@@ -495,10 +532,15 @@ export function EventsPage() {
               </button>
             );
           })}
-        </div>
+        </motion.div>
 
         {/* Status Segmented Tabs + Count & Reset */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.46, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          className="mt-4 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5"
+        >
           <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border bg-surface2/80 p-1">
             {(
               [
@@ -508,20 +550,28 @@ export function EventsPage() {
                 { id: 'sold-out', label: isId ? 'Habis' : 'Sold Out' },
                 { id: 'completed', label: isId ? 'Selesai' : 'Completed' },
               ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatus(tab.id)}
-                className={`h-8 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
-                  status === tab.id
-                    ? 'bg-brand text-white shadow-xs'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            ).map((tab) => {
+              const active = status === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatus(tab.id)}
+                  className={`relative h-8 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 ${
+                    active ? 'text-white' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="events-status-tab-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-3 text-sm text-muted">
@@ -546,40 +596,69 @@ export function EventsPage() {
               </button>
             )}
           </div>
-        </div>
+        </motion.div>
 
-        {/* Uniform 3-Column Event Ticket Grid */}
-        {filteredEvents.length > 0 ? (
-          <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredEvents.map((event) => (
-              <EventCard key={event.id} event={event} />
-            ))}
-          </div>
-        ) : (
-          <div className="mt-10 flex flex-col items-center justify-center rounded-[20px] border border-border bg-surface px-6 py-20 text-center">
-            <Search className="h-8 w-8 text-brand/60" />
-            <h2 className="mt-4 text-xl font-bold text-ink">
-              {isId ? 'Tidak ada event yang cocok' : 'No events match your filters'}
-            </h2>
-            <p className="mt-2 max-w-md text-sm text-muted">
-              {isId
-                ? 'Hapus satu atau lebih filter untuk melihat semua tiket event yang tersedia di TixFly Marketplace.'
-                : 'Clear one or more active filters to view all official events on TixFly Marketplace.'}
-            </p>
-            <button
-              type="button"
-              onClick={resetAll}
-              className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 text-sm font-semibold text-white hover:bg-brand-hover"
+        {/* Uniform 3-Column Event Ticket Grid with Smooth Staggered Fade-In */}
+        <AnimatePresence mode="wait">
+          {filteredEvents.length > 0 ? (
+            <motion.div
+              key={`${category}-${status}-${city}-${month}-${priceRange}-${sortBy}-${search.trim().toLowerCase()}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
+              className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
             >
-              <RotateCcw className="h-4 w-4" />
-              <span>{isId ? 'Tampilkan Semua Event' : 'Show All Events'}</span>
-            </button>
-          </div>
-        )}
+              {filteredEvents.map((event, idx) => (
+                <motion.div
+                  key={event.id}
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.48,
+                    delay: Math.min(idx * 0.055, 0.35),
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="h-full"
+                >
+                  <EventCard event={event} />
+                </motion.div>
+              ))}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="events-empty-state"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              className="mt-10 flex flex-col items-center justify-center rounded-[20px] border border-border bg-surface px-6 py-20 text-center"
+            >
+              <Search className="h-8 w-8 text-brand/60" />
+              <h2 className="mt-4 text-xl font-bold text-ink">
+                {isId ? 'Tidak ada event yang cocok' : 'No events match your filters'}
+              </h2>
+              <p className="mt-2 max-w-md text-sm text-muted">
+                {isId
+                  ? 'Hapus satu atau lebih filter untuk melihat semua tiket event yang tersedia di TixFly Marketplace.'
+                  : 'Clear one or more active filters to view all official events on TixFly Marketplace.'}
+              </p>
+              <button
+                type="button"
+                onClick={resetAll}
+                className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 text-sm font-semibold text-white hover:bg-brand-hover"
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span>{isId ? 'Tampilkan Semua Event' : 'Show All Events'}</span>
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {/* 3. Buyer Assurance & Organizer Listing Strip */}
-      <section className="mx-auto mt-16 max-w-[1440px] px-4 sm:px-6 lg:px-10">
+      <ScrollReveal direction="up" delay={0.06}>
+        <section className="mx-auto mt-16 max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid items-center gap-8 border-t border-border pt-10 lg:grid-cols-[1.35fr_0.65fr]">
           <div className="grid gap-6 sm:grid-cols-3">
             <div>
@@ -634,7 +713,8 @@ export function EventsPage() {
             </Link>
           </div>
         </div>
-      </section>
+        </section>
+      </ScrollReveal>
 
       {/* Slide-Over My E-Tickets Drawer (Local Browser Storage) */}
       <AnimatePresence>

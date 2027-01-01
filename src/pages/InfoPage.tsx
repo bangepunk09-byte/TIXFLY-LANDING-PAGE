@@ -3,7 +3,10 @@ import { ArrowRight, CheckCircle2, Mail, MapPin, Phone } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import aboutBannerImg from '../assets/images/hero_tixfly_stadium_1798460108204.jpg';
+import { AnimatedNumber } from '../components/AnimatedNumber';
+import { MagneticWrap } from '../components/MagneticWrap';
 import { PlatformFeeInfoCard } from '../components/PlatformFeeInfoCard';
+import { ScrollReveal } from '../components/ScrollReveal';
 import { SmoothImage } from '../components/SmoothImage';
 import {
   AddonsIllustration,
@@ -164,58 +167,62 @@ export function SolutionsPage() {
           {pillars.map((pillar) => {
             const Illustration = pillar.Illustration;
             return (
-              <div
+              <ScrollReveal
                 key={pillar.id}
-                id={pillar.id}
-                className="scroll-mt-24 grid items-center gap-10 border-t border-border py-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12 lg:py-14"
+                delay={0.05}
               >
-                <div className="max-w-2xl">
-                  <p className="text-xs font-bold uppercase tracking-wider text-brand">
-                    {pillar.step}
-                  </p>
-                  <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
-                    {pillar.title}
-                  </h2>
-                  <p className="mt-3 text-base leading-relaxed text-muted">
-                    {pillar.description}
-                  </p>
-                  <ul className="mt-5 space-y-2.5">
-                    {pillar.highlights.map((item) => (
-                      <li key={item} className="flex items-start gap-2.5 text-sm text-ink/90">
-                        <CheckCircle2
-                          className="mt-0.5 h-4 w-4 shrink-0 text-brand"
-                          aria-hidden="true"
-                        />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {'ctaLabel' in pillar && 'ctaTo' in pillar && (
-                    <div className="mt-7">
-                      <Link
-                        to={pillar.ctaTo}
-                        className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-6 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand"
-                      >
-                        <span>{pillar.ctaLabel}</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    </div>
-                  )}
-                </div>
+                <div
+                  id={pillar.id}
+                  className="scroll-mt-24 grid items-center gap-10 border-t border-border py-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12 lg:py-14"
+                >
+                  <div className="max-w-2xl">
+                    <p className="text-xs font-bold uppercase tracking-wider text-brand">
+                      {pillar.step}
+                    </p>
+                    <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+                      {pillar.title}
+                    </h2>
+                    <p className="mt-3 text-base leading-relaxed text-muted">
+                      {pillar.description}
+                    </p>
+                    <ul className="mt-5 space-y-2.5">
+                      {pillar.highlights.map((item) => (
+                        <li key={item} className="flex items-start gap-2.5 text-sm text-ink/90">
+                          <CheckCircle2
+                            className="mt-0.5 h-4 w-4 shrink-0 text-brand"
+                            aria-hidden="true"
+                          />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {'ctaLabel' in pillar && 'ctaTo' in pillar && (
+                      <div className="mt-7">
+                        <Link
+                          to={pillar.ctaTo}
+                          className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-6 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand"
+                        >
+                          <span>{pillar.ctaLabel}</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </Link>
+                      </div>
+                    )}
+                  </div>
 
-                <div className="flex items-center justify-center lg:justify-end">
-                  {cms.solutionIllustrations[pillar.id] ? (
-                    <img
-                      src={cms.solutionIllustrations[pillar.id]}
-                      alt={`${pillar.title} illustration`}
-                      referrerPolicy="no-referrer"
-                      className="max-h-[320px] w-full max-w-[440px] object-contain"
-                    />
-                  ) : (
-                    <Illustration />
-                  )}
+                  <div className="flex items-center justify-center lg:justify-end">
+                    {cms.solutionIllustrations[pillar.id] ? (
+                      <img
+                        src={cms.solutionIllustrations[pillar.id]}
+                        alt={`${pillar.title} illustration`}
+                        referrerPolicy="no-referrer"
+                        className="max-h-[320px] w-full max-w-[440px] object-contain"
+                      />
+                    ) : (
+                      <Illustration />
+                    )}
+                  </div>
                 </div>
-              </div>
+              </ScrollReveal>
             );
           })}
         </section>
@@ -237,36 +244,38 @@ export function SolutionsPage() {
           <PlatformFeeInfoCard className="mt-6 max-w-2xl" />
 
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {addons.map((addon) => (
-              <div key={addon.id} className="tixfly-card flex flex-col p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-brand dark:text-lime">
-                    {addon.model.replaceAll('_', ' ')}
-                  </p>
-                  <span className="rounded-full bg-soft-purple px-2.5 py-0.5 text-[11px] font-semibold text-brand dark:text-white">
-                    {addon.label}
-                  </span>
-                </div>
-                <h3 className="mt-3 text-lg font-bold text-ink">{addon.name}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{addon.description}</p>
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {addon.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-full bg-surface2 px-2.5 py-0.5 text-[11px] font-medium text-muted"
-                    >
-                      {tag}
+            {addons.map((addon, idx) => (
+              <ScrollReveal key={addon.id} delay={Math.min((idx % 6) * 0.05, 0.25)} className="h-full">
+                <div className="tixfly-card flex h-full flex-col p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-brand dark:text-lime">
+                      {addon.model.replaceAll('_', ' ')}
+                    </p>
+                    <span className="rounded-full bg-soft-purple px-2.5 py-0.5 text-[11px] font-semibold text-brand dark:text-white">
+                      {addon.label}
                     </span>
-                  ))}
+                  </div>
+                  <h3 className="mt-3 text-lg font-bold text-ink">{addon.name}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">{addon.description}</p>
+                  <div className="mt-4 flex flex-wrap gap-1.5">
+                    {addon.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-full bg-surface2 px-2.5 py-0.5 text-[11px] font-medium text-muted"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-auto pt-5 text-sm font-bold text-ink tabular-nums">
+                    {addon.model === 'fixed_per_person'
+                      ? `${formatIDR(addon.price)} / ${isId ? 'orang' : 'person'}`
+                      : addon.model === 'fixed_per_ticket'
+                        ? `${formatIDR(addon.price)} / ${isId ? 'tiket' : 'ticket'}`
+                        : `${isId ? 'Mulai dari' : 'From'} ${formatIDR(addon.price)}`}
+                  </p>
                 </div>
-                <p className="mt-auto pt-5 text-sm font-bold text-ink tabular-nums">
-                  {addon.model === 'fixed_per_person'
-                    ? `${formatIDR(addon.price)} / ${isId ? 'orang' : 'person'}`
-                    : addon.model === 'fixed_per_ticket'
-                      ? `${formatIDR(addon.price)} / ${isId ? 'tiket' : 'ticket'}`
-                      : `${isId ? 'Mulai dari' : 'From'} ${formatIDR(addon.price)}`}
-                </p>
-              </div>
+              </ScrollReveal>
             ))}
           </div>
         </section>
@@ -293,20 +302,21 @@ export function IndustriesPage() {
         </div>
 
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {INDUSTRIES.map((ind) => (
-            <Link
-              key={ind.id}
-              to={`/events?category=${encodeURIComponent(ind.name)}`}
-              className="tixfly-card group flex flex-col p-6"
-            >
-              <h2 className="text-lg font-bold text-ink transition-colors group-hover:text-brand">
-                {ind.name}
-              </h2>
-              <p className="mt-2.5 text-sm leading-relaxed text-muted">{ind.description}</p>
-              <p className="mt-auto pt-5 text-xs font-semibold text-brand">
-                Recommended: {ind.recommendedTools.join(' · ')}
-              </p>
-            </Link>
+          {INDUSTRIES.map((ind, idx) => (
+            <ScrollReveal key={ind.id} delay={Math.min(idx * 0.05, 0.25)} className="h-full">
+              <Link
+                to={`/events?category=${encodeURIComponent(ind.name)}`}
+                className="tixfly-card group flex h-full flex-col p-6"
+              >
+                <h2 className="text-lg font-bold text-ink transition-colors group-hover:text-brand">
+                  {ind.name}
+                </h2>
+                <p className="mt-2.5 text-sm leading-relaxed text-muted">{ind.description}</p>
+                <p className="mt-auto pt-5 text-xs font-semibold text-brand">
+                  Recommended: {ind.recommendedTools.join(' · ')}
+                </p>
+              </Link>
+            </ScrollReveal>
           ))}
         </div>
       </div>
@@ -318,81 +328,285 @@ export function AboutPage() {
   const cms = useCmsData();
   const { isId } = useLanguage();
   const copy = localizeDefaultSiteCopy(cms.siteCopy, isId);
+
+  const principles = isId
+    ? [
+        {
+          num: '01.',
+          title: 'Guest Checkout Tanpa Hambatan',
+          body: 'Pembeli tiket tidak pernah dipaksa membuat akun atau mengingat kata sandi. Alur pembelian ringkas menaikkan konversi saat war tiket maupun penjualan harian.',
+        },
+        {
+          num: '02.',
+          title: 'Satu Database Audiens Terpadu',
+          body: 'Penjualan tiket, validasi QR di gate, transaksi POS tenant, hingga aktivitas gamifikasi menyatu dalam satu data pelanggan untuk evaluasi event berikutnya.',
+        },
+        {
+          num: '03.',
+          title: 'Struktur Biaya Transparan & Fleksibel',
+          body: 'Skema flat Rp3.000 (≤Rp100.000) dan 4% (>Rp100.000) ditampilkan terbuka sebelum bayar, dengan opsi biaya ditanggung pembeli atau penyelenggara.',
+        },
+        {
+          num: '04.',
+          title: 'Operasional Lapangan Modular',
+          body: 'Mulai dari ticketing inti lalu aktifkan seatmap 3D, cashless RFID/POS, akreditasi kru, atau AI photo tagging hanya ketika skala venue membutuhkannya.',
+        },
+      ]
+    : [
+        {
+          num: '01.',
+          title: 'Zero-Friction Guest Buying',
+          body: 'Attendees never hit forced sign-up walls or password resets. A direct checkout flow lifts mobile conversion during high-demand ticket drops.',
+        },
+        {
+          num: '02.',
+          title: 'One Unified Attendee Database',
+          body: 'Ticket sales, QR gate scans, tenant POS orders, and engagement metrics flow into one customer ledger so organizers plan smarter follow-up events.',
+        },
+        {
+          num: '03.',
+          title: 'Transparent Tiered Economics',
+          body: 'Clear flat Rp3.000 (≤Rp100.000) and 4% (>Rp100.000) platform tiers are surfaced upfront, with flexible buyer-paid or organizer-covered fee settings.',
+        },
+        {
+          num: '04.',
+          title: 'Modular On-Site Operations',
+          body: 'Start with core ticketing and activate 3D seatmaps, cashless POS, crew accreditation, or AI photo tagging only when your venue requires them.',
+        },
+      ];
+
   return (
     <main className="min-h-screen bg-bg pb-24 pt-[112px]">
-      <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-10">
-        {/* Rounded Header Banner */}
-        <div className="relative mb-10 overflow-hidden rounded-[28px] border border-border">
-          <SmoothImage
-            src={cms.siteCopy.aboutBannerImage || aboutBannerImg}
-            alt="Packed stadium concert crowd lit by purple and lime stage beams at a TixFly-powered event"
-            referrerPolicy="no-referrer"
-            wrapperClassName="w-full"
-            className="h-52 w-full object-cover sm:h-64 lg:h-72"
-          />
-          <div
-            className="absolute inset-0 bg-gradient-to-tr from-[#171236]/90 via-deep-purple/45 to-transparent"
-            aria-hidden="true"
-          />
-          <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[0.12em] text-lime">
-              {copy.aboutTagline}
-            </p>
-            <p className="mt-1.5 max-w-2xl whitespace-pre-line text-sm font-medium text-white/90 sm:text-base">
-              {copy.aboutSubline}
-            </p>
-          </div>
-        </div>
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        {/* 1. Editorial 2-Column Hero Split (aligned to 1440px site container) */}
+        <section className="grid items-stretch gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
+          <ScrollReveal direction="left" className="flex flex-col justify-between py-2">
+            <div>
+              <p className="text-xs font-bold tracking-[0.12em] text-brand dark:text-lime">
+                {copy.aboutTagline}
+              </p>
+              <h1 className="mt-4 max-w-2xl whitespace-pre-line text-balance text-[clamp(2.2rem,4vw,3.5rem)] font-extrabold leading-[1.06] tracking-[-0.03em] text-ink">
+                {copy.aboutHeadline}
+              </h1>
+              <p className="mt-5 max-w-xl whitespace-pre-line text-base leading-relaxed text-muted sm:text-lg">
+                {copy.aboutLead}
+              </p>
+            </div>
 
-        <h1 className="whitespace-pre-line text-[clamp(2.15rem,4vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink">
-          {copy.aboutHeadline}
-        </h1>
-        <p className="mt-6 whitespace-pre-line text-lg leading-relaxed text-muted">
-          {copy.aboutLead}
-        </p>
+            <div className="mt-8 flex flex-wrap items-center gap-4 pt-2">
+              <MagneticWrap>
+                <Link
+                  to="/create-event"
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-7 text-sm font-bold text-white shadow-[0_10px_24px_-10px_rgba(96,67,232,0.65)] transition-colors hover:bg-brand-hover whitespace-nowrap shrink-0"
+                >
+                  <span>{isId ? 'Buat Event Sekarang' : 'Start Creating an Event'}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </MagneticWrap>
 
-        <div className="mt-12 grid gap-8 border-t border-border pt-10 sm:grid-cols-3">
-          <div>
-            <p className="text-3xl font-extrabold text-brand tabular-nums">200+</p>
-            <p className="mt-1 text-sm text-muted">
-              {isId ? 'Pengalaman event terselenggara di Indonesia' : 'Experiences delivered across Indonesia'}
-            </p>
-          </div>
-          <div>
-            <p className="text-3xl font-extrabold text-brand tabular-nums">100%</p>
-            <p className="mt-1 text-sm text-muted">
-              {isId ? 'Checkout tamu tanpa wajib membuat akun' : 'Guest checkout with zero forced sign-ups'}
-            </p>
-          </div>
-          <div>
-            <p className="text-3xl font-extrabold text-brand tabular-nums">{cms.addons.length}</p>
-            <p className="mt-1 text-sm text-muted">
-              {isId ? 'Add-on modular yang terhubung ke ticketing' : 'Modular add-ons connected to ticketing'}
-            </p>
-          </div>
-        </div>
+              <Link
+                to="/contact"
+                className="inline-flex h-12 items-center gap-1.5 px-3 text-sm font-semibold text-ink transition-colors hover:text-brand dark:hover:text-lime whitespace-nowrap shrink-0"
+              >
+                <span>{isId ? 'Hubungi Tim Kami' : 'Talk to Our Team'}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </ScrollReveal>
 
-        <section id="terms" className="mt-16 scroll-mt-24 border-t border-border pt-10">
-          <h2 className="text-xl font-bold text-ink">
-            {isId ? 'Syarat & Ketentuan' : 'Terms & Conditions'}
-          </h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            {isId
-              ? 'Tiket yang diterbitkan melalui TixFly membawa kode QR unik yang berlaku untuk satu kali validasi masuk kecuali ditentukan lain oleh penyelenggara event. Penanggung biaya layanan ditampilkan secara transparan sebelum konfirmasi pembayaran.'
-              : 'Tickets issued through TixFly carry unique QR identifiers valid for single-entry validation unless stated otherwise by the event organizer. Fee responsibility (creator-paid or buyer-paid) is displayed transparently before payment confirmation.'}
-          </p>
+          <ScrollReveal direction="right" delay={0.08} className="h-full">
+            <div className="tixfly-spotlight relative h-full min-h-[290px] overflow-hidden rounded-[26px] border border-border bg-surface lg:min-h-[420px]">
+              <SmoothImage
+                src={cms.siteCopy.aboutBannerImage || aboutBannerImg}
+                alt="Packed stadium concert crowd lit by purple and lime stage beams at a TixFly-powered event"
+                referrerPolicy="no-referrer"
+                wrapperClassName="h-full w-full"
+                className="h-full w-full object-cover"
+              />
+              <div
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#120D2B]/90 via-[#171236]/35 to-transparent"
+                aria-hidden="true"
+              />
+              <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8">
+                <p className="max-w-lg whitespace-pre-line text-sm font-medium leading-relaxed text-white/92 sm:text-base">
+                  {copy.aboutSubline}
+                </p>
+              </div>
+            </div>
+          </ScrollReveal>
         </section>
 
-        <section id="privacy" className="mt-10 scroll-mt-24 border-t border-border pt-10">
-          <h2 className="text-xl font-bold text-ink">
-            {isId ? 'Kebijakan Privasi' : 'Privacy Policy'}
-          </h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            {isId
-              ? 'Alamat email peserta dikumpulkan hanya untuk mengirimkan e-ticket digital, bukti transaksi, dan pembaruan jadwal event penting. Prototipe ini menyimpan data contoh secara lokal di browser Anda.'
-              : 'Attendee email addresses are collected strictly for delivering digital tickets, order receipts, and essential event schedule updates. This prototype stores sample state locally in your browser via localStorage.'}
-          </p>
+        {/* 2. Full-Width Proof Metrics Strip */}
+        <ScrollReveal delay={0.06}>
+          <section
+            aria-label={isId ? 'Metrik TixFly' : 'TixFly Impact Metrics'}
+            className="mt-14 grid grid-cols-2 divide-y divide-border border-y border-border lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+          >
+            <div className="py-7 pr-6 lg:px-6 lg:first:pl-0">
+              <p className="text-3xl font-extrabold tracking-tight text-brand tabular-nums dark:text-lime sm:text-4xl">
+                <AnimatedNumber value={200} format={(v) => `${Math.round(v)}+`} />
+              </p>
+              <p className="mt-1.5 text-sm leading-snug text-muted">
+                {isId
+                  ? 'Pengalaman event terselenggara di berbagai kota Indonesia'
+                  : 'Live event experiences delivered across Indonesia'}
+              </p>
+            </div>
+
+            <div className="py-7 pl-6 lg:px-6">
+              <p className="text-3xl font-extrabold tracking-tight text-brand tabular-nums dark:text-lime sm:text-4xl">
+                <AnimatedNumber value={100} format={(v) => `${Math.round(v)}%`} />
+              </p>
+              <p className="mt-1.5 text-sm leading-snug text-muted">
+                {isId
+                  ? 'Checkout tamu langsung tanpa wajib registrasi akun'
+                  : 'Guest checkout flow with zero forced sign-ups'}
+              </p>
+            </div>
+
+            <div className="py-7 pr-6 lg:px-6">
+              <p className="text-3xl font-extrabold tracking-tight text-brand tabular-nums dark:text-lime sm:text-4xl">
+                <AnimatedNumber value={cms.addons.length} />
+              </p>
+              <p className="mt-1.5 text-sm leading-snug text-muted">
+                {isId
+                  ? 'Modul operasional tambahan yang terhubung ke ticketing'
+                  : 'Modular operational add-ons connected to ticketing'}
+              </p>
+            </div>
+
+            <div className="py-7 pl-6 lg:px-6 lg:last:pr-0">
+              <p className="text-3xl font-extrabold tracking-tight text-brand tabular-nums dark:text-lime sm:text-4xl">
+                &lt; 2s
+              </p>
+              <p className="mt-1.5 text-sm leading-snug text-muted">
+                {isId
+                  ? 'Rata-rata waktu validasi QR sekali masuk di gate venue'
+                  : 'Average single-entry QR scan speed at venue gates'}
+              </p>
+            </div>
+          </section>
+        </ScrollReveal>
+
+        {/* 3. Asymmetric Editorial Story & Operating Principles */}
+        <section className="mt-16 grid items-start gap-10 lg:grid-cols-[0.4fr_0.6fr] lg:gap-14">
+          <ScrollReveal direction="left" className="lg:sticky lg:top-[108px]">
+            <p className="text-xs font-semibold text-muted">
+              {isId ? 'Cara Kami Membangun · Prinsip Produk' : 'How We Build · Product Principles'}
+            </p>
+            <h2 className="mt-3 text-balance text-[clamp(1.75rem,3vw,2.5rem)] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink">
+              {isId
+                ? 'Dirancang untuk ritme operasional venue sungguhan.'
+                : 'Engineered for real venue operations, not slide decks.'}
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">
+              {isId
+                ? 'Promotor, EO, dan pemilik venue tidak seharusnya memindahkan spreadsheet secara manual dari satu vendor ke vendor lain. TixFly menyatukan alur penjualan tiket, kontrol akses, dan data audiens dalam satu sistem yang langsung siap jalan.'
+                : 'Promoters, event teams, and venue operators should not stitch together spreadsheets across disconnected tools. TixFly unifies ticketing, gate validation, and attendee analytics in one ready-to-run workflow.'}
+            </p>
+          </ScrollReveal>
+
+          <div className="grid gap-4 sm:grid-cols-2 sm:auto-rows-fr">
+            {principles.map((item, idx) => (
+              <ScrollReveal
+                key={item.num}
+                delay={idx * 0.07}
+                className={idx === 0 || idx === 3 ? 'h-full sm:col-span-2' : 'h-full'}
+              >
+                <article className="tixfly-card flex h-full flex-col justify-center p-6 sm:p-7">
+                  <div>
+                    <span className="text-sm font-extrabold text-brand tabular-nums dark:text-lime">
+                      {item.num}
+                    </span>
+                    <h3 className="mt-2.5 text-lg font-bold tracking-tight text-ink">
+                      {item.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-muted">
+                      {item.body}
+                    </p>
+                  </div>
+                </article>
+              </ScrollReveal>
+            ))}
+          </div>
         </section>
+
+        {/* 4. Legal & Platform Governance (preserves #terms & #privacy anchors) */}
+        <section className="mt-16 grid gap-6 border-t border-border pt-12 lg:grid-cols-2 lg:gap-8">
+          <ScrollReveal delay={0.04} className="h-full">
+            <article
+              id="terms"
+              className="tixfly-card h-full scroll-mt-28 p-6 sm:p-8"
+            >
+              <p className="text-xs font-semibold text-muted">
+                {isId ? 'Kebijakan Tiket · Transparansi' : 'Ticketing Policy · Transparency'}
+              </p>
+              <h2 className="mt-2 text-xl font-bold tracking-tight text-ink">
+                {isId ? 'Syarat & Ketentuan' : 'Terms & Conditions'}
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                {isId
+                  ? 'Tiket yang diterbitkan melalui TixFly membawa kode QR unik yang berlaku untuk satu kali validasi masuk kecuali ditentukan lain oleh penyelenggara event. Penanggung biaya layanan ditampilkan secara transparan sebelum konfirmasi pembayaran.'
+                  : 'Tickets issued through TixFly carry unique QR identifiers valid for single-entry validation unless stated otherwise by the event organizer. Fee responsibility (creator-paid or buyer-paid) is displayed transparently before payment confirmation.'}
+              </p>
+            </article>
+          </ScrollReveal>
+
+          <ScrollReveal delay={0.1} className="h-full">
+            <article
+              id="privacy"
+              className="tixfly-card h-full scroll-mt-28 p-6 sm:p-8"
+            >
+              <p className="text-xs font-semibold text-muted">
+                {isId ? 'Keamanan Data · Privasi Peserta' : 'Data Protection · Attendee Privacy'}
+              </p>
+              <h2 className="mt-2 text-xl font-bold tracking-tight text-ink">
+                {isId ? 'Kebijakan Privasi' : 'Privacy Policy'}
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                {isId
+                  ? 'Alamat email peserta dikumpulkan hanya untuk mengirimkan e-ticket digital, bukti transaksi, dan pembaruan jadwal event penting. Prototipe ini menyimpan data contoh secara lokal di browser Anda.'
+                  : 'Attendee email addresses are collected strictly for delivering digital tickets, order receipts, and essential event schedule updates. This prototype stores sample state locally in your browser via localStorage.'}
+              </p>
+            </article>
+          </ScrollReveal>
+        </section>
+
+        {/* 5. Grounded Bottom CTA Band */}
+        <ScrollReveal direction="scale" delay={0.05}>
+          <section className="tixfly-spotlight mt-14 flex flex-col justify-between gap-6 rounded-[26px] border border-border bg-surface p-7 sm:p-10 lg:flex-row lg:items-center">
+            <div className="max-w-2xl">
+              <h2 className="text-balance text-2xl font-extrabold tracking-[-0.025em] text-ink sm:text-3xl">
+                {isId
+                  ? 'Siap membawa event berikutnya ke level operasional yang lebih rapi?'
+                  : 'Ready to run your next event on a unified ticketing engine?'}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">
+                {isId
+                  ? 'Atur jenis tiket, metode pembayaran, dan modul venue langsung di studio pembuatan event atau jadwalkan diskusi bersama tim partnership kami.'
+                  : 'Configure ticket tiers, payment channels, and venue modules directly in the event studio or connect with our partnerships team.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <MagneticWrap>
+                <Link
+                  to="/create-event"
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white transition-colors hover:bg-brand-hover whitespace-nowrap shrink-0"
+                >
+                  <span>{isId ? 'Buat Event' : 'Create Event'}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </MagneticWrap>
+              <Link
+                to="/events"
+                className="inline-flex h-12 items-center rounded-full border border-border bg-surface2 px-6 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand whitespace-nowrap shrink-0"
+              >
+                {isId ? 'Jelajahi Event' : 'Explore Events'}
+              </Link>
+            </div>
+          </section>
+        </ScrollReveal>
       </div>
     </main>
   );

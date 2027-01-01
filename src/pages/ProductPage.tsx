@@ -20,6 +20,7 @@ import { AntiForgeryLiveDemo } from '../components/AntiForgeryLiveDemo';
 import { GamificationLiveDemo } from '../components/GamificationLiveDemo';
 import { HandoverLiveDemo } from '../components/HandoverLiveDemo';
 import { PhotoTaggingLiveDemo } from '../components/PhotoTaggingLiveDemo';
+import { ScrollReveal } from '../components/ScrollReveal';
 import { SeatmapLiveDemo } from '../components/SeatmapLiveDemo';
 import { preloadImages, SmoothImage } from '../components/SmoothImage';
 import { TIXFLY_PRODUCTS, getProductBySlug } from '../data/products';
@@ -111,76 +112,77 @@ export function ProductPage() {
 
           {/* 5 Products Overview Grid */}
           <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {TIXFLY_PRODUCTS.map((product) => {
+            {TIXFLY_PRODUCTS.map((product, idx) => {
               const Icon = getProductIcon(product.slug);
               return (
-                <Link
-                  key={product.slug}
-                  to={`/products/${product.slug}`}
-                  onMouseEnter={() => preloadImages([product.heroImage])}
-                  className="tixfly-card group flex flex-col overflow-hidden transition-all"
-                >
-                  <div className="relative aspect-[16/9] overflow-hidden bg-[#171236]">
-                    <SmoothImage
-                      src={product.heroImage}
-                      alt={product.heroAlt}
-                      referrerPolicy="no-referrer"
-                      wrapperClassName="h-full w-full"
-                      className="h-full w-full object-cover object-right transition-transform duration-500 ease-out group-hover:scale-105"
-                    />
-                    <div
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#130E2E]/75 via-transparent to-transparent"
-                      aria-hidden="true"
-                    />
-                    <span className="absolute bottom-3 left-4 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-lime backdrop-blur-md">
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{isId ? product.classification.id : product.classification.en}</span>
-                    </span>
-                  </div>
-
-                  <div className="flex flex-1 flex-col p-6">
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-xl font-extrabold tracking-tight text-ink transition-colors group-hover:text-brand dark:group-hover:text-lime">
-                        {product.name}
-                      </h2>
-                      <span className="rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-bold tabular-nums text-muted shrink-0">
-                        {product.features.length} {isId ? 'Fitur' : 'Features'}
+                <ScrollReveal key={product.slug} delay={Math.min((idx % 6) * 0.05, 0.25)} className="h-full">
+                  <Link
+                    to={`/products/${product.slug}`}
+                    onMouseEnter={() => preloadImages([product.heroImage])}
+                    className="tixfly-card group flex h-full flex-col overflow-hidden transition-all"
+                  >
+                    <div className="relative aspect-[16/9] overflow-hidden bg-[#171236]">
+                      <SmoothImage
+                        src={product.heroImage}
+                        alt={product.heroAlt}
+                        referrerPolicy="no-referrer"
+                        wrapperClassName="h-full w-full"
+                        className="h-full w-full object-cover object-right transition-transform duration-500 ease-out group-hover:scale-105"
+                      />
+                      <div
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#130E2E]/75 via-transparent to-transparent"
+                        aria-hidden="true"
+                      />
+                      <span className="absolute bottom-3 left-4 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-lime backdrop-blur-md">
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isId ? product.classification.id : product.classification.en}</span>
                       </span>
                     </div>
-                    <p className="mt-1 text-xs font-bold text-brand dark:text-lime/90">
-                      {product.subtitle}
-                    </p>
-                    <p className="mt-2.5 text-sm leading-relaxed text-muted">
-                      {isId ? product.summary.id : product.summary.en}
-                    </p>
 
-                    <div className="mt-4 flex flex-wrap gap-1.5">
-                      {product.features.slice(0, 3).map((feat) => (
-                        <span
-                          key={feat.title}
-                          className="rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-semibold text-ink/85"
-                        >
-                          {feat.title}
+                    <div className="flex flex-1 flex-col p-6">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-xl font-extrabold tracking-tight text-ink transition-colors group-hover:text-brand dark:group-hover:text-lime">
+                          {product.name}
+                        </h2>
+                        <span className="rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-bold tabular-nums text-muted shrink-0">
+                          {product.features.length} {isId ? 'Fitur' : 'Features'}
                         </span>
-                      ))}
-                      {product.features.length > 3 && (
-                        <span className="rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-semibold text-muted">
-                          +{product.features.length - 3}
-                        </span>
-                      )}
-                    </div>
+                      </div>
+                      <p className="mt-1 text-xs font-bold text-brand dark:text-lime/90">
+                        {product.subtitle}
+                      </p>
+                      <p className="mt-2.5 text-sm leading-relaxed text-muted">
+                        {isId ? product.summary.id : product.summary.en}
+                      </p>
 
-                    <div className="mt-auto pt-5">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand dark:text-white">
-                        <span>{isId ? 'Lihat Detail Produk' : 'Explore Product Detail'}</span>
-                        <ArrowRight
-                          className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                          aria-hidden="true"
-                        />
-                      </span>
+                      <div className="mt-4 flex flex-wrap gap-1.5">
+                        {product.features.slice(0, 3).map((feat) => (
+                          <span
+                            key={feat.title}
+                            className="rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-semibold text-ink/85"
+                          >
+                            {feat.title}
+                          </span>
+                        ))}
+                        {product.features.length > 3 && (
+                          <span className="rounded-full bg-surface2 px-2.5 py-1 text-[11px] font-semibold text-muted">
+                            +{product.features.length - 3}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-auto pt-5">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand dark:text-white">
+                          <span>{isId ? 'Lihat Detail Produk' : 'Explore Product Detail'}</span>
+                          <ArrowRight
+                            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                </Link>
+                  </Link>
+                </ScrollReveal>
               );
             })}
           </div>
@@ -396,27 +398,29 @@ export function ProductPage() {
 
               <div className={`mt-6 grid gap-5 ${featureGridCols}`}>
                 {activeProduct.features.map((feature, idx) => (
-                  <div key={feature.title} className="tixfly-card flex flex-col p-6">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-soft-purple text-xs font-extrabold tabular-nums text-brand dark:bg-lime/15 dark:text-lime">
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                      <CheckCircle2 className="h-4 w-4 text-brand/70 dark:text-lime/75" aria-hidden="true" />
+                  <ScrollReveal key={feature.title} delay={Math.min(idx * 0.05, 0.25)} className="h-full">
+                    <div className="tixfly-card flex h-full flex-col p-6">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-soft-purple text-xs font-extrabold tabular-nums text-brand dark:bg-lime/15 dark:text-lime">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <CheckCircle2 className="h-4 w-4 text-brand/70 dark:text-lime/75" aria-hidden="true" />
+                      </div>
+                      <h3 className="mt-4 text-base font-extrabold tracking-tight text-ink">
+                        {feature.title}
+                      </h3>
+                      <p className="mt-2 text-sm leading-relaxed text-muted">
+                        {isId ? feature.description.id : feature.description.en}
+                      </p>
                     </div>
-                    <h3 className="mt-4 text-base font-extrabold tracking-tight text-ink">
-                      {feature.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-muted">
-                      {isId ? feature.description.id : feature.description.en}
-                    </p>
-                  </div>
+                  </ScrollReveal>
                 ))}
               </div>
             </section>
 
             {/* 3-Step Integration Workflow */}
             <section className="mt-12">
-              <div>
+              <ScrollReveal>
                 <p className="text-xs font-bold uppercase tracking-wider text-brand dark:text-lime">
                   {isId ? 'Alur Operasional' : 'Operational Workflow'}
                 </p>
@@ -425,21 +429,23 @@ export function ProductPage() {
                     ? `Cara ${activeProduct.name} Bekerja di Event Anda`
                     : `How ${activeProduct.name} Connects to Your Event`}
                 </h2>
-              </div>
+              </ScrollReveal>
 
               <div className="mt-6 grid gap-5 md:grid-cols-3">
-                {activeProduct.workflow.map((step) => (
-                  <div key={step.step} className="tixfly-card p-6">
-                    <span className="inline-flex rounded-full bg-brand px-3 py-1 text-[11px] font-extrabold tabular-nums text-white">
-                      {isId ? `Langkah ${step.step}` : `Step ${step.step}`}
-                    </span>
-                    <h3 className="mt-4 text-lg font-bold tracking-tight text-ink">
-                      {isId ? step.title.id : step.title.en}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-muted">
-                      {isId ? step.detail.id : step.detail.en}
-                    </p>
-                  </div>
+                {activeProduct.workflow.map((step, idx) => (
+                  <ScrollReveal key={step.step} delay={idx * 0.07} className="h-full">
+                    <div className="tixfly-card h-full p-6">
+                      <span className="inline-flex rounded-full bg-brand px-3 py-1 text-[11px] font-extrabold tabular-nums text-white">
+                        {isId ? `Langkah ${step.step}` : `Step ${step.step}`}
+                      </span>
+                      <h3 className="mt-4 text-lg font-bold tracking-tight text-ink">
+                        {isId ? step.title.id : step.title.en}
+                      </h3>
+                      <p className="mt-2 text-sm leading-relaxed text-muted">
+                        {isId ? step.detail.id : step.detail.en}
+                      </p>
+                    </div>
+                  </ScrollReveal>
                 ))}
               </div>
             </section>

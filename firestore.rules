@@ -1,0 +1,233 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidPhotoUrl(url) {
+      return url is string && url.size() <= 500 &&
+        (url.size() == 0 || url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isValidPrivateUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.email.lower() == request.auth.token.email.lower()
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || isValidPhotoUrl(data.photoURL))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSpenderEntry(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'totalSpendIdr', 'orderCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'totalSpendIdr', 'orderCount', 'lastOrderLabel', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || isValidPhotoUrl(data.photoURL))
+        && data.totalSpendIdr is int && data.totalSpendIdr >= 0 && data.totalSpendIdr <= 1000000000
+        && data.orderCount is int && data.orderCount >= 0 && data.orderCount <= 100000
+        && (!('lastOrderLabel' in data) || (data.lastOrderLabel is string && data.lastOrderLabel.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPointsEntry(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'gamificationPoints', 'spinCount', 'checkinCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'gamificationPoints', 'spinCount', 'checkinCount', 'lastActivityLabel', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || isValidPhotoUrl(data.photoURL))
+        && data.gamificationPoints is int && data.gamificationPoints >= 0 && data.gamificationPoints <= 10000000
+        && data.spinCount is int && data.spinCount >= 0 && data.spinCount <= 100000
+        && data.checkinCount is int && data.checkinCount >= 0 && data.checkinCount <= 100000
+        && (!('lastActivityLabel' in data) || (data.lastActivityLabel is string && data.lastActivityLabel.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['uid', 'moduleId', 'label', 'pointsDelta', 'spendDeltaIdr', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'moduleId', 'label', 'pointsDelta', 'spendDeltaIdr', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 40
+        && data.moduleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.pointsDelta is int && data.pointsDelta >= 0 && data.pointsDelta <= 25000
+        && data.spendDeltaIdr is int && data.spendDeltaIdr >= 0 && data.spendDeltaIdr <= 10000000
+        && data.createdAt is timestamp;
+    }
+
+    // 1. Private User Profile (PII isolated to owner only; no list queries)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPrivateUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPrivateUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      // Owner-private activity log
+      match /activities/{activityId} {
+        allow get: if isValidId(userId) && isValidId(activityId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(activityId)
+          && isOwner(userId)
+          && isValidActivityLog(incoming())
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // 2. Public Top Spender POSFly Leaderboard (zero PII)
+    match /leaderboards_spender/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && resource.data.totalSpendIdr >= 0;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidSpenderEntry(incoming())
+        && incoming().totalSpendIdr <= 10000000
+        && incoming().orderCount <= 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidSpenderEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Record POSFly order (monotonic non-decreasing spend & bounded delta per write)
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'totalSpendIdr', 'orderCount', 'lastOrderLabel', 'updatedAt'])
+          && incoming().totalSpendIdr >= existing().totalSpendIdr
+          && incoming().totalSpendIdr <= existing().totalSpendIdr + 10000000
+          && incoming().orderCount >= existing().orderCount
+          && incoming().orderCount <= existing().orderCount + 1
+        );
+      allow delete: if false;
+    }
+
+    // 3. Public Top Gamification Points Leaderboard (zero PII)
+    match /leaderboards_points/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && resource.data.gamificationPoints >= 0;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPointsEntry(incoming())
+        && incoming().gamificationPoints <= 25000
+        && incoming().spinCount <= 1
+        && incoming().checkinCount <= 10
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPointsEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Record points earned from live event games/check-ins (bounded monotonic deltas)
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'gamificationPoints', 'spinCount', 'checkinCount', 'lastActivityLabel', 'updatedAt'])
+          && incoming().gamificationPoints >= existing().gamificationPoints
+          && incoming().gamificationPoints <= existing().gamificationPoints + 25000
+          && incoming().spinCount >= existing().spinCount
+          && incoming().spinCount <= existing().spinCount + 10
+          && incoming().checkinCount >= existing().checkinCount
+          && incoming().checkinCount <= existing().checkinCount + 10
+        );
+      allow delete: if false;
+    }
+
+    function isValidGatePass(data, passId) {
+      return data.keys().hasAll(['passId', 'ownerUid', 'ticketCode', 'displayName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['passId', 'ownerUid', 'ticketCode', 'displayName', 'status', 'verifiedBy', 'createdAt', 'updatedAt', 'verifiedAt'])
+        && data.passId is string && data.passId == passId
+        && data.passId.size() >= 18 && data.passId.size() <= 64
+        && data.passId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ticketCode is string && data.ticketCode.size() >= 4 && data.ticketCode.size() <= 32
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.status in ['pending', 'verified']
+        && (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 60))
+        && (!('verifiedAt' in data) || data.verifiedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Cross-Device QR Gate Passes (zero PII, capability-token get only, no list, one-way pending -> verified)
+    match /gate_passes/{passId} {
+      allow get: if isValidId(passId) && passId.size() >= 18;
+      allow list: if false;
+      allow create: if isValidId(passId)
+        && passId.size() >= 18
+        && isVerifiedUser()
+        && isValidGatePass(incoming(), passId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(passId)
+        && passId.size() >= 18
+        && existing().status == 'pending'
+        && incoming().status == 'verified'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifiedBy', 'verifiedAt', 'updatedAt'])
+        && incoming().passId == existing().passId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().ticketCode == existing().ticketCode
+        && incoming().displayName == existing().displayName
+        && incoming().createdAt == existing().createdAt
+        && incoming().verifiedBy is string && incoming().verifiedBy.size() >= 1 && incoming().verifiedBy.size() <= 60
+        && incoming().verifiedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

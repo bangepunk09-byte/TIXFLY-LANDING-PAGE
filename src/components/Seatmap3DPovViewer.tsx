@@ -44,6 +44,51 @@ import {
 } from './istora3DBuilder';
 import { createStandardSpectatorMeshes, type SpectatorPlacement } from './spectatorModel3D';
 import { createBrandedStageScreenTexture } from './stageScreenLogo';
+import {
+  buildFloatingIslandUnderbelly,
+  buildLegoCloud,
+  buildLegoOakTree,
+  buildVoxelRockCrag,
+  buildVoxelSeaIslet,
+  createResourceTracker,
+  LegoMaterialBank,
+  TIX_LEGO,
+} from './legoBrickPrimitives';
+import {
+  applyProceduralVoxelMapping,
+  createVoxelSkyDome,
+  updateProceduralMappingTime,
+} from './proceduralVoxelMapping';
+
+/**
+ * Applies world-space GPU procedural voxel mapping to architectural PBR materials
+ * across 3D venues without modifying emissive LED screens, glass, or textured logos.
+ */
+function applyVenueProceduralMapping(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of matList) {
+      if (
+        !(m instanceof THREE.MeshStandardMaterial) &&
+        !(m instanceof THREE.MeshPhysicalMaterial)
+      ) {
+        continue;
+      }
+      if (m.userData?._procVoxelMapped) continue;
+      if (m.map) continue;
+      if (m.emissiveIntensity > 0.45) continue;
+      if (m.transparent && m.opacity < 0.72) continue;
+      m.userData = { ...(m.userData ?? {}), _procVoxelMapped: true };
+      applyProceduralVoxelMapping(m, {
+        mode: 'voxel',
+        scale: 0.75,
+        strength: 0.4,
+        sunWarmth: 0.14,
+      });
+    }
+  });
+}
 
 export type VenuePresetId = 'istora' | 'balai-sarbini' | 'ice-bsd' | 'custom-svg';
 export type StageLayoutStyle = 'standard' | 'catwalk' | 'thrust' | 'center' | 'dual-wing';
@@ -109,6 +154,7 @@ export interface Seatmap3DPovViewerProps {
   customGlbBuffer?: ArrayBuffer | null;
   customGlbName?: string;
   expanded?: boolean;
+  viewportMode?: 'stretch' | 'landscape';
   onToggleExpand?: () => void;
   onSelectZone?: (zoneId: string) => void;
 }
@@ -376,6 +422,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
   customGlbBuffer = null,
   customGlbName = '',
   expanded = false,
+  viewportMode = 'stretch',
   onToggleExpand,
   onSelectZone,
 }: Seatmap3DPovViewerProps) {
@@ -579,7 +626,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
     if (!isSoftwareGl) {
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.45, 0.88));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.16, 0.4, 1.08));
       composer.addPass(new OutputPass());
     }
 
@@ -738,6 +785,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
 
       const delta = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
+      updateProceduralMappingTime((now - startClock) / 1000);
 
       let keepRunning = false;
 
@@ -1046,21 +1094,35 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
                 });
         }
         istoraCrowd.setCrowdVisible(cMode !== 'off');
+        const declaredTotal = stateRef.current.zones.reduce(
+          (acc, z) => acc + (z.isUtility ? 0 : z.capacity ?? 0),
+          0,
+        );
+        const resolvedSeats = declaredTotal > 0 ? declaredTotal : istoraCrowd.seatCount;
+        const fillRatio =
+          istoraCrowd.seatCount > 0
+            ? Math.min(1, istoraCrowd.spectatorCount / istoraCrowd.seatCount)
+            : 0.92;
         setCrowdStats({
-          seats: istoraCrowd.seatCount,
-          spectators: istoraCrowd.spectatorCount,
+          seats: resolvedSeats,
+          spectators:
+            declaredTotal > 0
+              ? Math.round(resolvedSeats * fillRatio)
+              : istoraCrowd.spectatorCount,
         });
+        applyVenueProceduralMapping(staticVenueGroup);
         requestRender();
         return;
       } else {
-        scene.environmentIntensity = 0.58;
-        hemiLight.color.setHex(0xd2dcff);
-        hemiLight.groundColor.setHex(0x181430);
-        hemiLight.intensity = 1.25;
-        keyLight.color.setHex(0xfff5e4);
-        keyLight.intensity = 1.15;
+        scene.environmentIntensity = 0.56;
+        hemiLight.color.setHex(0x78cee2);
+        hemiLight.groundColor.setHex(0x6b4b32);
+        hemiLight.intensity = 1.15;
+        keyLight.color.setHex(0xffe4a6);
+        keyLight.intensity = 1.45;
         keyLight.position.set(28, 54, 32);
-        rimLight.intensity = 0.7;
+        rimLight.color.setHex(0xffd78a);
+        rimLight.intensity = 0.75;
       }
 
       // If user imported a local 3D .glb file, load and auto-scale it cleanly onto Y=0
@@ -1297,6 +1359,86 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
       }
 
       staticVenueGroup.add(stageGroup);
+
+      // Enrich open-air custom layout with floating sunlit voxel island diorama surround (zero obstruction!)
+      scene.background = new THREE.Color(0x6ec5d4);
+      scene.fog = new THREE.FogExp2(0xb8e6dc, 0.0022);
+      const voxelTracker = createResourceTracker();
+      const voxelMats = new LegoMaterialBank(voxelTracker, Math.min(renderer.capabilities.getMaxAnisotropy(), 4));
+      const skyDome = createVoxelSkyDome(voxelTracker, 240);
+      staticVenueGroup.add(skyDome.mesh);
+
+      const oceanDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(160, 165, 1.2, 36),
+        voxelMats.plastic(0x1896b8, {
+          surface: 'water',
+          roughness: 0.22,
+          uvRepeat: [32, 32],
+        }),
+      );
+      oceanDisc.position.y = -2.8;
+      staticVenueGroup.add(oceanDisc);
+
+      buildFloatingIslandUnderbelly(
+        staticVenueGroup,
+        voxelTracker,
+        voxelMats,
+        b.halfW * 1.1,
+        b.halfD * 1.1,
+        -0.14,
+        -2.2,
+        907,
+      );
+
+      const ringIslets: Array<[number, number, number, number]> = [
+        [b.halfW + 18, -b.halfD - 10, 3.6, 4.2],
+        [-b.halfW - 18, -b.halfD - 10, 3.8, 4.4],
+        [b.halfW + 22, 6, 3.2, 3.7],
+        [-b.halfW - 22, 8, 3.5, 4.0],
+        [b.halfW + 14, b.halfD + 16, 3.4, 3.8],
+        [-b.halfW - 14, b.halfD + 16, 3.3, 3.6],
+        [0, b.halfD + 24, 3.0, 3.4],
+        [0, -b.halfD - 24, 3.8, 4.5],
+      ];
+      for (let i = 0; i < ringIslets.length; i++) {
+        const [ix, iz, ir, ih] = ringIslets[i];
+        const islet = buildVoxelSeaIslet(voxelTracker, voxelMats, ir, ih, i * 19 + 7);
+        islet.position.set(ix, -2.2, iz);
+        staticVenueGroup.add(islet);
+      }
+
+      const cornerCrags: Array<[number, number, number]> = [
+        [-b.halfW - 2.4, -b.halfD - 2.4, 1.4],
+        [b.halfW + 2.4, -b.halfD - 2.4, 1.35],
+        [-b.halfW - 2.6, b.halfD + 2.2, 1.25],
+        [b.halfW + 2.6, b.halfD + 2.2, 1.3],
+      ];
+      for (let i = 0; i < cornerCrags.length; i++) {
+        const [cx, cz, sc] = cornerCrags[i];
+        const crag = buildVoxelRockCrag(voxelTracker, voxelMats, sc, i * 23 + 11);
+        crag.position.set(cx, -0.05, cz);
+        staticVenueGroup.add(crag);
+
+        const oak = buildLegoOakTree(voxelTracker, voxelMats, TIX_LEGO.LEAF_SUNLIT, TIX_LEGO.LEAF_MID, 1.15);
+        oak.position.set(cx + (cx > 0 ? 1.8 : -1.8), -0.05, cz + (cz > 0 ? -2.2 : 2.2));
+        staticVenueGroup.add(oak);
+      }
+
+      const skyClouds: Array<[number, number, number, number]> = [
+        [-38, 15.8, -36, 1.85],
+        [-10, 18.2, -42, 2.1],
+        [24, 16.8, -38, 1.95],
+        [44, 14.8, -4, 1.65],
+        [-44, 15.4, 8, 1.75],
+        [18, 17.5, -46, 1.8],
+      ];
+      for (const [cx, cy, cz, sc] of skyClouds) {
+        const cloud = buildLegoCloud(voxelTracker, voxelMats, sc);
+        cloud.position.set(cx, cy, cz);
+        staticVenueGroup.add(cloud);
+      }
+
+      applyVenueProceduralMapping(staticVenueGroup);
       requestRender();
     }
 
@@ -1318,10 +1460,11 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
       // Collect standardized spectator placements for Custom Builder & Tribune Builder zones
       const customSpectators: SpectatorPlacement[] = [];
       const totalDeclaredSeats = zList.reduce((acc, z) => acc + (z.isUtility ? 0 : z.capacity ?? 0), 0);
-      if (vId === 'custom-svg' && !glbBuf) {
+      if (!glbBuf && totalDeclaredSeats > 0) {
+        const fillRatio = vId === 'custom-svg' ? 1 : 0.92;
         setCrowdStats({
           seats: totalDeclaredSeats,
-          spectators: totalDeclaredSeats,
+          spectators: Math.round(totalDeclaredSeats * fillRatio),
         });
       }
 
@@ -2097,12 +2240,22 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
     onSelectZone?.(nextZone.id);
   };
 
+  const isLandscape = viewportMode === 'landscape';
+
   return (
-    <div className="self-start overflow-hidden rounded-[22px] border border-border bg-[#0B0A1A] w-full">
-      {/* Strict 16:9 3D POV Canvas Viewport */}
+    <div
+      className={`overflow-hidden rounded-[22px] border border-border bg-[#0B0A1A] w-full ${
+        isLandscape ? 'self-start' : 'flex h-full flex-col'
+      }`}
+    >
+      {/* 3D POV Canvas Viewport — 16:9 landscape only in Create Event, stretches to match 2D seatmap card elsewhere */}
       <div
-        className={`relative aspect-video w-full overflow-hidden bg-[#0B0A1A] ${
-          expanded ? 'max-h-[82vh]' : ''
+        className={`relative w-full overflow-hidden bg-[#0B0A1A] ${
+          isLandscape
+            ? `aspect-video ${expanded ? 'max-h-[82vh]' : ''}`
+            : expanded
+              ? 'min-h-[520px] flex-1 sm:min-h-[600px] max-h-[82vh]'
+              : 'min-h-[420px] flex-1 sm:min-h-[500px]'
         }`}
       >
         <div ref={mountRef} className="absolute inset-0 h-full w-full" />
@@ -2320,7 +2473,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
                     setExpoToolsOpen(false);
                   }}
                   aria-label={isId ? 'Pilih booth tenant' : 'Select tenant booth'}
-                  className="h-9 w-full rounded-xl border border-white/15 bg-[#181338] px-2.5 text-xs font-bold text-white outline-none focus:border-[#C6FF34]"
+                  className="h-9 w-full rounded-xl border border-white/15 bg-[#181338] px-3 text-sm font-bold text-white outline-none focus:border-[#C6FF34]"
                 >
                   <option value="" className="bg-[#100D26]">
                     {isId ? 'Pilih Booth...' : 'Select Booth...'}
@@ -2343,7 +2496,7 @@ export const Seatmap3DPovViewer = memo(function Seatmap3DPovViewer({
                     setBoothStatusFilter(e.target.value as 'all' | BoothBookingStatus)
                   }
                   aria-label={isId ? 'Filter status booth' : 'Filter booth status'}
-                  className="h-9 w-full rounded-xl border border-white/15 bg-[#181338] px-2.5 text-xs font-bold text-white outline-none focus:border-[#C6FF34]"
+                  className="h-9 w-full rounded-xl border border-white/15 bg-[#181338] px-3 text-sm font-bold text-white outline-none focus:border-[#C6FF34]"
                 >
                   <option value="all">{isId ? 'Semua Status' : 'All Status'}</option>
                   <option value="available">{isId ? 'Tersedia' : 'Available'}</option>

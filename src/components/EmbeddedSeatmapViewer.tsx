@@ -506,6 +506,7 @@ export function EmbeddedSeatmapViewer({
             zones={zones3D}
             propItems={layout.propItems ?? []}
             selectedZone={selectedZone3D}
+            viewportMode={compact ? 'landscape' : 'stretch'}
             onSelectZone={handleSelectZone}
           />
         )}

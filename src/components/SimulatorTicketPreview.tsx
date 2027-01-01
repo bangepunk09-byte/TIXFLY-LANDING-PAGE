@@ -81,8 +81,9 @@ function DefaultTicketArtwork({ accent }: { accent: string }) {
 
 /** Crisp deterministic vertical barcode lines */
 function VerticalBarcode({ seed }: { seed: string }) {
+  const safeSeed = seed || 'TIXFLY';
   const bars = Array.from({ length: 42 }, (_, idx) => {
-    const code = seed.charCodeAt(idx % seed.length) + idx * 17;
+    const code = safeSeed.charCodeAt(idx % safeSeed.length) + idx * 17;
     const thick = code % 4 === 0 ? 3 : code % 3 === 0 ? 2 : 1;
     const dark = code % 5 !== 0;
     return { idx, thick, dark };
@@ -109,7 +110,7 @@ export function SimulatorTicketPreview({
   activeCategory,
   isId,
 }: SimulatorTicketPreviewProps) {
-  const theme = getThemeMeta(state.landingTheme);
+  const theme = getThemeMeta(state.landingTheme, state.customAccentColor);
   const [torn, setTorn] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -250,7 +251,9 @@ export function SimulatorTicketPreview({
                   </div>
                   <div>
                     <span className="text-black/45">{isId ? 'jam: ' : 'time: '}</span>
-                    <span className="font-extrabold tabular-nums">{state.eventSchedule.startTime}</span>
+                    <span className="font-extrabold tabular-nums">
+                      {state.eventSchedule.startTime || '--:--'}
+                    </span>
                   </div>
                   <div>
                     <span className="text-black/45">{isId ? 'tiket: ' : 'tier: '}</span>

@@ -1,52 +1,69 @@
 import * as THREE from 'three';
 import { LegoPbrTextureLibrary, type PbrSurfaceKind } from './legoPbrTextures';
+import {
+  applyProceduralVoxelMapping,
+  type ProceduralMappingMode,
+} from './proceduralVoxelMapping';
 
 /**
- * TixFly Brand-First LEGO ABS Plastic Palette.
- * Brand colors (#6043E8 Purple, #2B1D6B Deep Indigo, #C6FF34 Electric Lime,
- * #E9E2FF Lavender, #F8FAFC Crisp White, #171236 Obsidian) lead all structures,
- * trim bricks, stages, tents, flags, and TixFly modules.
+ * TixFly Brand-First Sunlit Voxel Diorama Palette.
+ * Preserves signature TixFly brand colors (#6043E8 Purple, #C6FF34 Electric Lime, #171236 Obsidian)
+ * harmonized with warm sunlit terracotta, ochre sandstone, chartreuse-lime foliage,
+ * slate cliff strata, crisp white cloud voxels, and sparkling turquoise-cerulean ocean tones.
  */
 export const TIX_LEGO = {
-  // Vibrant TixFly Brand LEGO Colors (rich saturation, never pale/washed-out)
-  PURPLE: 0x5232e5,
-  PURPLE_BRIGHT: 0x6b4bff,
-  INDIGO: 0x2c1985,
-  DEEP: 0x1b1054,
-  OBSIDIAN: 0x14102e,
-  LIME: 0xb6f51b,
-  LIME_MID: 0x7fd110,
-  LAVENDER: 0xcfc2ff,
-  LAVENDER_MID: 0xa694f5,
-  WHITE: 0xf0f4fa,
-  LIGHT_GRAY: 0xb9c4d6,
-  TRUSS_SILVER: 0xc6cfdc,
-  MID_GRAY: 0x67748a,
-  DARK_GRAY: 0x283044,
+  // Balanced TixFly Brand Colors harmonized with calm matte voxel diorama palette
+  PURPLE: 0x5638ea,
+  PURPLE_BRIGHT: 0x7052ff,
+  INDIGO: 0x2f1d8c,
+  DEEP: 0x1d1358,
+  OBSIDIAN: 0x161233,
+  LIME: 0x7ba872,
+  LIME_MID: 0x628c61,
+  LAVENDER: 0xd5c9ff,
+  LAVENDER_MID: 0xab9af7,
+  WHITE: 0xf6f6f1,
+  LIGHT_GRAY: 0xc2ccd8,
+  TRUSS_SILVER: 0xcad3df,
+  MID_GRAY: 0x6f7e91,
+  DARK_GRAY: 0x353f52,
 
-  // Calm, Eye-Pleasing Botanical LEGO Greens & Natural Diorama Tones
-  GRASS_BRIGHT: 0x4b783c,
-  GRASS_FRESH: 0x5c8a47,
-  GRASS_DARK: 0x335c39,
-  PINE_DEEP: 0x234c34,
-  PINE_TEAL: 0x2b5f4f,
-  WOOD_WARM: 0x7a4a2a,
-  WOOD_LIGHT: 0xb3783d,
-  SAND_WARM: 0xe7b64a,
-  SAND_TAN: 0xcf9431,
-  WATER_BLUE: 0x1565a3,
-  WATER_TURQUOISE: 0x118ab5,
-  ROCK_GRAY: 0x677385,
-  SNOW_WHITE: 0xedf2f9,
+  // Calm, Eye-Soothing Botanical Sage, Moss, Olive & Eucalyptus Greens + Warm Terracotta & Turquoise Sea
+  GRASS_BRIGHT: 0x6a8e67,
+  GRASS_FRESH: 0x587c58,
+  GRASS_DARK: 0x3e5d47,
+  PINE_DEEP: 0x2c4a3e,
+  PINE_TEAL: 0x385e54,
+  WOOD_WARM: 0x854e2e,
+  WOOD_LIGHT: 0xb97e4a,
+  SAND_WARM: 0xe6be73,
+  SAND_TAN: 0xce9455,
+  WATER_BLUE: 0x237fa6,
+  WATER_TURQUOISE: 0x2ca2b8,
+  ROCK_GRAY: 0x6b7885,
+  SNOW_WHITE: 0xf4f7fa,
 
-  // Vibrant Classic LEGO Accents
-  MINIFIG_YELLOW: 0xffc40c,
-  SUN_GOLD: 0xffa800,
-  CORAL_RED: 0xe02828,
-  CORAL_ORANGE: 0xf06529,
-  FLAME_ORANGE: 0xf25c05,
-  SKY_CYAN: 0x0ea5e9,
-  MAGENTA_POP: 0xd92680,
+  // Dedicated Sunlit Voxel Diorama Accents (soothing botanical greens & earthy stone strata)
+  TERRACOTTA: 0xbe7748,
+  TERRACOTTA_DARK: 0x884f31,
+  SANDSTONE_GOLD: 0xdba25e,
+  SLATE_CLIFF: 0x586675,
+  LEAF_SUNLIT: 0x7ea170,
+  LEAF_MID: 0x547855,
+  LEAF_DEEP: 0x345340,
+  FOAM_WHITE: 0xf2f9fc,
+  LAGOON_BRIGHT: 0x3ab0c2,
+  BARK_RICH: 0x6b3d26,
+  CLOUD_SHADE: 0xd6e4ee,
+
+  // Sculpted Character & Warm Accents (natural matte skin, zero LEGO plastic yellow!)
+  MINIFIG_YELLOW: 0xefc6a2,
+  SUN_GOLD: 0xe8ad42,
+  CORAL_RED: 0xd64842,
+  CORAL_ORANGE: 0xe27642,
+  FLAME_ORANGE: 0xe56b2e,
+  SKY_CYAN: 0x2ea6d4,
+  MAGENTA_POP: 0xcf3c84,
 } as const;
 
 export const STUD_PITCH = 0.72;
@@ -85,10 +102,13 @@ export function createResourceTracker(): ResourceTracker {
   };
 }
 
+let sharedContactShadowTex: THREE.CanvasTexture | null = null;
+
 /**
- * Generates a soft radial ambient-occlusion contact shadow texture.
+ * Generates a soft radial ambient-occlusion contact shadow texture (cached globally).
  */
-export function createContactShadowTexture(tracker: ResourceTracker): THREE.CanvasTexture {
+export function createContactShadowTexture(_tracker: ResourceTracker): THREE.CanvasTexture {
+  if (sharedContactShadowTex) return sharedContactShadowTex;
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
@@ -102,8 +122,9 @@ export function createContactShadowTexture(tracker: ResourceTracker): THREE.Canv
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
   }
-  const tex = tracker.trackTex(new THREE.CanvasTexture(canvas));
+  const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
+  sharedContactShadowTex = tex;
   return tex;
 }
 
@@ -113,20 +134,62 @@ export function createContactShadowTexture(tracker: ResourceTracker): THREE.Canv
  */
 function inferPbrSurface(color: number, metalness: number): PbrSurfaceKind {
   if (metalness >= 0.35) return 'metal';
-  if (color === TIX_LEGO.WOOD_WARM || color === TIX_LEGO.WOOD_LIGHT) return 'wood';
-  if (color === TIX_LEGO.ROCK_GRAY || color === TIX_LEGO.DARK_GRAY) return 'rock';
+  if (
+    color === TIX_LEGO.WOOD_WARM ||
+    color === TIX_LEGO.WOOD_LIGHT ||
+    color === TIX_LEGO.BARK_RICH
+  ) {
+    return 'wood';
+  }
+  if (
+    color === TIX_LEGO.ROCK_GRAY ||
+    color === TIX_LEGO.DARK_GRAY ||
+    color === TIX_LEGO.TERRACOTTA ||
+    color === TIX_LEGO.TERRACOTTA_DARK ||
+    color === TIX_LEGO.SANDSTONE_GOLD ||
+    color === TIX_LEGO.SLATE_CLIFF
+  ) {
+    return 'rock';
+  }
   if (
     color === TIX_LEGO.GRASS_BRIGHT ||
     color === TIX_LEGO.GRASS_FRESH ||
     color === TIX_LEGO.GRASS_DARK ||
     color === TIX_LEGO.PINE_DEEP ||
-    color === TIX_LEGO.PINE_TEAL
+    color === TIX_LEGO.PINE_TEAL ||
+    color === TIX_LEGO.LEAF_SUNLIT ||
+    color === TIX_LEGO.LEAF_MID ||
+    color === TIX_LEGO.LEAF_DEEP
   ) {
     return 'grass';
   }
   if (color === TIX_LEGO.SAND_WARM || color === TIX_LEGO.SAND_TAN) return 'sand';
-  if (color === TIX_LEGO.WATER_BLUE || color === TIX_LEGO.WATER_TURQUOISE) return 'water';
+  if (
+    color === TIX_LEGO.WATER_BLUE ||
+    color === TIX_LEGO.WATER_TURQUOISE ||
+    color === TIX_LEGO.LAGOON_BRIGHT
+  ) {
+    return 'water';
+  }
   return 'lego';
+}
+
+function surfaceToProceduralMode(surface: PbrSurfaceKind): ProceduralMappingMode {
+  switch (surface) {
+    case 'water':
+      return 'water';
+    case 'grass':
+    case 'sand':
+    case 'rock':
+    case 'paver':
+      return 'terrain';
+    case 'wood':
+      return 'wood';
+    case 'fabric':
+      return 'fabric';
+    default:
+      return 'voxel';
+  }
 }
 
 /**
@@ -137,6 +200,8 @@ function inferPbrSurface(color: number, metalness: number): PbrSurfaceKind {
  */
 export class LegoMaterialBank {
   private cache = new Map<string, THREE.MeshStandardMaterial>();
+  private boxGeoCache = new Map<string, THREE.BoxGeometry>();
+  private minifigFaceMatCache = new Map<string, THREE.MeshStandardMaterial>();
   private tracker: ResourceTracker;
   private pbrLib: LegoPbrTextureLibrary;
   private contactShadowMat: THREE.MeshBasicMaterial | null = null;
@@ -145,6 +210,34 @@ export class LegoMaterialBank {
   constructor(tracker: ResourceTracker, maxAnisotropy = 4) {
     this.tracker = tracker;
     this.pbrLib = new LegoPbrTextureLibrary(tracker, maxAnisotropy);
+  }
+
+  /**
+   * Returns a cached BoxGeometry for identical (w, h, d) bricks within this build,
+   * eliminating hundreds of duplicate GPU vertex buffers.
+   */
+  getBoxGeo(w: number, h: number, d: number): THREE.BoxGeometry {
+    const key = `${w.toFixed(3)}:${h.toFixed(3)}:${d.toFixed(3)}`;
+    const existing = this.boxGeoCache.get(key);
+    if (existing) return existing;
+    const geo = this.tracker.trackGeo(new THREE.BoxGeometry(w, h, d));
+    this.boxGeoCache.set(key, geo);
+    return geo;
+  }
+
+  getMinifigFaceMat(faceTex: THREE.CanvasTexture): THREE.MeshStandardMaterial {
+    const existing = this.minifigFaceMatCache.get(faceTex.uuid);
+    if (existing) return existing;
+    const mat = this.tracker.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: faceTex,
+        roughness: 0.62,
+        metalness: 0.02,
+        envMapIntensity: 0.22,
+      }),
+    );
+    this.minifigFaceMatCache.set(faceTex.uuid, mat);
+    return mat;
   }
 
   plastic(
@@ -197,46 +290,122 @@ export class LegoMaterialBank {
 
     const repeatX = opts?.uvRepeat?.[0] ?? 1;
     const repeatY = opts?.uvRepeat?.[1] ?? 1;
-    const needsClone = repeatX !== 1 || repeatY !== 1 || surface === 'water';
+    const isWater = surface === 'water';
+    const needsClone = repeatX !== 1 || repeatY !== 1 || isWater;
 
     const colorMap = useMaps
       ? needsClone
-        ? this.pbrLib.cloneWithRepeat(pbrSet.map, repeatX, repeatY)
+        ? this.pbrLib.cloneWithRepeat(pbrSet.map, repeatX, repeatY, false)
         : pbrSet.map
       : null;
     const normalMap = useMaps
       ? needsClone
-        ? this.pbrLib.cloneWithRepeat(pbrSet.normalMap, repeatX, repeatY)
+        ? this.pbrLib.cloneWithRepeat(pbrSet.normalMap, repeatX, repeatY, isWater)
         : pbrSet.normalMap
       : null;
     const roughnessMap = useMaps
       ? needsClone
-        ? this.pbrLib.cloneWithRepeat(pbrSet.roughnessMap, repeatX, repeatY)
+        ? this.pbrLib.cloneWithRepeat(pbrSet.roughnessMap, repeatX, repeatY, false)
         : pbrSet.roughnessMap
       : null;
 
+    const isOrganicMatte =
+      surface === 'grass' ||
+      surface === 'sand' ||
+      surface === 'rock' ||
+      surface === 'paver' ||
+      surface === 'wood' ||
+      surface === 'fabric';
+    const isGlassyOrMetal = surface === 'water' || surface === 'metal';
+    const isSatinPlastic = surface === 'lego' || surface === 'tile';
+    const isTranslucentGlass =
+      (opts?.transparent ?? false) && (opts?.opacity ?? 1) < 0.72 && !isWater;
+
+    const finalRoughness = isWater
+      ? Math.min(effRough, 0.12)
+      : isTranslucentGlass
+        ? 0.08
+        : isGlassyOrMetal
+          ? effRough
+          : isOrganicMatte
+            ? Math.max(0.78, effRough)
+            : Math.max(0.42, effRough);
+
+    const finalEnvIntensity = isWater
+      ? Math.max(0.95, pbrSet.envMapIntensity)
+      : isTranslucentGlass
+        ? 1.05
+        : surface === 'metal'
+          ? Math.max(0.88, pbrSet.envMapIntensity)
+          : isSatinPlastic
+            ? 0.42
+            : Math.min(0.24, pbrSet.envMapIntensity);
+
+    const baseParams = {
+      color,
+      roughness: finalRoughness,
+      metalness: surface === 'metal' ? metalness : isTranslucentGlass ? 0.05 : 0.0,
+      envMapIntensity: finalEnvIntensity,
+      map: colorMap,
+      normalMap,
+      normalScale: useMaps ? new THREE.Vector2(pbrSet.normalScale, pbrSet.normalScale) : undefined,
+      roughnessMap,
+      transparent: opts?.transparent ?? false,
+      opacity: opts?.opacity ?? 1,
+      ...(opts?.emissive !== undefined
+        ? {
+            emissive: new THREE.Color(opts.emissive),
+            emissiveIntensity: opts.emissiveIntensity ?? 0.48,
+          }
+        : {}),
+    };
+
+    // Photorealistic PBR stratification: physical clearcoat on water, glass, metals, and subtle satin sheen on sculpted booths/tiles; nature & fabric stay rich matte
+    const physClearcoat = isWater
+      ? Math.max(0.9, clearcoat)
+      : isTranslucentGlass
+        ? 0.92
+        : surface === 'metal'
+          ? Math.max(0.32, clearcoat)
+          : isSatinPlastic && (opts?.emissiveIntensity ?? 0) <= 0.45
+            ? Math.min(0.24, Math.max(0.16, clearcoat))
+            : 0;
+    const physClearcoatRough = isWater || isTranslucentGlass
+      ? 0.06
+      : surface === 'metal'
+        ? 0.22
+        : 0.28;
+    const useClearcoat = physClearcoat >= 0.14;
     const mat = this.tracker.trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color,
-        roughness: effRough,
-        metalness,
-        clearcoat,
-        clearcoatRoughness: pbrSet.clearcoatRoughness,
-        envMapIntensity: pbrSet.envMapIntensity,
-        map: colorMap,
-        normalMap,
-        normalScale: new THREE.Vector2(pbrSet.normalScale, pbrSet.normalScale),
-        roughnessMap,
-        transparent: opts?.transparent ?? false,
-        opacity: opts?.opacity ?? 1,
-        ...(opts?.emissive !== undefined
-          ? {
-              emissive: new THREE.Color(opts.emissive),
-              emissiveIntensity: opts.emissiveIntensity ?? 0.48,
-            }
-          : {}),
-      }),
+      useClearcoat
+        ? new THREE.MeshPhysicalMaterial({
+            ...baseParams,
+            clearcoat: physClearcoat,
+            clearcoatRoughness: physClearcoatRough,
+          })
+        : new THREE.MeshStandardMaterial(baseParams),
     );
+
+    // Inject GPU World-Space Procedural Voxel/Terrain/Water Mapping (skips bright LEDs & frosted glass)
+    const isBrightLed = (opts?.emissiveIntensity ?? 0) > 0.45;
+    const isSheerGlass = (opts?.transparent ?? false) && (opts?.opacity ?? 1) < 0.72 && !isWater;
+    if (!isBrightLed && !isSheerGlass) {
+      const procMode = surfaceToProceduralMode(surface);
+      applyProceduralVoxelMapping(mat, {
+        mode: procMode,
+        scale:
+          procMode === 'water'
+            ? 0.46
+            : procMode === 'terrain'
+              ? 1.05
+              : procMode === 'wood'
+                ? 1.3
+                : 1.4,
+        strength: procMode === 'water' ? 0.84 : procMode === 'terrain' ? 0.76 : 0.62,
+        sunWarmth: procMode === 'terrain' ? 0.12 : 0.08,
+      });
+    }
+
     this.cache.set(key, mat);
     return mat;
   }
@@ -297,7 +466,7 @@ export class LegoMaterialBank {
 
 /**
  * Creates a smooth Istora-style cinematic volumetric spotlight beam cone using
- * a custom GLSL Fresnel + longitudinal-fade additive ShaderMaterial (zero harsh edges).
+ * a custom GLSL Fresnel + longitudinal-fade + animated haze shimmer additive ShaderMaterial.
  */
 export function createVolumetricBeamMesh(
   tracker: ResourceTracker,
@@ -305,7 +474,14 @@ export function createVolumetricBeamMesh(
   topRadius: number,
   bottomRadius: number,
   length: number,
-): { mesh: THREE.Mesh; uniforms: { uColor: { value: THREE.Color }; uOpacity: { value: number } } } {
+): {
+  mesh: THREE.Mesh;
+  uniforms: {
+    uColor: { value: THREE.Color };
+    uOpacity: { value: number };
+    uTime: { value: number };
+  };
+} {
   const geo = tracker.trackGeo(
     new THREE.CylinderGeometry(topRadius, bottomRadius, length, 24, 1, true),
   );
@@ -315,6 +491,7 @@ export function createVolumetricBeamMesh(
   const uniforms = {
     uColor: { value: new THREE.Color(colorHex) },
     uOpacity: { value: 0.0 },
+    uTime: { value: 0.0 },
   };
 
   const mat = tracker.trackMat(
@@ -339,17 +516,20 @@ export function createVolumetricBeamMesh(
       fragmentShader: /* glsl */ `
         uniform vec3 uColor;
         uniform float uOpacity;
+        uniform float uTime;
         varying vec2 vUv;
         varying vec3 vNormalView;
         varying vec3 vViewDir;
         void main() {
           // Soft longitudinal fade: brightest near lamp lens, silky smooth dissolve at floor
-          float topFade = smoothstep(1.0, 0.88, vUv.y);
-          float bottomFade = pow(smoothstep(0.0, 0.86, vUv.y), 1.55);
+          float topFade = smoothstep(1.0, 0.86, vUv.y);
+          float bottomFade = pow(smoothstep(0.0, 0.88, vUv.y), 1.48);
           // Silky radial edge feathering via Fresnel dot product (no hard cone silhouette!)
-          float fresnel = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.75);
-          float alpha = topFade * bottomFade * fresnel * uOpacity;
-          gl_FragColor = vec4(uColor * (0.9 + 0.35 * vUv.y), alpha);
+          float fresnel = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.85);
+          // Subtle animated atmospheric light streaks inside the cone
+          float streak = 0.85 + 0.15 * sin(vUv.x * 18.84955 + uTime * 0.48) * cos(vUv.y * 7.5 - uTime * 0.65);
+          float alpha = topFade * bottomFade * fresnel * streak * uOpacity;
+          gl_FragColor = vec4(uColor * (0.94 + 0.42 * vUv.y), alpha);
         }
       `,
     }),
@@ -359,6 +539,225 @@ export function createVolumetricBeamMesh(
   mesh.frustumCulled = false;
   mesh.renderOrder = 10;
   return { mesh, uniforms };
+}
+
+export interface VolumetricLightShaftHandle {
+  mesh: THREE.Mesh;
+  uniforms: {
+    uColor: { value: THREE.Color };
+    uOpacity: { value: number };
+    uTime: { value: number };
+    uPhase: { value: number };
+  };
+  dayOpacity: number;
+  nightOpacity: number;
+  phase: number;
+}
+
+export interface VolumetricDustHandle {
+  points: THREE.Points;
+  material: THREE.PointsMaterial;
+  basePositions: Float32Array;
+  phases: Float32Array;
+  dayOpacity: number;
+  nightOpacity: number;
+}
+
+/**
+ * Builds diagonal atmospheric volumetric light shafts (golden-hour god rays / indoor skylight beams)
+ * aligned from light source origin toward target ground points with zero harsh cone edges.
+ */
+export function createVolumetricSunShafts(
+  tracker: ResourceTracker,
+  parent: THREE.Object3D,
+  specs: Array<{
+    from: [number, number, number];
+    to: [number, number, number];
+    topRadius: number;
+    bottomRadius: number;
+    colorHex: number;
+    dayOpacity: number;
+    nightOpacity: number;
+    phase: number;
+  }>,
+): VolumetricLightShaftHandle[] {
+  const handles: VolumetricLightShaftHandle[] = [];
+  const upVec = new THREE.Vector3(0, -1, 0);
+  const startVec = new THREE.Vector3();
+  const endVec = new THREE.Vector3();
+  const dirVec = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+
+  for (const spec of specs) {
+    startVec.set(spec.from[0], spec.from[1], spec.from[2]);
+    endVec.set(spec.to[0], spec.to[1], spec.to[2]);
+    dirVec.subVectors(endVec, startVec);
+    const len = Math.max(1, dirVec.length());
+    dirVec.normalize();
+    quat.setFromUnitVectors(upVec, dirVec);
+
+    const geo = tracker.trackGeo(
+      new THREE.CylinderGeometry(spec.topRadius, spec.bottomRadius, len, 24, 1, true),
+    );
+    geo.translate(0, -len / 2, 0);
+
+    const uniforms = {
+      uColor: { value: new THREE.Color(spec.colorHex) },
+      uOpacity: { value: spec.dayOpacity },
+      uTime: { value: 0 },
+      uPhase: { value: spec.phase },
+    };
+
+    const mat = tracker.trackMat(
+      new THREE.ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        fog: false,
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            vUv = uv;
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vNormalView = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mvPos.xyz);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          uniform float uTime;
+          uniform float uPhase;
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            // Soft entry from upper sky/truss and gentle fade near ground
+            float topFade = smoothstep(1.0, 0.72, vUv.y);
+            float bottomFade = pow(smoothstep(0.0, 0.85, vUv.y), 1.35);
+            // Smooth volumetric Fresnel edge dissolution
+            float fresnel = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 2.15);
+            // Drifting volumetric god-ray bands
+            float bands = 0.76 + 0.24 * sin(vUv.x * 12.56637 + uPhase + uTime * 0.28)
+                               * cos(vUv.y * 5.0 - uTime * 0.35 + uPhase);
+            float alpha = topFade * bottomFade * fresnel * bands * uOpacity;
+            gl_FragColor = vec4(uColor * (0.92 + 0.36 * vUv.y), alpha);
+          }
+        `,
+      }),
+    );
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(startVec);
+    mesh.quaternion.copy(quat);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 9;
+    parent.add(mesh);
+
+    handles.push({
+      mesh,
+      uniforms,
+      dayOpacity: spec.dayOpacity,
+      nightOpacity: spec.nightOpacity,
+      phase: spec.phase,
+    });
+  }
+
+  return handles;
+}
+
+/**
+ * Builds floating illuminated volumetric dust motes drifting softly through sunbeams and concert beams.
+ */
+export function createVolumetricDustMotes(
+  tracker: ResourceTracker,
+  parent: THREE.Object3D,
+  opts: {
+    count: number;
+    radiusX: number;
+    radiusZ: number;
+    minY: number;
+    maxY: number;
+    size: number;
+    colorHex: number;
+    dayOpacity: number;
+    nightOpacity: number;
+    seed?: number;
+  },
+): VolumetricDustHandle {
+  const { count, radiusX, radiusZ, minY, maxY, size, colorHex, dayOpacity, nightOpacity } = opts;
+  let s = (opts.seed ?? 9137) % 2147483647;
+  const rand = () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  const positions = new Float32Array(count * 3);
+  const basePositions = new Float32Array(count * 3);
+  const phases = new Float32Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const px = (rand() - 0.5) * 2 * radiusX;
+    const py = minY + rand() * (maxY - minY);
+    const pz = (rand() - 0.5) * 2 * radiusZ;
+    positions[i * 3] = px;
+    positions[i * 3 + 1] = py;
+    positions[i * 3 + 2] = pz;
+    basePositions[i * 3] = px;
+    basePositions[i * 3 + 1] = py;
+    basePositions[i * 3 + 2] = pz;
+    phases[i] = rand() * Math.PI * 2;
+  }
+
+  const geo = tracker.trackGeo(new THREE.BufferGeometry());
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+  const moteCanvas = document.createElement('canvas');
+  moteCanvas.width = 64;
+  moteCanvas.height = 64;
+  const mCtx = moteCanvas.getContext('2d');
+  if (mCtx) {
+    const grad = mCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.35, 'rgba(255, 245, 215, 0.58)');
+    grad.addColorStop(1, 'rgba(255, 230, 180, 0.0)');
+    mCtx.fillStyle = grad;
+    mCtx.fillRect(0, 0, 64, 64);
+  }
+  const moteTex = tracker.trackTex(new THREE.CanvasTexture(moteCanvas));
+  moteTex.colorSpace = THREE.SRGBColorSpace;
+
+  const material = tracker.trackMat(
+    new THREE.PointsMaterial({
+      map: moteTex,
+      color: colorHex,
+      size,
+      transparent: true,
+      opacity: dayOpacity,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    }),
+  );
+
+  const points = new THREE.Points(geo, material);
+  points.frustumCulled = false;
+  points.renderOrder = 11;
+  parent.add(points);
+
+  return {
+    points,
+    material,
+    basePositions,
+    phases,
+    dayOpacity,
+    nightOpacity,
+  };
 }
 
 export interface ObstacleBox {
@@ -421,27 +820,28 @@ export class ObstacleRegistry {
   }
 
   /**
-   * Pushes an agent smoothly out of any overlapping box or circle obstacle.
-   * Runs 2 relaxation passes so corner intersections resolve cleanly with zero clipping.
+   * Zero-allocation obstacle resolution into a caller-provided scratch object.
    */
-  resolve(
+  resolveInto(
     x: number,
     z: number,
     radius = 0.46,
-    extraBoxes?: ObstacleBox[],
+    extraBoxes: ObstacleBox[] | undefined,
+    out: { x: number; z: number; hit: boolean },
   ): { x: number; z: number; hit: boolean } {
     let rx = x;
     let rz = z;
     let hit = false;
+    const radiusSq = radius * radius;
 
     const testBox = (b: ObstacleBox) => {
-      const closestX = Math.max(b.minX, Math.min(rx, b.maxX));
-      const closestZ = Math.max(b.minZ, Math.min(rz, b.maxZ));
+      const closestX = rx < b.minX ? b.minX : rx > b.maxX ? b.maxX : rx;
+      const closestZ = rz < b.minZ ? b.minZ : rz > b.maxZ ? b.maxZ : rz;
       const dx = rx - closestX;
       const dz = rz - closestZ;
       const distSq = dx * dx + dz * dz;
 
-      if (distSq < radius * radius) {
+      if (distSq < radiusSq) {
         hit = true;
         if (distSq > 0.00001) {
           const dist = Math.sqrt(distSq);
@@ -492,7 +892,23 @@ export class ObstacleRegistry {
       }
     }
 
-    return { x: rx, z: rz, hit };
+    out.x = rx;
+    out.z = rz;
+    out.hit = hit;
+    return out;
+  }
+
+  /**
+   * Pushes an agent smoothly out of any overlapping box or circle obstacle.
+   * Runs 2 relaxation passes so corner intersections resolve cleanly with zero clipping.
+   */
+  resolve(
+    x: number,
+    z: number,
+    radius = 0.46,
+    extraBoxes?: ObstacleBox[],
+  ): { x: number; z: number; hit: boolean } {
+    return this.resolveInto(x, z, radius, extraBoxes, { x, z, hit: false });
   }
 }
 
@@ -543,43 +959,13 @@ export class StudBatcher {
   }
 
   flush(
-    parent: THREE.Object3D,
-    tracker: ResourceTracker,
-    mats: LegoMaterialBank,
-    castShadow = false,
+    _parent: THREE.Object3D,
+    _tracker: ResourceTracker,
+    _mats: LegoMaterialBank,
+    _castShadow = false,
   ) {
-    if (this.studs.length === 0) return;
-    const geo = tracker.trackGeo(
-      new THREE.CylinderGeometry(STUD_RADIUS, STUD_RADIUS * 1.03, STUD_HEIGHT, 10),
-    );
-    // Glossy-satin ABS white base material multiplied by per-instance vibrant color
-    const mat = mats.plastic(0xffffff, {
-      roughness: 0.36,
-      clearcoat: 0.42,
-      noBump: true,
-      surface: 'lego',
-    });
-    const mesh = new THREE.InstancedMesh(geo, mat, this.studs.length);
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = true;
-
-    const dummy = new THREE.Object3D();
-    const colorObj = new THREE.Color();
-    for (let i = 0; i < this.studs.length; i++) {
-      const s = this.studs[i];
-      const sc = s.scale ?? 1;
-      dummy.position.set(s.x, s.y + (STUD_HEIGHT * sc) / 2, s.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.setScalar(sc);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      colorObj.setHex(s.color);
-      mesh.setColorAt(i, colorObj);
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
-    parent.add(mesh);
+    // Pure sculpted voxel diorama style — circular LEGO studs are intentionally disabled!
+    this.studs.length = 0;
   }
 }
 
@@ -617,7 +1003,7 @@ export function addLegoBrick(
     uvRepeat?: [number, number];
   },
 ): THREE.Mesh {
-  const geo = tracker.trackGeo(new THREE.BoxGeometry(w, h, d));
+  const geo = mats.getBoxGeo(w, h, d);
   const mat = mats.plastic(color, {
     emissive: opts?.emissive,
     emissiveIntensity: opts?.emissiveIntensity,
@@ -652,41 +1038,84 @@ export function addLegoBrick(
   return mesh;
 }
 
+let sharedMinifigFaceTex: THREE.CanvasTexture | null = null;
+
 /**
- * Shared LEGO smiling face CanvasTexture for minifigures.
+ * Shared LEGO smiling face CanvasTexture for minifigures (cached globally).
  */
-export function createMinifigFaceTexture(tracker: ResourceTracker): THREE.CanvasTexture {
+export function createMinifigFaceTexture(_tracker: ResourceTracker): THREE.CanvasTexture {
+  if (sharedMinifigFaceTex) return sharedMinifigFaceTex;
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#FFCF24';
+    // Warm natural peach skin tone (pure sculpted voxel character, zero LEGO yellow!)
+    ctx.fillStyle = '#EFC6A2';
     ctx.fillRect(0, 0, 128, 128);
-    // Classic LEGO eyes
-    ctx.fillStyle = '#171236';
-    ctx.beginPath();
-    ctx.arc(48, 52, 6, 0, Math.PI * 2);
-    ctx.arc(80, 52, 6, 0, Math.PI * 2);
-    ctx.fill();
-    // White specular dots in eyes
+    // Crisp voxel character eyes
+    ctx.fillStyle = '#1E1B2E';
+    ctx.fillRect(42, 46, 12, 14);
+    ctx.fillRect(74, 46, 12, 14);
+    // Soft eye catchlights
     ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(50, 50, 2, 0, Math.PI * 2);
-    ctx.arc(82, 50, 2, 0, Math.PI * 2);
-    ctx.fill();
-    // Warm LEGO smile arc
-    ctx.strokeStyle = '#171236';
-    ctx.lineWidth = 4.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(64, 62, 16, 0.2 * Math.PI, 0.8 * Math.PI);
-    ctx.stroke();
+    ctx.fillRect(45, 48, 4, 4);
+    ctx.fillRect(77, 48, 4, 4);
+    // Subtle friendly smile
+    ctx.fillStyle = '#8C5242';
+    ctx.fillRect(54, 74, 20, 6);
   }
-  const tex = tracker.trackTex(new THREE.CanvasTexture(canvas));
+  const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
+  sharedMinifigFaceTex = tex;
   return tex;
+}
+
+interface MinifigGeoPool {
+  leg: THREE.BoxGeometry;
+  hips: THREE.BoxGeometry;
+  torso: THREE.BoxGeometry;
+  chestPrint: THREE.BoxGeometry;
+  arm: THREE.BoxGeometry;
+  hand: THREE.BoxGeometry;
+  head: THREE.BoxGeometry;
+  capDome: THREE.BoxGeometry;
+  capBrim: THREE.BoxGeometry;
+  helmetDome: THREE.BoxGeometry;
+  helmetRidge: THREE.BoxGeometry;
+  helmetRim: THREE.BoxGeometry;
+  hairTop: THREE.BoxGeometry;
+  hairBack: THREE.BoxGeometry;
+  pack: THREE.BoxGeometry;
+  packPocket: THREE.BoxGeometry;
+  alert: THREE.OctahedronGeometry;
+}
+
+let sharedMinifigGeos: MinifigGeoPool | null = null;
+
+function getMinifigGeoPool(): MinifigGeoPool {
+  if (sharedMinifigGeos) return sharedMinifigGeos;
+  sharedMinifigGeos = {
+    leg: new THREE.BoxGeometry(0.14, 0.34, 0.16),
+    hips: new THREE.BoxGeometry(0.32, 0.09, 0.17),
+    torso: new THREE.BoxGeometry(0.32, 0.38, 0.19),
+    chestPrint: new THREE.BoxGeometry(0.22, 0.08, 0.02),
+    arm: new THREE.BoxGeometry(0.09, 0.3, 0.1),
+    hand: new THREE.BoxGeometry(0.085, 0.085, 0.09),
+    head: new THREE.BoxGeometry(0.27, 0.27, 0.27),
+    capDome: new THREE.BoxGeometry(0.29, 0.11, 0.29),
+    capBrim: new THREE.BoxGeometry(0.26, 0.04, 0.16),
+    helmetDome: new THREE.BoxGeometry(0.31, 0.14, 0.31),
+    helmetRidge: new THREE.BoxGeometry(0.07, 0.05, 0.31),
+    helmetRim: new THREE.BoxGeometry(0.34, 0.04, 0.34),
+    hairTop: new THREE.BoxGeometry(0.31, 0.09, 0.3),
+    hairBack: new THREE.BoxGeometry(0.3, 0.18, 0.09),
+    pack: new THREE.BoxGeometry(0.26, 0.34, 0.14),
+    packPocket: new THREE.BoxGeometry(0.2, 0.14, 0.06),
+    alert: new THREE.OctahedronGeometry(0.16, 0),
+  };
+  return sharedMinifigGeos;
 }
 
 export interface LegoMinifigParts {
@@ -699,11 +1128,10 @@ export interface LegoMinifigParts {
 }
 
 /**
- * Authentic articulated LEGO Minifigure!
- * Cylindrical head + top stud + smile + hair/cap/helmet + torso + legs + C-hands + optional backpack.
+ * Articulated Sculpted Voxel Attendee Character (pure matte voxel blocks, zero LEGO studs/plastic!).
  */
 export function buildLegoMinifig(
-  tracker: ResourceTracker,
+  _tracker: ResourceTracker,
   mats: LegoMaterialBank,
   faceTex: THREE.CanvasTexture,
   shirtColor: number,
@@ -714,43 +1142,43 @@ export function buildLegoMinifig(
   seated = false,
 ): LegoMinifigParts {
   const group = new THREE.Group();
-  // Grounded AO contact shadow beneath standing LEGO minifigures (skip when seated on a chair)
+  const geos = getMinifigGeoPool();
+
   if (!seated) {
     mats.addContactShadow(group, 0, 0, 0, 0.72, 0.62, 0.48);
   }
 
-  const yellowMat = mats.plastic(TIX_LEGO.MINIFIG_YELLOW, {
-    roughness: 0.34,
-    clearcoat: 0.42,
+  const skinMat = mats.plastic(TIX_LEGO.MINIFIG_YELLOW, {
+    roughness: 0.78,
+    clearcoat: 0,
     noBump: true,
-    surface: 'lego',
+    surface: 'fabric',
   });
   const shirtMat = mats.plastic(shirtColor, {
-    roughness: 0.38,
-    clearcoat: 0.35,
+    roughness: 0.8,
+    clearcoat: 0,
     noBump: true,
-    surface: 'lego',
+    surface: 'fabric',
   });
   const pantsMat = mats.plastic(pantsColor, {
-    roughness: 0.44,
-    clearcoat: 0.28,
+    roughness: 0.84,
+    clearcoat: 0,
     noBump: true,
-    surface: 'lego',
+    surface: 'fabric',
   });
   const hatMat = mats.plastic(hatColor, {
-    roughness: 0.38,
-    clearcoat: 0.35,
+    roughness: 0.8,
+    clearcoat: 0,
     noBump: true,
-    surface: 'lego',
+    surface: 'fabric',
   });
 
   // Legs (pivoted at hip for walking stride or bent 90 deg forward when seated)
-  const legGeo = tracker.trackGeo(new THREE.BoxGeometry(0.145, 0.34, 0.16));
   const leftLegPivot = new THREE.Group();
   leftLegPivot.position.set(-0.085, 0.34, 0);
-  const leftLegMesh = new THREE.Mesh(legGeo, pantsMat);
+  const leftLegMesh = new THREE.Mesh(geos.leg, pantsMat);
   leftLegMesh.position.y = -0.17;
-  leftLegMesh.castShadow = true;
+  leftLegMesh.castShadow = !seated;
   leftLegPivot.add(leftLegMesh);
   if (seated) {
     leftLegPivot.rotation.x = -Math.PI / 2;
@@ -759,158 +1187,97 @@ export function buildLegoMinifig(
 
   const rightLegPivot = new THREE.Group();
   rightLegPivot.position.set(0.085, 0.34, 0);
-  const rightLegMesh = new THREE.Mesh(legGeo, pantsMat);
+  const rightLegMesh = new THREE.Mesh(geos.leg, pantsMat);
   rightLegMesh.position.y = -0.17;
-  rightLegMesh.castShadow = true;
+  rightLegMesh.castShadow = !seated;
   rightLegPivot.add(rightLegMesh);
   if (seated) {
     rightLegPivot.rotation.x = -Math.PI / 2;
     rightLegPivot.position.z = 0.02;
   }
 
-  // Hip connector brick
-  const hips = new THREE.Mesh(
-    tracker.trackGeo(new THREE.BoxGeometry(0.32, 0.09, 0.17)),
-    pantsMat,
-  );
+  const hips = new THREE.Mesh(geos.hips, pantsMat);
   hips.position.y = 0.36;
-  hips.castShadow = true;
+  hips.castShadow = !seated;
 
-  // Classic LEGO torso (slightly wider base, crisp chest)
-  const torso = new THREE.Mesh(
-    tracker.trackGeo(new THREE.CylinderGeometry(0.16, 0.2, 0.38, 4)),
-    shirtMat,
-  );
-  torso.rotation.y = Math.PI / 4;
-  torso.scale.set(1.18, 1, 0.72);
+  // Crisp sculpted voxel torso
+  const torso = new THREE.Mesh(geos.torso, shirtMat);
   torso.position.y = 0.59;
   torso.castShadow = true;
 
-  // White/Lime TixFly chest stripe badge
+  // Subtle TixFly chest stripe badge
   const chestPrint = new THREE.Mesh(
-    tracker.trackGeo(new THREE.BoxGeometry(0.22, 0.08, 0.02)),
+    geos.chestPrint,
     mats.plastic(shirtColor === TIX_LEGO.LIME ? TIX_LEGO.DEEP : TIX_LEGO.LIME),
   );
-  chestPrint.position.set(0, 0.63, 0.122);
+  chestPrint.position.set(0, 0.63, 0.105);
 
-  // Articulated arms + yellow C-hands
-  const armGeo = tracker.trackGeo(new THREE.BoxGeometry(0.09, 0.3, 0.1));
-  const handGeo = tracker.trackGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 8));
-
+  // Articulated voxel arms + block hands
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(-0.21, 0.73, 0);
-  const leftArmMesh = new THREE.Mesh(armGeo, shirtMat);
+  const leftArmMesh = new THREE.Mesh(geos.arm, shirtMat);
   leftArmMesh.position.y = -0.13;
-  leftArmMesh.rotation.z = 0.12;
-  const leftHand = new THREE.Mesh(handGeo, yellowMat);
-  leftHand.position.set(-0.02, -0.29, 0.02);
+  leftArmMesh.rotation.z = 0.08;
+  const leftHand = new THREE.Mesh(geos.hand, skinMat);
+  leftHand.position.set(-0.015, -0.29, 0.01);
   leftArmPivot.add(leftArmMesh, leftHand);
 
   const rightArmPivot = new THREE.Group();
   rightArmPivot.position.set(0.21, 0.73, 0);
-  const rightArmMesh = new THREE.Mesh(armGeo, shirtMat);
+  const rightArmMesh = new THREE.Mesh(geos.arm, shirtMat);
   rightArmMesh.position.y = -0.13;
-  rightArmMesh.rotation.z = -0.12;
-  const rightHand = new THREE.Mesh(handGeo, yellowMat);
-  rightHand.position.set(0.02, -0.29, 0.02);
+  rightArmMesh.rotation.z = -0.08;
+  const rightHand = new THREE.Mesh(geos.hand, skinMat);
+  rightHand.position.set(0.015, -0.29, 0.01);
   rightArmPivot.add(rightArmMesh, rightHand);
 
-  // Cylindrical LEGO head with printed smiling face (satin-doff finish)
-  const headFaceMat = tracker.trackMat(
-    new THREE.MeshStandardMaterial({
-      map: faceTex,
-      roughness: 0.62,
-      metalness: 0.02,
-      envMapIntensity: 0.22,
-    }),
-  );
-  const head = new THREE.Mesh(
-    tracker.trackGeo(new THREE.CylinderGeometry(0.145, 0.145, 0.26, 12)),
-    [headFaceMat, yellowMat, yellowMat],
-  );
-  head.position.y = 0.94;
-  // Rotate cylinder so UV center faces +Z
-  head.rotation.y = -Math.PI / 2;
-  head.castShadow = true;
+  // Square sculpted voxel head with face on +Z (face index 4 on BoxGeometry, ZERO headStud!)
+  const headFaceMat = mats.getMinifigFaceMat(faceTex);
+  const head = new THREE.Mesh(geos.head, [skinMat, skinMat, skinMat, skinMat, headFaceMat, skinMat]);
+  head.position.y = 0.935;
+  head.castShadow = !seated;
 
-  // Classic LEGO head stud
-  const headStud = new THREE.Mesh(
-    tracker.trackGeo(new THREE.CylinderGeometry(0.07, 0.07, 0.07, 10)),
-    yellowMat,
-  );
-  headStud.position.y = 1.095;
+  group.add(leftLegPivot, rightLegPivot, hips, torso, chestPrint, leftArmPivot, rightArmPivot, head);
 
-  group.add(leftLegPivot, rightLegPivot, hips, torso, chestPrint, leftArmPivot, rightArmPivot, head, headStud);
-
-  // Headgear
+  // Voxel headgear
   if (hatStyle === 'cap') {
-    const dome = new THREE.Mesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(0.145, 0.16, 0.12, 10)),
-      hatMat,
-    );
-    dome.position.y = 1.1;
-    const brim = new THREE.Mesh(
-      tracker.trackGeo(new THREE.BoxGeometry(0.24, 0.04, 0.16)),
-      hatMat,
-    );
-    brim.position.set(0, 1.05, 0.12);
+    const dome = new THREE.Mesh(geos.capDome, hatMat);
+    dome.position.y = 1.09;
+    const brim = new THREE.Mesh(geos.capBrim, hatMat);
+    brim.position.set(0, 1.045, 0.14);
     group.add(dome, brim);
   } else if (hatStyle === 'helmet') {
-    const dome = new THREE.Mesh(
-      tracker.trackGeo(new THREE.SphereGeometry(0.175, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56)),
-      hatMat,
-    );
-    dome.position.y = 1.02;
-    const ridge = new THREE.Mesh(
-      tracker.trackGeo(new THREE.BoxGeometry(0.06, 0.05, 0.3)),
-      hatMat,
-    );
-    ridge.position.y = 1.19;
-    const rim = new THREE.Mesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(0.19, 0.19, 0.035, 10)),
-      hatMat,
-    );
-    rim.position.y = 1.03;
+    const dome = new THREE.Mesh(geos.helmetDome, hatMat);
+    dome.position.y = 1.07;
+    const ridge = new THREE.Mesh(geos.helmetRidge, hatMat);
+    ridge.position.y = 1.15;
+    const rim = new THREE.Mesh(geos.helmetRim, hatMat);
+    rim.position.y = 1.01;
     group.add(dome, ridge, rim);
   } else if (hatStyle === 'hair') {
-    const hairTop = new THREE.Mesh(
-      tracker.trackGeo(new THREE.BoxGeometry(0.32, 0.09, 0.3)),
-      hatMat,
-    );
-    hairTop.position.set(0, 1.105, -0.01);
-    const hairBack = new THREE.Mesh(
-      tracker.trackGeo(new THREE.BoxGeometry(0.31, 0.17, 0.09)),
-      hatMat,
-    );
-    hairBack.position.set(0, 0.975, -0.125);
+    const hairTop = new THREE.Mesh(geos.hairTop, hatMat);
+    hairTop.position.set(0, 1.095, -0.01);
+    const hairBack = new THREE.Mesh(geos.hairBack, hatMat);
+    hairBack.position.set(0, 0.97, -0.135);
     group.add(hairTop, hairBack);
   }
 
-  // Explorer backpack (like image_f946d9d5.png!)
+  // Explorer backpack
   if (hasBackpack) {
-    const pack = new THREE.Mesh(
-      tracker.trackGeo(new THREE.BoxGeometry(0.26, 0.34, 0.14)),
-      mats.plastic(TIX_LEGO.PURPLE),
-    );
+    const pack = new THREE.Mesh(geos.pack, mats.plastic(TIX_LEGO.PURPLE));
     pack.position.set(0, 0.62, -0.16);
-    pack.castShadow = true;
-    const packPocket = new THREE.Mesh(
-      tracker.trackGeo(new THREE.BoxGeometry(0.2, 0.14, 0.06)),
-      mats.plastic(TIX_LEGO.LIME),
-    );
+    pack.castShadow = !seated;
+    const packPocket = new THREE.Mesh(geos.packPocket, mats.plastic(TIX_LEGO.LIME));
     packPocket.position.set(0, 0.56, -0.24);
     group.add(pack, packPocket);
   }
 
-  // Simulation alert crystal (floating LEGO stud gem above head)
+  // Simulation alert crystal
   const alertMat = mats.plastic(TIX_LEGO.LIME, {
     emissive: TIX_LEGO.LIME,
-    emissiveIntensity: 0.75,
+    emissiveIntensity: 0.65,
   });
-  const alertSprite = new THREE.Mesh(
-    tracker.trackGeo(new THREE.OctahedronGeometry(0.16, 0)),
-    alertMat,
-  );
+  const alertSprite = new THREE.Mesh(geos.alert, alertMat);
   alertSprite.position.y = 1.56;
   alertSprite.visible = false;
   group.add(alertSprite);
@@ -926,7 +1293,8 @@ export function buildLegoMinifig(
 }
 
 /**
- * Stepped LEGO Brick Cloud (inspired directly by image_bb1d55b5.png).
+ * Sculpted Chunky Stepped Voxel Cloud directly inspired by the floating island artwork:
+ * Pure sunlit white pyramid blocks with cool slate-blue underside shadow base + floating voxel puffs.
  */
 export function buildLegoCloud(
   tracker: ResourceTracker,
@@ -934,16 +1302,26 @@ export function buildLegoCloud(
   scale = 1,
 ): THREE.Group {
   const cloud = new THREE.Group();
-  const whiteMat = mats.plastic(TIX_LEGO.WHITE, { roughness: 0.3, clearcoat: 0.45 });
-  const lavMat = mats.plastic(TIX_LEGO.LAVENDER, { roughness: 0.35, clearcoat: 0.4 });
+  const whiteMat = mats.plastic(TIX_LEGO.WHITE, { roughness: 0.78 });
+  const shadeMat = mats.plastic(TIX_LEGO.CLOUD_SHADE, { roughness: 0.84 });
+  // Strictly non-overlapping vertical & horizontal voxel tiers (ZERO coplanar Z-fighting!)
   const layers: Array<[number, number, number, number, number, number, boolean]> = [
-    [0, 0, 0, 3.6, 0.45, 1.5, true],
-    [-0.4, 0.45, 0, 2.5, 0.45, 1.35, false],
-    [0.8, 0.45, 0.08, 1.5, 0.45, 1.15, false],
-    [-0.2, 0.9, 0, 1.4, 0.42, 1.05, false],
+    // Cool-shaded underside base tier (y: -0.20 .. +0.20) + strictly separate side puffs
+    [0, 0, 0, 4.2, 0.4, 1.78, true],
+    [-2.52, 0.04, 0.14, 0.8, 0.34, 1.18, true],
+    [2.52, 0.03, -0.1, 0.8, 0.34, 1.14, true],
+    // Crisp sunlit white stepped pyramid tiers cleanly stacked (zero Y overlap!)
+    [-0.1, 0.43, 0.02, 3.5, 0.46, 1.52, false],
+    [-0.58, 0.89, -0.04, 2.0, 0.46, 1.28, false],
+    [1.06, 0.87, 0.1, 1.2, 0.42, 1.02, false],
+    [-0.24, 1.35, 0.0, 1.34, 0.46, 1.0, false],
+    [-0.1, 1.77, -0.04, 0.7, 0.38, 0.68, false],
+    // Tiny drifting micro-voxel cloud wisps cleanly clear of main cloud
+    [-3.42, 0.56, 0.24, 0.52, 0.18, 0.34, false],
+    [3.38, 0.78, -0.18, 0.42, 0.16, 0.32, false],
   ];
   for (const [x, y, z, w, h, d, isBase] of layers) {
-    const b = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(w, h, d)), isBase ? lavMat : whiteMat);
+    const b = new THREE.Mesh(mats.getBoxGeo(w, h, d), isBase ? shadeMat : whiteMat);
     b.position.set(x, y, z);
     cloud.add(b);
   }
@@ -1041,20 +1419,20 @@ export function buildLegoPlotMarker(
     });
   }
 
-  // Corner electric lime studs
+  // Crisp square voxel corner accents (zero circular LEGO studs!)
   const cornerMat = mats.plastic(TIX_LEGO.LIME, {
     emissive: TIX_LEGO.LIME,
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.25,
     noBump: true,
   });
-  const cornerStudGeo = tracker.trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 12));
+  const cornerVoxelGeo = tracker.trackGeo(new THREE.BoxGeometry(0.28, 0.12, 0.28));
   [
     [-1.44, -1.44],
     [1.44, -1.44],
     [-1.44, 1.44],
     [1.44, 1.44],
   ].forEach(([cx, cz]) => {
-    const cs = new THREE.Mesh(cornerStudGeo, cornerMat);
+    const cs = new THREE.Mesh(cornerVoxelGeo, cornerMat);
     cs.position.set(cx, padH + 0.06, cz);
     group.add(cs);
   });
@@ -1071,7 +1449,8 @@ export function buildLegoPlotMarker(
 }
 
 /**
- * LEGO Stacked Brick Pine Tree (directly inspired by image_f946d9d5.png).
+ * Sculpted Stepped Voxel Pine Tree with flared voxel roots, asymmetric tiered blocky boughs,
+ * sunlit chartreuse-lime upper tips, and deep shadowed spruce underside voxels.
  */
 export function buildLegoPineTree(
   tracker: ResourceTracker,
@@ -1080,51 +1459,44 @@ export function buildLegoPineTree(
   scale = 1,
 ): THREE.Group {
   const tree = new THREE.Group();
-  mats.addContactShadow(tree, 0, 0, 0, 2.75, 2.75, 0.54);
-  const trunk = new THREE.Mesh(
-    tracker.trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 1.1, 8)),
-    mats.plastic(TIX_LEGO.WOOD_WARM),
-  );
-  trunk.position.y = 0.55;
-  trunk.castShadow = true;
-  trunk.receiveShadow = true;
-  tree.add(trunk);
+  mats.addContactShadow(tree, 0, 0, 0, 2.95, 2.95, 0.54);
 
-  const leafMat = mats.plastic(colorHex, { roughness: 0.62 });
-  const tiers = [
-    { y: 1.05, r: 1.25, h: 0.42 },
-    { y: 1.52, r: 1.05, h: 0.42 },
-    { y: 1.98, r: 0.84, h: 0.4 },
-    { y: 2.42, r: 0.64, h: 0.38 },
-    { y: 2.84, r: 0.42, h: 0.36 },
-    { y: 3.22, r: 0.22, h: 0.32 },
+  // Flared gnarled voxel trunk & strictly non-overlapping root buttresses (zero coplanar seams!)
+  addLegoBrick(tree, tracker, mats, 0, 0, 0, 0.54, 0.96, 0.54, TIX_LEGO.BARK_RICH, { surface: 'wood' });
+  addLegoBrick(tree, tracker, mats, -0.44, 0.01, 0.08, 0.32, 0.42, 0.32, TIX_LEGO.WOOD_WARM, { surface: 'wood' });
+  addLegoBrick(tree, tracker, mats, 0.44, 0.01, -0.08, 0.32, 0.38, 0.32, TIX_LEGO.WOOD_WARM, { surface: 'wood' });
+  addLegoBrick(tree, tracker, mats, 0.06, 0.01, 0.44, 0.3, 0.32, 0.3, TIX_LEGO.BARK_RICH, { surface: 'wood' });
+
+  const deepColor = colorHex === TIX_LEGO.PINE_TEAL ? TIX_LEGO.PINE_TEAL : TIX_LEGO.LEAF_DEEP;
+  const midColor = TIX_LEGO.LEAF_MID;
+  const topColor = TIX_LEGO.LEAF_SUNLIT;
+
+  // Strictly stacked multi-tiered blocky voxel boughs (ZERO overlapping Y planes!)
+  const voxelTiers: Array<[number, number, number, number, number, number, number]> = [
+    [0, 0.96, 0, 2.32, 0.44, 2.32, deepColor],
+    [-0.12, 1.4, 0.1, 1.94, 0.44, 1.86, midColor],
+    [0.08, 1.84, -0.08, 1.66, 0.42, 1.66, deepColor],
+    [-0.06, 2.26, 0.06, 1.38, 0.42, 1.36, midColor],
+    [0.04, 2.68, -0.04, 1.08, 0.4, 1.08, midColor],
+    [-0.02, 3.08, 0.02, 0.78, 0.38, 0.78, topColor],
+    [0, 3.46, 0, 0.46, 0.34, 0.46, topColor],
+    // Cleanly proud asymmetric voxel accents flush outside the boughs (zero coplanar overlap!)
+    [1.34, 1.04, 0.36, 0.34, 0.32, 0.48, topColor],
+    [-1.24, 1.48, -0.34, 0.32, 0.32, 0.44, topColor],
+    [0.86, 2.32, 0.38, 0.32, 0.28, 0.38, topColor],
   ];
-  tiers.forEach((t, idx) => {
-    const plate = new THREE.Mesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(t.r * 0.78, t.r, t.h, 8)),
-      leafMat,
-    );
-    plate.position.y = t.y;
-    plate.rotation.y = idx * 0.35;
-    plate.castShadow = true;
-    plate.receiveShadow = true;
-    tree.add(plate);
-  });
-
-  // Top LEGO stud finial
-  const topStud = new THREE.Mesh(
-    tracker.trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.14, 8)),
-    leafMat,
-  );
-  topStud.position.y = 3.44;
-  tree.add(topStud);
+  for (const [x, y, z, w, h, d, col] of voxelTiers) {
+    addLegoBrick(tree, tracker, mats, x, y, z, w, h, d, col, { surface: 'grass' });
+  }
 
   tree.scale.setScalar(scale);
   return tree;
 }
 
 /**
- * LEGO Blocky Layered Plate Oak Tree (directly inspired by image_2a99499f.png & image_bb1d55b5.png).
+ * Iconic Sunlit Voxel Island Oak Tree directly inspired by the hero tree in image_a046d4cf.png:
+ * Sculpted terracotta-chestnut trunk with flaring exposed voxel roots + dramatic multi-tiered
+ * calm sunlit crown, moss mid-blocks, and deep shadowed lower canopy voxels.
  */
 export function buildLegoOakTree(
   tracker: ResourceTracker,
@@ -1134,44 +1506,52 @@ export function buildLegoOakTree(
   scale = 1,
 ): THREE.Group {
   const tree = new THREE.Group();
-  mats.addContactShadow(tree, 0, 0, 0, 2.85, 2.85, 0.52);
-  const trunkMat = mats.plastic(TIX_LEGO.WOOD_WARM);
-  const trunk = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(0.55, 1.85, 0.55)), trunkMat);
-  trunk.position.y = 0.92;
-  trunk.castShadow = true;
-  trunk.receiveShadow = true;
-  tree.add(trunk);
+  mats.addContactShadow(tree, 0, 0, 0, 3.1, 3.1, 0.54);
 
-  // Stacked stepped LEGO leaf plates
-  const leafPlates: Array<[number, number, number, number, number, number, number]> = [
-    [0, 1.8, 0, 2.35, 0.38, 2.15, leafColor],
-    [0.25, 2.18, -0.15, 2.05, 0.38, 2.25, accentLeafColor],
-    [-0.15, 2.56, 0.1, 1.75, 0.38, 1.65, leafColor],
-    [0, 2.94, 0, 1.15, 0.34, 1.15, accentLeafColor],
+  // Sculpted gnarled voxel roots & flaring terracotta-brown trunk (strictly non-overlapping!)
+  addLegoBrick(tree, tracker, mats, 0, 0, 0, 0.7, 1.84, 0.7, TIX_LEGO.BARK_RICH, { surface: 'wood' });
+  addLegoBrick(tree, tracker, mats, -0.56, 0.01, 0.14, 0.4, 0.68, 0.4, TIX_LEGO.WOOD_WARM, { surface: 'wood' });
+  addLegoBrick(tree, tracker, mats, 0.56, 0.01, -0.14, 0.4, 0.62, 0.4, TIX_LEGO.WOOD_WARM, { surface: 'wood' });
+  addLegoBrick(tree, tracker, mats, 0.1, 0.01, 0.56, 0.4, 0.54, 0.4, TIX_LEGO.BARK_RICH, { surface: 'wood' });
+  addLegoBrick(tree, tracker, mats, -0.12, 0.01, -0.56, 0.38, 0.5, 0.38, TIX_LEGO.TERRACOTTA_DARK, { surface: 'wood' });
+  // Outer root claws strictly abutting outside primary roots
+  addLegoBrick(tree, tracker, mats, -0.92, 0.015, 0.24, 0.3, 0.28, 0.3, TIX_LEGO.WOOD_WARM, { surface: 'wood' });
+  addLegoBrick(tree, tracker, mats, 0.92, 0.015, -0.22, 0.3, 0.26, 0.3, TIX_LEGO.TERRACOTTA_DARK, { surface: 'wood' });
+  // Branch elbows strictly outside the upper trunk
+  addLegoBrick(tree, tracker, mats, -0.58, 1.38, 0.12, 0.42, 0.46, 0.4, TIX_LEGO.WOOD_WARM, { surface: 'wood' });
+  addLegoBrick(tree, tracker, mats, 0.58, 1.44, -0.12, 0.42, 0.4, 0.4, TIX_LEGO.BARK_RICH, { surface: 'wood' });
+
+  const sunlit = accentLeafColor === TIX_LEGO.LIME ? TIX_LEGO.LEAF_SUNLIT : TIX_LEGO.LEAF_SUNLIT;
+  const mid = leafColor === TIX_LEGO.GRASS_DARK ? TIX_LEGO.LEAF_MID : TIX_LEGO.LEAF_MID;
+  const deep = TIX_LEGO.LEAF_DEEP;
+
+  // Strictly stacked multi-cube voxel canopy (zero shared Y/X/Z coplanar faces!)
+  const canopyBlocks: Array<[number, number, number, number, number, number, number]> = [
+    // Deep shadowed lower canopy mass (y: 1.84 .. 2.40) + proud side wings
+    [0, 1.84, 0, 2.48, 0.56, 2.28, deep],
+    [-1.44, 1.92, 0.34, 0.38, 0.44, 0.96, deep],
+    [1.44, 1.96, -0.32, 0.38, 0.42, 0.98, deep],
+    // Calm mid-green stepped voxel volumes (y: 2.40 .. 2.98)
+    [-0.14, 2.4, 0.1, 2.34, 0.58, 2.18, mid],
+    [1.22, 2.46, 0.38, 0.36, 0.48, 0.88, mid],
+    [-1.48, 2.5, -0.28, 0.34, 0.44, 0.86, mid],
+    // Sunlit top voxel crown catching warm sunlight (y: 2.98 .. 4.30)
+    [0.18, 2.98, -0.06, 1.92, 0.56, 1.78, sunlit],
+    [-1.02, 3.04, 0.28, 0.46, 0.46, 0.92, sunlit],
+    [0.06, 3.54, -0.04, 1.24, 0.44, 1.16, sunlit],
+    [-0.2, 3.98, 0.1, 0.68, 0.34, 0.68, sunlit],
   ];
-  for (const [x, y, z, w, h, d, col] of leafPlates) {
-    addLegoBrick(tree, tracker, mats, x, y, z, w, h, d, col);
+  for (const [x, y, z, w, h, d, col] of canopyBlocks) {
+    addLegoBrick(tree, tracker, mats, x, y, z, w, h, d, col, { surface: 'grass' });
   }
-  // Top crown studs
-  const studGeo = tracker.trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 8));
-  const topMat = mats.plastic(accentLeafColor);
-  [
-    [-0.28, -0.28],
-    [0.28, -0.28],
-    [-0.28, 0.28],
-    [0.28, 0.28],
-  ].forEach(([sx, sz]) => {
-    const st = new THREE.Mesh(studGeo, topMat);
-    st.position.set(sx, 3.33, sz);
-    tree.add(st);
-  });
 
   tree.scale.setScalar(scale);
   return tree;
 }
 
 /**
- * LEGO Palm Tree with segmented curved brown cylinder bricks & glossy green fronds.
+ * Sculpted Voxel Palm Tree with stepped leaning terracotta-wood trunk segments,
+ * flared root anchor, warm coconuts, and layered sunlit-lime/emerald blocky fronds.
  */
 export function buildLegoPalmTree(
   tracker: ResourceTracker,
@@ -1180,52 +1560,394 @@ export function buildLegoPalmTree(
   leanDir = 0.15,
 ): THREE.Group {
   const palm = new THREE.Group();
-  mats.addContactShadow(palm, 0.25, 0, 0, 2.5, 2.5, 0.44);
-  const trunkMat = mats.plastic(TIX_LEGO.WOOD_LIGHT);
-  const frondMat = mats.plastic(TIX_LEGO.GRASS_BRIGHT);
-  const cocoMat = mats.plastic(TIX_LEGO.WOOD_WARM);
+  mats.addContactShadow(palm, 0.25, 0, 0, 2.6, 2.6, 0.44);
+  const trunkMat = mats.plastic(TIX_LEGO.WOOD_LIGHT, { surface: 'wood' });
+  const rootMat = mats.plastic(TIX_LEGO.WOOD_WARM, { surface: 'wood' });
+  const frondLightMat = mats.plastic(TIX_LEGO.LEAF_SUNLIT, { surface: 'grass' });
+  const frondDeepMat = mats.plastic(TIX_LEGO.LEAF_MID, { surface: 'grass' });
+  const cocoMat = mats.plastic(TIX_LEGO.BARK_RICH, { surface: 'wood' });
+
+  // Flared voxel root base
+  const rootBase = new THREE.Mesh(mats.getBoxGeo(0.68, 0.32, 0.68), rootMat);
+  rootBase.position.set(0, 0.16, 0);
+  rootBase.castShadow = true;
+  rootBase.receiveShadow = true;
+  palm.add(rootBase);
 
   for (let seg = 0; seg < 5; seg++) {
-    const cyl = new THREE.Mesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(0.2 - seg * 0.018, 0.24 - seg * 0.018, 0.85, 8)),
-      trunkMat,
-    );
-    cyl.position.set(seg * leanDir * 0.55, 0.42 + seg * 0.78, 0);
-    cyl.rotation.z = -leanDir * (seg + 1) * 0.25;
-    cyl.castShadow = true;
-    palm.add(cyl);
+    const bw = 0.42 - seg * 0.032;
+    const segMesh = new THREE.Mesh(mats.getBoxGeo(bw, 0.84, bw), seg % 2 === 0 ? trunkMat : rootMat);
+    segMesh.position.set(seg * leanDir * 0.55, 0.44 + seg * 0.78, 0);
+    segMesh.rotation.z = -leanDir * (seg + 1) * 0.24;
+    segMesh.castShadow = true;
+    segMesh.receiveShadow = true;
+    palm.add(segMesh);
   }
 
   const crown = new THREE.Group();
-  crown.position.set(4 * leanDir * 0.55, 4.1, 0);
+  crown.position.set(4 * leanDir * 0.55, 4.12, 0);
 
-  // Coconuts
+  // Blocky voxel coconuts
   for (let c = 0; c < 3; c++) {
     const ang = (c / 3) * Math.PI * 2;
-    const coco = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.16, 8, 8)), cocoMat);
-    coco.position.set(Math.cos(ang) * 0.22, -0.15, Math.sin(ang) * 0.22);
+    const coco = new THREE.Mesh(mats.getBoxGeo(0.28, 0.28, 0.28), cocoMat);
+    coco.position.set(Math.cos(ang) * 0.24, -0.14, Math.sin(ang) * 0.24);
     crown.add(coco);
   }
 
-  // 6 LEGO stepped palm fronds
-  for (let f = 0; f < 6; f++) {
-    const ang = (f / 6) * Math.PI * 2;
+  // 7 stepped sunlit voxel palm fronds
+  for (let f = 0; f < 7; f++) {
+    const ang = (f / 7) * Math.PI * 2;
     const frond = new THREE.Group();
     frond.rotation.y = ang;
-    const leaf1 = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(1.1, 0.12, 0.46)), frondMat);
-    leaf1.position.set(0.65, 0.12, 0);
+    const leaf1 = new THREE.Mesh(mats.getBoxGeo(1.12, 0.18, 0.48), f % 2 === 0 ? frondLightMat : frondDeepMat);
+    leaf1.position.set(0.65, 0.14, 0);
     leaf1.rotation.z = 0.14;
     leaf1.castShadow = true;
-    const leaf2 = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(1.0, 0.11, 0.36)), frondMat);
-    leaf2.position.set(1.5, -0.08, 0);
-    leaf2.rotation.z = -0.32;
+    const leaf2 = new THREE.Mesh(mats.getBoxGeo(0.98, 0.15, 0.36), frondLightMat);
+    leaf2.position.set(1.48, -0.08, 0);
+    leaf2.rotation.z = -0.3;
     leaf2.castShadow = true;
-    frond.add(leaf1, leaf2);
+    const leafTip = new THREE.Mesh(mats.getBoxGeo(0.48, 0.12, 0.24), frondDeepMat);
+    leafTip.position.set(2.02, -0.36, 0);
+    leafTip.rotation.z = -0.58;
+    frond.add(leaf1, leaf2, leafTip);
     crown.add(frond);
   }
   palm.add(crown);
   palm.scale.setScalar(scale);
   return palm;
+}
+
+/**
+ * Sculpted Stepped Sandstone, Terracotta & Slate Voxel Crag Spire with mossy grass caps
+ * (directly modeled after the dramatic central & flank rocky outcrops in image_a046d4cf.png).
+ */
+export function buildVoxelRockCrag(
+  tracker: ResourceTracker,
+  mats: LegoMaterialBank,
+  scale = 1,
+  seed = 17,
+): THREE.Group {
+  const crag = new THREE.Group();
+  let s = (seed * 7919 + 101) % 2147483647;
+  const rand = () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  // Warm earthy brown rock strata (deep cocoa -> sienna -> umber -> terracotta -> sandstone)
+  const strataCols = [
+    TIX_LEGO.BARK_RICH,
+    TIX_LEGO.TERRACOTTA_DARK,
+    TIX_LEGO.WOOD_WARM,
+    TIX_LEGO.TERRACOTTA,
+    TIX_LEGO.SANDSTONE_GOLD,
+  ];
+
+  // Stepped wide base terrace with strictly non-overlapping upper blocks (ZERO Z-fighting!)
+  addLegoBrick(crag, tracker, mats, 0, 0, 0, 2.84, 0.84, 2.52, TIX_LEGO.BARK_RICH, { surface: 'rock' });
+  // Left shoulder: x in [-1.36, +0.02], Right ledge: x in [+0.08, +1.36] -> clean 0.06 gap!
+  addLegoBrick(crag, tracker, mats, -0.67, 0.84, 0.04, 1.38, 0.94, 1.72, TIX_LEGO.TERRACOTTA_DARK, { surface: 'rock' });
+  addLegoBrick(crag, tracker, mats, 0.72, 0.84, -0.18, 1.28, 0.62, 1.44, TIX_LEGO.TERRACOTTA, { surface: 'rock' });
+
+  // Tall stepped earthy-brown sandstone monolith spire stacked cleanly above the left shoulder
+  const tiers = 4 + Math.floor(rand() * 2);
+  let curY = 1.78;
+  for (let t = 0; t < tiers; t++) {
+    const shrink = 1 - t * 0.19;
+    const w = Math.max(0.54, 1.32 * shrink);
+    const d = Math.max(0.54, 1.4 * shrink);
+    const h = 0.7 + rand() * 0.32;
+    const ox = -0.66 + (rand() - 0.5) * 0.18;
+    const oz = 0.04 + (rand() - 0.5) * 0.18;
+    const col = strataCols[Math.min(strataCols.length - 1, Math.floor((t / tiers) * strataCols.length) + 1)];
+    addLegoBrick(crag, tracker, mats, ox, curY, oz, w, h, d, col, { surface: 'rock' });
+    curY += h;
+  }
+
+  // Calm mossy voxel caps perched cleanly on top of the right ledge & front boulder (zero overlap!)
+  addLegoBrick(crag, tracker, mats, 0.72, 1.46, -0.18, 1.34, 0.22, 1.48, TIX_LEGO.LEAF_SUNLIT, { surface: 'grass' });
+  addLegoBrick(crag, tracker, mats, 0.92, 0.01, 1.56, 0.72, 0.52, 0.64, TIX_LEGO.WOOD_WARM, { surface: 'rock' });
+  addLegoBrick(crag, tracker, mats, 0.92, 0.53, 1.56, 0.74, 0.16, 0.66, TIX_LEGO.LEAF_MID, { surface: 'grass' });
+
+  crag.scale.setScalar(scale);
+  return crag;
+}
+
+/**
+ * Standalone Mossy Stepped Voxel Sea-Stack Islet rising from the turquoise ocean
+ * with crisp non-overlapping white shoreline foam segments (zero Z-fighting!).
+ */
+export function buildVoxelSeaIslet(
+  tracker: ResourceTracker,
+  mats: LegoMaterialBank,
+  radius = 2.2,
+  height = 2.4,
+  seed = 31,
+): THREE.Group {
+  const islet = new THREE.Group();
+  let s = (seed * 4871 + 53) % 2147483647;
+  const rand = () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  // Crisp non-overlapping white shoreline foam blocks resting cleanly above the water surface
+  const foamMat = mats.plastic(TIX_LEGO.FOAM_WHITE, {
+    roughness: 0.78,
+    noBump: true,
+    transparent: true,
+    opacity: 0.86,
+  });
+  foamMat.depthWrite = false;
+  const foamSegs = 10;
+  for (let i = 0; i < foamSegs; i++) {
+    const ang = (i / foamSegs) * Math.PI * 2;
+    const rr = radius * (1.08 + (i % 2) * 0.08);
+    const fw = radius * 0.42;
+    const fd = radius * (0.24 + rand() * 0.1);
+    const fm = new THREE.Mesh(mats.getBoxGeo(fw, 0.05, fd), foamMat);
+    // Distinct Y micro-offset per ring slot ensures zero coplanar overlap
+    fm.position.set(Math.cos(ang) * rr, 0.035 + (i % 4) * 0.007, Math.sin(ang) * rr);
+    fm.rotation.y = -ang + Math.PI / 2;
+    fm.receiveShadow = true;
+    islet.add(fm);
+  }
+
+  // Clustered stepped earthy-brown rock & calm mossy vertical columns (strictly staggered!)
+  const cols = 7;
+  for (let c = 0; c < cols; c++) {
+    const isCenter = c === 0;
+    const ang = ((c - 1) / (cols - 1)) * Math.PI * 2;
+    const dist = isCenter ? 0 : radius * 0.58;
+    const cx = Math.cos(ang) * dist;
+    const cz = Math.sin(ang) * dist;
+    const cw = radius * (isCenter ? 0.66 : 0.4 + (c % 2) * 0.08);
+    const cd = radius * (isCenter ? 0.64 : 0.38 + ((c + 1) % 2) * 0.08);
+    const ch = height * (isCenter ? 0.96 : 0.4 + rand() * 0.42);
+    const rockH = ch * 0.44 + c * 0.025;
+    const mossH = Math.max(0.28, ch - rockH);
+    const baseY = -0.28 - c * 0.015;
+
+    addLegoBrick(
+      islet,
+      tracker,
+      mats,
+      cx,
+      baseY,
+      cz,
+      cw,
+      rockH - baseY,
+      cd,
+      c % 2 === 0 ? TIX_LEGO.BARK_RICH : TIX_LEGO.TERRACOTTA_DARK,
+      { surface: 'rock' },
+    );
+    addLegoBrick(
+      islet,
+      tracker,
+      mats,
+      cx,
+      rockH,
+      cz,
+      cw * 0.94,
+      mossH,
+      cd * 0.94,
+      c % 3 === 0 ? TIX_LEGO.LEAF_SUNLIT : c % 2 === 0 ? TIX_LEGO.LEAF_MID : TIX_LEGO.LEAF_DEEP,
+      { surface: 'grass' },
+    );
+  }
+
+  return islet;
+}
+
+/**
+ * Builds a 100% solid, zero-Z-fighting tapered Floating Voxel Island Cliff Underbelly
+ * with warm earthy brown/terracotta/sandstone strata + non-overlapping shoreline foam collar!
+ */
+export function buildFloatingIslandUnderbelly(
+  parent: THREE.Object3D,
+  tracker: ResourceTracker,
+  mats: LegoMaterialBank,
+  halfW: number,
+  halfD: number,
+  topY: number,
+  waterY: number,
+  seed = 77,
+): void {
+  let s = (seed * 6131 + 19) % 2147483647;
+  const rand = () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  // Warm earthy brown, sienna, terracotta & sandstone strata (zero cold grey Z-fighting!)
+  const cliffColors = [
+    TIX_LEGO.BARK_RICH,
+    TIX_LEGO.TERRACOTTA_DARK,
+    TIX_LEGO.WOOD_WARM,
+    TIX_LEGO.TERRACOTTA,
+    TIX_LEGO.SANDSTONE_GOLD,
+  ];
+
+  // 1. Cascading stepped cliff columns strictly OUTSIDE (halfW, halfD) and BELOW topY
+  // Every column sits inside its own exact non-overlapping cell with distinct depth & topY!
+  const countX = Math.max(4, Math.round((halfW * 2) / 3.8));
+  const countZ = Math.max(4, Math.round((halfD * 2) / 3.8));
+  const cellW = (halfW * 2) / countX;
+  const cellD = (halfD * 2) / countZ;
+  const spanY = Math.max(0.95, topY - waterY);
+
+  const placeEdgeCliff = (
+    cx: number,
+    cz: number,
+    bw: number,
+    bd: number,
+    outDirX: number,
+    outDirZ: number,
+    idx: number,
+    edgeBias: number,
+  ) => {
+    // Distinct staggered topY strictly below topY so columns NEVER touch the island rim or each other!
+    const colTopY = topY - 0.04 - (idx % 3) * 0.09;
+    const drop = Math.max(0.75, spanY * (0.78 + rand() * 0.34 + edgeBias * 0.22));
+    const bottomY = colTopY - drop;
+    const col = cliffColors[(idx + Math.floor(rand() * 2)) % cliffColors.length];
+    addLegoBrick(parent, tracker, mats, cx, bottomY, cz, bw, drop, bd, col, {
+      surface: 'rock',
+      castShadow: false,
+      receiveShadow: true,
+    });
+
+    // Sculpted sandstone relief tooth placed strictly PROUD outside the parent face (zero overlap!)
+    if (rand() > 0.38) {
+      const toothThick = 0.44 + rand() * 0.28;
+      const toothH = Math.max(0.45, drop * (0.36 + rand() * 0.26));
+      const toothTopY = colTopY - 0.2 - rand() * 0.24;
+      const tw = outDirX !== 0 ? toothThick : Math.max(0.6, bw * 0.52);
+      const td = outDirZ !== 0 ? toothThick : Math.max(0.6, bd * 0.52);
+      const tx = cx + outDirX * (bw * 0.5 + toothThick * 0.5 + 0.02);
+      const tz = cz + outDirZ * (bd * 0.5 + toothThick * 0.5 + 0.02);
+      addLegoBrick(parent, tracker, mats, tx, toothTopY - toothH, tz, tw, toothH, td, TIX_LEGO.SANDSTONE_GOLD, {
+        surface: 'rock',
+        castShadow: false,
+      });
+    }
+  };
+
+  // Front (+Z) & Back (-Z) perimeter cliffs strictly within [-halfW, +halfW]
+  for (let i = 0; i < countX; i++) {
+    const x = -halfW + (i + 0.5) * cellW;
+    const bw = Math.max(0.8, cellW - 0.05);
+    const centerFactor = 1 - Math.abs(x) / Math.max(1, halfW);
+
+    const dFront = (i % 2 === 0 ? 1.65 : 2.15) + rand() * 0.3;
+    placeEdgeCliff(x, halfD + dFront * 0.5 + 0.04, bw, dFront, 0, 1, i, centerFactor * 0.4);
+
+    const dBack = (i % 2 === 1 ? 1.65 : 2.15) + rand() * 0.3;
+    placeEdgeCliff(x, -(halfD + dBack * 0.5 + 0.04), bw, dBack, 0, -1, i + 7, centerFactor * 0.4);
+  }
+
+  // Left (-X) & Right (+X) perimeter cliffs strictly within [-halfD, +halfD]
+  for (let j = 0; j < countZ; j++) {
+    const z = -halfD + (j + 0.5) * cellD;
+    const bd = Math.max(0.8, cellD - 0.05);
+    const centerFactor = 1 - Math.abs(z) / Math.max(1, halfD);
+
+    const wLeft = (j % 2 === 0 ? 1.65 : 2.15) + rand() * 0.3;
+    placeEdgeCliff(-(halfW + wLeft * 0.5 + 0.04), z, wLeft, bd, -1, 0, j + 13, centerFactor * 0.4);
+
+    const wRight = (j % 2 === 1 ? 1.65 : 2.15) + rand() * 0.3;
+    placeEdgeCliff(halfW + wRight * 0.5 + 0.04, z, wRight, bd, 1, 0, j + 19, centerFactor * 0.4);
+  }
+
+  // 4 Dedicated Corner Cliff Pillars strictly in the outer corner quadrants (ZERO intersection with edges!)
+  const cornerSize = 1.62;
+  const corners: Array<[number, number, number]> = [
+    [-(halfW + cornerSize * 0.5 + 0.08), -(halfD + cornerSize * 0.5 + 0.08), 1],
+    [halfW + cornerSize * 0.5 + 0.08, -(halfD + cornerSize * 0.5 + 0.08), 2],
+    [-(halfW + cornerSize * 0.5 + 0.08), halfD + cornerSize * 0.5 + 0.08, 3],
+    [halfW + cornerSize * 0.5 + 0.08, halfD + cornerSize * 0.5 + 0.08, 4],
+  ];
+  for (const [cx, cz, idx] of corners) {
+    const colTopY = topY - 0.14 - (idx % 2) * 0.08;
+    const drop = Math.max(0.75, spanY * (0.85 + rand() * 0.25));
+    addLegoBrick(
+      parent,
+      tracker,
+      mats,
+      cx,
+      colTopY - drop,
+      cz,
+      cornerSize,
+      drop,
+      cornerSize,
+      cliffColors[idx % cliffColors.length],
+      { surface: 'rock', castShadow: false, receiveShadow: true },
+    );
+  }
+
+  // 2. Stepped central tapering pedestal tiers strictly BELOW the island plinth skirt
+  const tierStartY = topY - 0.88;
+  const depthTotal = Math.max(2.2, tierStartY - waterY + 1.35);
+  const tiers = [
+    { scaleW: 0.9, scaleD: 0.9, yOff: 0.34, col: TIX_LEGO.TERRACOTTA },
+    { scaleW: 0.72, scaleD: 0.72, yOff: 0.68, col: TIX_LEGO.TERRACOTTA_DARK },
+    { scaleW: 0.52, scaleD: 0.52, yOff: 1.0, col: TIX_LEGO.BARK_RICH },
+  ];
+  let prevY = tierStartY;
+  for (const t of tiers) {
+    const targetY = tierStartY - depthTotal * t.yOff;
+    const h = Math.max(0.38, prevY - targetY);
+    addLegoBrick(
+      parent,
+      tracker,
+      mats,
+      0,
+      targetY,
+      0,
+      halfW * 2 * t.scaleW,
+      h,
+      halfD * 2 * t.scaleD,
+      t.col,
+      { surface: 'rock', castShadow: false },
+    );
+    prevY = targetY;
+  }
+
+  // 3. Crisp Non-Overlapping Pixelated White Shoreline Foam Collar ringing the outer cliffs
+  const foamMat = mats.plastic(TIX_LEGO.FOAM_WHITE, {
+    roughness: 0.78,
+    noBump: true,
+    transparent: true,
+    opacity: 0.84,
+  });
+  foamMat.depthWrite = false;
+  const foamPad = 2.65;
+  const foamStride = 2.5;
+  let fIdx = 0;
+  for (let x = -halfW - 1.2; x <= halfW + 1.2; x += foamStride) {
+    const wF = 1.65 + rand() * 0.45;
+    const dF = 0.68 + rand() * 0.42;
+    const fy = waterY + 0.04 + (fIdx % 4) * 0.008;
+    const mFront = new THREE.Mesh(mats.getBoxGeo(wF, 0.05, dF), foamMat);
+    mFront.position.set(x, fy, halfD + foamPad + (rand() - 0.5) * 0.35);
+    const mBack = new THREE.Mesh(mats.getBoxGeo(wF, 0.05, dF), foamMat);
+    mBack.position.set(x, fy + 0.004, -halfD - foamPad + (rand() - 0.5) * 0.35);
+    parent.add(mFront, mBack);
+    fIdx++;
+  }
+  for (let z = -halfD - 1.2; z <= halfD + 1.2; z += foamStride) {
+    const dF = 1.65 + rand() * 0.45;
+    const wF = 0.68 + rand() * 0.42;
+    const fy = waterY + 0.042 + (fIdx % 4) * 0.008;
+    const mLeft = new THREE.Mesh(mats.getBoxGeo(wF, 0.05, dF), foamMat);
+    mLeft.position.set(-halfW - foamPad + (rand() - 0.5) * 0.35, fy, z);
+    const mRight = new THREE.Mesh(mats.getBoxGeo(wF, 0.05, dF), foamMat);
+    mRight.position.set(halfW + foamPad + (rand() - 0.5) * 0.35, fy + 0.004, z);
+    parent.add(mLeft, mRight);
+    fIdx++;
+  }
 }
 
 /**
@@ -1335,51 +2057,79 @@ export function buildLegoTowerCrane(
 ): { group: THREE.Group; jibGroup: THREE.Group } {
   const crane = new THREE.Group();
 
-  // Heavy studded concrete + purple base plinth
+  // Heavy studded concrete + purple base plinth (strictly stacked, zero face overlap)
   addLegoBrick(crane, tracker, mats, 0, 0, 0, 2.6, 0.55, 2.6, TIX_LEGO.DARK_GRAY);
   addLegoBrick(crane, tracker, mats, 0, 0.55, 0, 1.8, 0.35, 1.8, TIX_LEGO.PURPLE);
 
-  // Tall lattice mast in TixFly Electric Lime & Purple
-  for (let y = 0; y < 9; y++) {
-    const by = 0.9 + y * 0.95;
+  // Tall open lattice mast in TixFly Electric Lime & Purple
+  // 4 corner columns at ±0.42 (0.16 thick -> inner edge ±0.34, outer edge ±0.50)
+  // Recessed purple cross-braces span strictly between ±0.335 so ZERO coplanar Z-fighting occurs!
+  const mastSegH = 0.95;
+  const mastSegs = 9;
+  for (let y = 0; y < mastSegs; y++) {
+    const by = 0.9 + y * mastSegH;
     [-0.42, 0.42].forEach((cx) => {
       [-0.42, 0.42].forEach((cz) => {
-        addLegoBrick(crane, tracker, mats, cx, by, cz, 0.16, 0.95, 0.16, TIX_LEGO.LIME);
+        addLegoBrick(crane, tracker, mats, cx, by, cz, 0.16, mastSegH, 0.16, TIX_LEGO.LIME);
       });
     });
-    // Horizontal brace ring
-    addLegoBrick(crane, tracker, mats, 0, by + 0.82, 0, 1.0, 0.12, 1.0, TIX_LEGO.PURPLE);
+    // 4 recessed horizontal perimeter rails between the 4 corner columns (no overlap!)
+    const railY = by + mastSegH - 0.14;
+    addLegoBrick(crane, tracker, mats, 0, railY, 0.42, 0.67, 0.12, 0.12, TIX_LEGO.PURPLE);
+    addLegoBrick(crane, tracker, mats, 0, railY, -0.42, 0.67, 0.12, 0.12, TIX_LEGO.PURPLE);
+    addLegoBrick(crane, tracker, mats, 0.42, railY, 0, 0.12, 0.12, 0.67, TIX_LEGO.PURPLE);
+    addLegoBrick(crane, tracker, mats, -0.42, railY, 0, 0.12, 0.12, 0.67, TIX_LEGO.PURPLE);
   }
 
-  // Rotating top jib assembly
+  // Solid purple slewing turret collar cleanly capping the mast top (y = 9.45 .. 9.67)
+  const mastTopY = 0.9 + mastSegs * mastSegH;
+  addLegoBrick(crane, tracker, mats, 0, mastTopY, 0, 1.14, 0.22, 1.14, TIX_LEGO.PURPLE, {
+    surface: 'metal',
+  });
+
+  // Rotating top jib assembly seated directly on the slewing ring
   const jibGroup = new THREE.Group();
-  jibGroup.position.set(0, 9.65, 0);
+  jibGroup.position.set(0, mastTopY + 0.22, 0);
 
-  // Operator cab in crisp white + cyan window
-  addLegoBrick(jibGroup, tracker, mats, 0, -0.2, 0.65, 1.1, 1.05, 1.1, TIX_LEGO.WHITE);
-  addLegoBrick(jibGroup, tracker, mats, 0, 0.05, 1.2, 0.85, 0.55, 0.1, TIX_LEGO.SKY_CYAN, {
+  // Operator cab seated cleanly at y = 0 .. 0.96, z = 0.05 .. 1.05
+  addLegoBrick(jibGroup, tracker, mats, 0, 0, 0.55, 1.08, 0.96, 1.0, TIX_LEGO.WHITE);
+  // Crisp proud cyan windshield at z = 1.09 (zero intersection with cab front at z = 1.05)
+  addLegoBrick(jibGroup, tracker, mats, 0, 0.24, 1.09, 0.82, 0.52, 0.06, TIX_LEGO.SKY_CYAN, {
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.78,
   });
 
-  // Main boom arm extending forward + counterweight back
-  addLegoBrick(jibGroup, tracker, mats, 0, 0.85, 2.2, 0.75, 0.55, 7.6, TIX_LEGO.LIME);
-  // Counterweight blocks
-  addLegoBrick(jibGroup, tracker, mats, 0, 0.45, -2.0, 1.1, 0.85, 1.4, TIX_LEGO.DEEP);
-  // Peak mast + TixFly flag
-  addLegoBrick(jibGroup, tracker, mats, 0, 1.4, 0, 0.5, 1.6, 0.5, TIX_LEGO.PURPLE);
-  addLegoBrick(jibGroup, tracker, mats, 0, 2.35, 0.65, 0.12, 0.65, 1.2, TIX_LEGO.LIME, {
+  // Main horizontal boom arm seated cleanly ABOVE the cab (y = 0.96 .. 1.48, z = -1.7 .. +5.7)
+  addLegoBrick(jibGroup, tracker, mats, 0, 0.96, 2.0, 0.72, 0.52, 7.4, TIX_LEGO.LIME);
+
+  // Counterweight block mounted cleanly UNDER the rear tail of the boom (y = 0.26 .. 0.96, zero overlap!)
+  addLegoBrick(jibGroup, tracker, mats, 0, 0.26, -1.75, 1.12, 0.7, 1.45, TIX_LEGO.DEEP);
+
+  // Peak A-frame mast & glowing TixFly lime pennant cleanly above the boom (y = 1.48 .. 2.98)
+  addLegoBrick(jibGroup, tracker, mats, 0, 1.48, 0, 0.48, 1.5, 0.48, TIX_LEGO.PURPLE);
+  addLegoBrick(jibGroup, tracker, mats, 0, 2.28, 0.86, 0.1, 0.62, 1.18, TIX_LEGO.LIME, {
     emissive: TIX_LEGO.LIME,
-    emissiveIntensity: 0.4,
+    emissiveIntensity: 0.42,
   });
 
-  // Cable & suspended TixFly LEGO building module!
-  addLegoBrick(jibGroup, tracker, mats, 0, -1.9, 4.4, 0.08, 2.8, 0.08, TIX_LEGO.OBSIDIAN);
-  // Hoisted modular purple/white/lime event block
-  addLegoBrick(jibGroup, tracker, mats, 0, -3.5, 4.4, 2.1, 0.45, 1.6, TIX_LEGO.PURPLE);
-  addLegoBrick(jibGroup, tracker, mats, 0, -3.05, 4.4, 2.1, 0.55, 1.6, TIX_LEGO.WHITE);
-  addLegoBrick(jibGroup, tracker, mats, 0, -2.5, 4.4, 2.1, 0.4, 1.6, TIX_LEGO.LIME);
-  addLegoBrick(jibGroup, tracker, mats, 0, -2.95, 5.22, 0.75, 0.42, 0.08, TIX_LEGO.SKY_CYAN);
+  // Under-boom trolley + continuous steel hoist cable + hook physically gripping the module (zero floating gap!)
+  const loadZ = 4.35;
+  addLegoBrick(jibGroup, tracker, mats, 0, 0.76, loadZ, 0.58, 0.2, 0.72, TIX_LEGO.OBSIDIAN, {
+    surface: 'metal',
+  });
+  addLegoBrick(jibGroup, tracker, mats, 0, -1.96, loadZ, 0.09, 2.72, 0.09, TIX_LEGO.OBSIDIAN, {
+    surface: 'metal',
+  });
+  addLegoBrick(jibGroup, tracker, mats, 0, -2.18, loadZ, 0.42, 0.22, 0.42, TIX_LEGO.DARK_GRAY, {
+    surface: 'metal',
+  });
+
+  // Hoisted modular purple/white/lime event block directly attached to the hook (top at y = -2.18)
+  addLegoBrick(jibGroup, tracker, mats, 0, -2.58, loadZ, 2.05, 0.4, 1.56, TIX_LEGO.LIME);
+  addLegoBrick(jibGroup, tracker, mats, 0, -3.13, loadZ, 2.05, 0.55, 1.56, TIX_LEGO.WHITE);
+  addLegoBrick(jibGroup, tracker, mats, 0, -3.58, loadZ, 2.05, 0.45, 1.56, TIX_LEGO.PURPLE);
+  // Proud window pane on hoisted module front face (loadZ + 0.78 = 5.13 -> pane at 5.17, zero overlap!)
+  addLegoBrick(jibGroup, tracker, mats, 0, -3.02, loadZ + 0.82, 0.76, 0.4, 0.06, TIX_LEGO.SKY_CYAN);
 
   crane.add(jibGroup);
   return { group: crane, jibGroup };

@@ -1,7 +1,7 @@
 import type { StandardizedSchedule } from '../components/DateTimeRangePicker';
 import type { EventCategory } from './tixfly';
 
-export type LandingThemeId = 'purple' | 'lime' | 'midnight' | 'sunset' | 'ocean';
+export type LandingThemeId = 'purple' | 'lime' | 'midnight' | 'sunset' | 'ocean' | 'custom';
 export type SeatPresetId = 'theater' | 'arena' | 'conference' | 'gala';
 export type SeatZoneId = 'vvip' | 'vip' | 'regular' | 'economy';
 export type TicketPriceMode = 'regular' | 'ihg' | 'old';
@@ -171,6 +171,7 @@ export interface SimulatorState {
   thumbnail?: string;
   banner?: string;
   landingTheme: LandingThemeId;
+  customAccentColor?: string;
 
   // Schedules
   eventSchedule: StandardizedSchedule;
@@ -201,38 +202,37 @@ export interface SimulatorState {
 }
 
 export const DEFAULT_SIMULATOR_STATE: SimulatorState = {
-  eventName: 'Jazz Love Fest 2027',
+  eventName: '',
   category: 'Music & Concerts',
-  slug: 'jazz-love-fest-2027',
-  location: 'Istora Senayan, GBK',
-  city: 'Jakarta',
-  eventTag: 'Featured',
+  slug: '',
+  location: '',
+  city: '',
+  eventTag: '',
   eventType: 'Offline',
-  description:
-    'An unforgettable night of live contemporary jazz, soulful vocals, and curated culinary stalls under the lights of Senayan.',
-  terms:
-    '1. Valid QR e-ticket is required for single entry.\n2. Doors open 90 minutes before first set.\n3. Purchased tickets follow the selected refund policy.',
+  description: '',
+  terms: '',
   landingTheme: 'purple',
+  customAccentColor: '#F59E0B',
 
   eventSchedule: {
-    startDate: '2027-03-06',
-    endDate: '2027-03-06',
-    startTime: '16:00',
-    endTime: '22:30',
+    startDate: '',
+    endDate: '',
+    startTime: '',
+    endTime: '',
     timezone: 'WIB',
   },
-  regStartDate: '2027-01-10',
-  regEndDate: '2027-03-06',
-  openGateTime: '15:00',
-  closeGateTime: '21:30',
+  regStartDate: '',
+  regEndDate: '',
+  openGateTime: '',
+  closeGateTime: '',
 
   ticketType: 'Ticket',
-  limitQtyPerTx: 4,
-  taxName: 'PB1 Tax',
+  limitQtyPerTx: 0,
+  taxName: '',
   taxPercentage: 0,
-  serviceFeeName: 'Platform Fee',
+  serviceFeeName: '',
   serviceFeeType: 'fix',
-  serviceFeeAmount: 3000,
+  serviceFeeAmount: 0,
 
   toggles: {
     withUniquePhone: false,
@@ -246,9 +246,9 @@ export const DEFAULT_SIMULATOR_STATE: SimulatorState = {
     chargePlatformFeeToCustomer: true,
     dynamicInstructor: false,
     manualRedeem: false,
-    withSeatingPlan: true,
+    withSeatingPlan: false,
     minimalAttendee: false,
-    reminder: true,
+    reminder: false,
     curationEvent: false,
     needValidation: false,
     customPaymentMethod: false,
@@ -264,13 +264,13 @@ export const DEFAULT_SIMULATOR_STATE: SimulatorState = {
   categories: [
     {
       id: 'cat-1',
-      name: 'Early Bird Festival',
-      quantity: 250,
-      price: 95000,
-      description: 'General standing access with fast QR check-in.',
-      hashtag: '#JazzNight',
-      sellingStart: '2027-01-10',
-      sellingEnd: '2027-02-20',
+      name: '',
+      quantity: 0,
+      price: 0,
+      description: '',
+      hashtag: '',
+      sellingStart: '',
+      sellingEnd: '',
       dynamicPrice: false,
       point: false,
       bundling: false,
@@ -278,27 +278,8 @@ export const DEFAULT_SIMULATOR_STATE: SimulatorState = {
       multipleRedeem: false,
       addon: false,
       priceMode: 'regular',
-      ots: true,
-      multiTap: false,
-    },
-    {
-      id: 'cat-2',
-      name: 'VIP Lounge Pass',
-      quantity: 120,
-      price: 350000,
-      description: 'Front-stage seated deck, priority lane & drink voucher.',
-      hashtag: '#VIPJazz',
-      sellingStart: '2027-01-10',
-      sellingEnd: '2027-03-06',
-      dynamicPrice: false,
-      point: true,
-      bundling: false,
-      showQuota: true,
-      multipleRedeem: false,
-      addon: true,
-      priceMode: 'regular',
       ots: false,
-      multiTap: true,
+      multiTap: false,
     },
   ],
 
@@ -321,6 +302,53 @@ export const DEFAULT_SIMULATOR_STATE: SimulatorState = {
   },
 };
 
-export function getThemeMeta(id: LandingThemeId): SimThemeMeta {
+export function normalizeHexColor(raw?: string, fallback = '#F59E0B'): string {
+  if (!raw) return fallback;
+  const cleaned = raw.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    const expanded = cleaned
+      .split('')
+      .map((c) => c + c)
+      .join('');
+    return `#${expanded.toUpperCase()}`;
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return `#${cleaned.toUpperCase()}`;
+  }
+  return fallback;
+}
+
+function buildCustomThemeMeta(customHex?: string): SimThemeMeta {
+  const accent = normalizeHexColor(customHex, '#F59E0B');
+  const r = parseInt(accent.slice(1, 3), 16);
+  const g = parseInt(accent.slice(3, 5), 16);
+  const b = parseInt(accent.slice(5, 7), 16);
+
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const onAccent = luminance > 0.6 ? '#0B0B0D' : '#FFFFFF';
+
+  const mixDark = (channel: number, factor: number, base: number) =>
+    Math.max(0, Math.min(255, Math.round(channel * factor + base * (1 - factor))))
+      .toString(16)
+      .padStart(2, '0');
+
+  const gradientFrom = `#${mixDark(r, 0.16, 10)}${mixDark(g, 0.16, 10)}${mixDark(b, 0.16, 18)}`;
+  const gradientTo = `#${mixDark(r, 0.52, 18)}${mixDark(g, 0.52, 18)}${mixDark(b, 0.52, 26)}`;
+
+  return {
+    id: 'custom',
+    label: 'Custom',
+    accent,
+    accentSoft: `rgba(${r}, ${g}, ${b}, 0.16)`,
+    gradientFrom,
+    gradientTo,
+    onAccent,
+  };
+}
+
+export function getThemeMeta(id: LandingThemeId, customAccentColor?: string): SimThemeMeta {
+  if (id === 'custom') {
+    return buildCustomThemeMeta(customAccentColor);
+  }
   return LANDING_THEMES.find((t) => t.id === id) ?? LANDING_THEMES[0];
 }

@@ -113,7 +113,6 @@ function buildNormalFromHeight(
   strength: number,
   repeat: boolean,
   anisotropy: number,
-  tracker: ResourceTracker,
 ): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);
   const sample = (x: number, y: number) => {
@@ -152,7 +151,7 @@ function buildNormalFromHeight(
     }
   }
 
-  const tex = tracker.trackTex(new THREE.DataTexture(data, size, size, THREE.RGBAFormat));
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   return configureDataTex(tex, false, repeat, anisotropy);
 }
 
@@ -162,7 +161,6 @@ function buildGrayscaleDataTex(
   isColor: boolean,
   repeat: boolean,
   anisotropy: number,
-  tracker: ResourceTracker,
 ): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {
@@ -173,11 +171,11 @@ function buildGrayscaleDataTex(
     data[idx + 2] = v;
     data[idx + 3] = 255;
   }
-  const tex = tracker.trackTex(new THREE.DataTexture(data, size, size, THREE.RGBAFormat));
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   return configureDataTex(tex, isColor, repeat, anisotropy);
 }
 
-function createLegoAbsSet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createLegoAbsSet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -195,28 +193,28 @@ function createLegoAbsSet(tracker: ResourceTracker, aniso: number): PbrTextureSe
       const micro = tileableFbm(u, v, 24, 24, 3, 11) * 0.06;
       const macroSheen = tileableFbm(u, v, 4, 4, 2, 37) * 0.03;
 
-      height[y * n + x] = 0.2 + bevelSmooth * 0.72 + micro + macroSheen;
-      // Slightly rougher right in the recessed brick seam, glossy smooth across the ABS face
-      rough[y * n + x] = 0.84 + (1 - bevelSmooth) * 0.16 + (micro - 0.03) * 1.4;
-      // Subtle ambient crevice darkening at brick perimeter seam so stacked bricks separate crisply
-      albedo[y * n + x] = 0.89 + bevelSmooth * 0.105 - micro * 0.18;
+      height[y * n + x] = 0.16 + bevelSmooth * 0.76 + micro + macroSheen;
+      // Matte-satin sculpted voxel clay/ABS feel: crisp recessed seams, warm sunlit faces
+      rough[y * n + x] = 0.8 + (1 - bevelSmooth) * 0.18 + (micro - 0.03) * 1.6;
+      // Subtle ambient crevice darkening at voxel perimeter seam so stacked blocks separate crisply
+      albedo[y * n + x] = 0.86 + bevelSmooth * 0.135 - micro * 0.22;
     }
   }
 
   return {
-    map: buildGrayscaleDataTex(albedo, n, true, false, aniso, tracker),
-    normalMap: buildNormalFromHeight(height, n, 2.2, false, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, false, aniso, tracker),
-    normalScale: 0.42,
-    defaultRoughness: 0.34,
-    defaultMetalness: 0.04,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.22,
-    envMapIntensity: 0.58,
+    map: buildGrayscaleDataTex(albedo, n, true, false, aniso),
+    normalMap: buildNormalFromHeight(height, n, 2.4, false, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, false, aniso),
+    normalScale: 0.44,
+    defaultRoughness: 0.82,
+    defaultMetalness: 0.0,
+    clearcoat: 0.0,
+    clearcoatRoughness: 0.92,
+    envMapIntensity: 0.24,
   };
 }
 
-function createBrushedMetalSet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createBrushedMetalSet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -237,9 +235,9 @@ function createBrushedMetalSet(tracker: ResourceTracker, aniso: number): PbrText
   }
 
   return {
-    map: buildGrayscaleDataTex(albedo, n, true, true, aniso, tracker),
-    normalMap: buildNormalFromHeight(height, n, 1.4, true, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso, tracker),
+    map: buildGrayscaleDataTex(albedo, n, true, true, aniso),
+    normalMap: buildNormalFromHeight(height, n, 1.4, true, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso),
     normalScale: 0.32,
     defaultRoughness: 0.28,
     defaultMetalness: 0.84,
@@ -249,7 +247,7 @@ function createBrushedMetalSet(tracker: ResourceTracker, aniso: number): PbrText
   };
 }
 
-function createGrassTurfSet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createGrassTurfSet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -261,29 +259,32 @@ function createGrassTurfSet(tracker: ResourceTracker, aniso: number): PbrTexture
       const u = x / n;
       const patch = tileableFbm(u, v, 4, 4, 3, 101);
       const blades = tileableFbm(u, v, 24, 24, 3, 131);
-      const tuft = tileableValueNoise(u, v, 48, 48, 157);
-      const h = patch * 0.35 + blades * 0.45 + tuft * 0.2;
+      // Crisp micro-voxel turf grid overlay matching sculpted voxel meadow tiles
+      const voxU = Math.floor(u * 16);
+      const voxV = Math.floor(v * 16);
+      const voxCell = hash2D(voxU, voxV, 16, 173);
+      const h = patch * 0.32 + blades * 0.4 + voxCell * 0.28;
       height[y * n + x] = h;
-      rough[y * n + x] = 0.8 + (1 - h) * 0.19;
-      // Rich organic mottled turf luminance variation (preserves baseplate green hue)
-      albedo[y * n + x] = 0.83 + patch * 0.15 + blades * 0.08;
+      rough[y * n + x] = 0.76 + (1 - h) * 0.22;
+      // Calm velvety botanical moss-turf micro-voxel variation
+      albedo[y * n + x] = 0.78 + patch * 0.1 + voxCell * 0.09 + blades * 0.04;
     }
   }
 
   return {
-    map: buildGrayscaleDataTex(albedo, n, true, true, aniso, tracker),
-    normalMap: buildNormalFromHeight(height, n, 2.8, true, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso, tracker),
-    normalScale: 0.65,
-    defaultRoughness: 0.86,
+    map: buildGrayscaleDataTex(albedo, n, true, true, aniso),
+    normalMap: buildNormalFromHeight(height, n, 2.8, true, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso),
+    normalScale: 0.64,
+    defaultRoughness: 0.88,
     defaultMetalness: 0.0,
     clearcoat: 0,
-    clearcoatRoughness: 0.9,
-    envMapIntensity: 0.22,
+    clearcoatRoughness: 0.94,
+    envMapIntensity: 0.18,
   };
 }
 
-function createSandBeachSet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createSandBeachSet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -304,9 +305,9 @@ function createSandBeachSet(tracker: ResourceTracker, aniso: number): PbrTexture
   }
 
   return {
-    map: buildGrayscaleDataTex(albedo, n, true, true, aniso, tracker),
-    normalMap: buildNormalFromHeight(height, n, 2.4, true, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso, tracker),
+    map: buildGrayscaleDataTex(albedo, n, true, true, aniso),
+    normalMap: buildNormalFromHeight(height, n, 2.4, true, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso),
     normalScale: 0.58,
     defaultRoughness: 0.82,
     defaultMetalness: 0.02,
@@ -316,7 +317,7 @@ function createSandBeachSet(tracker: ResourceTracker, aniso: number): PbrTexture
   };
 }
 
-function createIndoorTileSet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createIndoorTileSet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -345,9 +346,9 @@ function createIndoorTileSet(tracker: ResourceTracker, aniso: number): PbrTextur
   }
 
   return {
-    map: buildGrayscaleDataTex(albedo, n, true, true, aniso, tracker),
-    normalMap: buildNormalFromHeight(height, n, 2.2, true, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso, tracker),
+    map: buildGrayscaleDataTex(albedo, n, true, true, aniso),
+    normalMap: buildNormalFromHeight(height, n, 2.2, true, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso),
     normalScale: 0.48,
     defaultRoughness: 0.46,
     defaultMetalness: 0.05,
@@ -357,7 +358,7 @@ function createIndoorTileSet(tracker: ResourceTracker, aniso: number): PbrTextur
   };
 }
 
-function createPaverWalkwaySet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createPaverWalkwaySet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -387,9 +388,9 @@ function createPaverWalkwaySet(tracker: ResourceTracker, aniso: number): PbrText
   }
 
   return {
-    map: buildGrayscaleDataTex(albedo, n, true, true, aniso, tracker),
-    normalMap: buildNormalFromHeight(height, n, 2.8, true, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso, tracker),
+    map: buildGrayscaleDataTex(albedo, n, true, true, aniso),
+    normalMap: buildNormalFromHeight(height, n, 2.8, true, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso),
     normalScale: 0.6,
     defaultRoughness: 0.78,
     defaultMetalness: 0.02,
@@ -399,7 +400,7 @@ function createPaverWalkwaySet(tracker: ResourceTracker, aniso: number): PbrText
   };
 }
 
-function createWoodGrainSet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createWoodGrainSet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -425,9 +426,9 @@ function createWoodGrainSet(tracker: ResourceTracker, aniso: number): PbrTexture
   }
 
   return {
-    map: buildGrayscaleDataTex(albedo, n, true, true, aniso, tracker),
-    normalMap: buildNormalFromHeight(height, n, 2.5, true, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso, tracker),
+    map: buildGrayscaleDataTex(albedo, n, true, true, aniso),
+    normalMap: buildNormalFromHeight(height, n, 2.5, true, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso),
     normalScale: 0.55,
     defaultRoughness: 0.74,
     defaultMetalness: 0.0,
@@ -437,7 +438,7 @@ function createWoodGrainSet(tracker: ResourceTracker, aniso: number): PbrTexture
   };
 }
 
-function createFabricCanopySet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createFabricCanopySet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -460,9 +461,9 @@ function createFabricCanopySet(tracker: ResourceTracker, aniso: number): PbrText
   }
 
   return {
-    map: buildGrayscaleDataTex(albedo, n, true, true, aniso, tracker),
-    normalMap: buildNormalFromHeight(height, n, 1.8, true, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso, tracker),
+    map: buildGrayscaleDataTex(albedo, n, true, true, aniso),
+    normalMap: buildNormalFromHeight(height, n, 1.8, true, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso),
     normalScale: 0.44,
     defaultRoughness: 0.84,
     defaultMetalness: 0.0,
@@ -472,7 +473,7 @@ function createFabricCanopySet(tracker: ResourceTracker, aniso: number): PbrText
   };
 }
 
-function createWaterRippleSet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createWaterRippleSet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -495,8 +496,8 @@ function createWaterRippleSet(tracker: ResourceTracker, aniso: number): PbrTextu
 
   return {
     map: null,
-    normalMap: buildNormalFromHeight(height, n, 2.2, true, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso, tracker),
+    normalMap: buildNormalFromHeight(height, n, 2.2, true, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso),
     normalScale: 0.52,
     defaultRoughness: 0.18,
     defaultMetalness: 0.08,
@@ -506,7 +507,7 @@ function createWaterRippleSet(tracker: ResourceTracker, aniso: number): PbrTextu
   };
 }
 
-function createRockStoneSet(tracker: ResourceTracker, aniso: number): PbrTextureSet {
+function createRockStoneSet(aniso: number): PbrTextureSet {
   const n = TEX_SIZE;
   const height = new Float32Array(n * n);
   const rough = new Float32Array(n * n);
@@ -516,95 +517,125 @@ function createRockStoneSet(tracker: ResourceTracker, aniso: number): PbrTexture
     const v = y / n;
     for (let x = 0; x < n; x++) {
       const u = x / n;
+      // Stratified horizontal sandstone & stepped voxel masonry cliff blocks
+      const rowBand = Math.floor(v * 8);
+      const colShift = (rowBand % 2) * 0.5;
+      const su = (u * 6 + colShift) % 1;
+      const sv = (v * 8) % 1;
+      const joint = smoothstep(Math.min(1, Math.min(su, 1 - su, sv, 1 - sv) / 0.075));
+      const blockTone = hash2D(Math.floor(u * 6 + colShift), rowBand, 8, 853);
       const strata = tileableFbm(u, v, 4, 10, 3, 809);
       const pits = tileableFbm(u, v, 24, 24, 3, 827);
-      const h = strata * 0.62 + pits * 0.38;
+      const h = 0.14 + joint * (0.48 + strata * 0.24 + pits * 0.14);
       height[y * n + x] = h;
-      rough[y * n + x] = 0.8 + (1 - h) * 0.18;
-      albedo[y * n + x] = 0.8 + strata * 0.14 + (pits - 0.5) * 0.1;
+      rough[y * n + x] = 0.74 + (1 - joint) * 0.22 + (1 - strata) * 0.06;
+      albedo[y * n + x] = 0.74 + joint * (0.14 + blockTone * 0.12 + strata * 0.06);
     }
   }
 
   return {
-    map: buildGrayscaleDataTex(albedo, n, true, true, aniso, tracker),
-    normalMap: buildNormalFromHeight(height, n, 3.0, true, aniso, tracker),
-    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso, tracker),
-    normalScale: 0.65,
-    defaultRoughness: 0.84,
-    defaultMetalness: 0.03,
+    map: buildGrayscaleDataTex(albedo, n, true, true, aniso),
+    normalMap: buildNormalFromHeight(height, n, 3.4, true, aniso),
+    roughnessMap: buildGrayscaleDataTex(rough, n, false, true, aniso),
+    normalScale: 0.74,
+    defaultRoughness: 0.8,
+    defaultMetalness: 0.02,
     clearcoat: 0.04,
-    clearcoatRoughness: 0.78,
-    envMapIntensity: 0.28,
+    clearcoatRoughness: 0.75,
+    envMapIntensity: 0.3,
   };
 }
 
+// Module-level singleton caches so procedural PBR maps are synthesized ONCE per session
+// and shared across the Jabodetabek Map, every Biome Arena, and all 14 TixFly modules.
+const globalPbrSets = new Map<PbrSurfaceKind, PbrTextureSet>();
+const globalRepeatCache = new Map<string, THREE.DataTexture>();
+
 /**
- * Lazy-cached library of 10 procedural PBR texture sets (Normal + Roughness + Albedo AO/grain).
- * Every texture is tracked in the scene's ResourceTracker for deterministic GPU disposal.
+ * Shared singleton-backed library of 10 procedural PBR texture sets (Normal + Roughness + Albedo AO/grain).
+ * Base sets and static UV-repeat clones persist across biome/module switches so switching venues
+ * or snapping modules never stalls the main thread or duplicates VRAM textures.
  */
 export class LegoPbrTextureLibrary {
-  private sets = new Map<PbrSurfaceKind, PbrTextureSet>();
   private tracker: ResourceTracker;
   private anisotropy: number;
 
   constructor(tracker: ResourceTracker, maxAnisotropy = 4) {
     this.tracker = tracker;
-    this.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
+    this.anisotropy = Math.max(1, Math.min(16, maxAnisotropy));
   }
 
   get(kind: PbrSurfaceKind): PbrTextureSet {
-    const existing = this.sets.get(kind);
+    const existing = globalPbrSets.get(kind);
     if (existing) return existing;
 
     let created: PbrTextureSet;
     switch (kind) {
       case 'metal':
-        created = createBrushedMetalSet(this.tracker, this.anisotropy);
+        created = createBrushedMetalSet(this.anisotropy);
         break;
       case 'grass':
-        created = createGrassTurfSet(this.tracker, this.anisotropy);
+        created = createGrassTurfSet(this.anisotropy);
         break;
       case 'sand':
-        created = createSandBeachSet(this.tracker, this.anisotropy);
+        created = createSandBeachSet(this.anisotropy);
         break;
       case 'tile':
-        created = createIndoorTileSet(this.tracker, this.anisotropy);
+        created = createIndoorTileSet(this.anisotropy);
         break;
       case 'paver':
-        created = createPaverWalkwaySet(this.tracker, this.anisotropy);
+        created = createPaverWalkwaySet(this.anisotropy);
         break;
       case 'wood':
-        created = createWoodGrainSet(this.tracker, this.anisotropy);
+        created = createWoodGrainSet(this.anisotropy);
         break;
       case 'fabric':
-        created = createFabricCanopySet(this.tracker, this.anisotropy);
+        created = createFabricCanopySet(this.anisotropy);
         break;
       case 'water':
-        created = createWaterRippleSet(this.tracker, this.anisotropy);
+        created = createWaterRippleSet(this.anisotropy);
         break;
       case 'rock':
-        created = createRockStoneSet(this.tracker, this.anisotropy);
+        created = createRockStoneSet(this.anisotropy);
         break;
       case 'lego':
       default:
-        created = createLegoAbsSet(this.tracker, this.anisotropy);
+        created = createLegoAbsSet(this.anisotropy);
         break;
     }
 
-    this.sets.set(kind, created);
+    globalPbrSets.set(kind, created);
     return created;
   }
 
   /**
-   * Returns a cloned texture handle (sharing the same GPU ImageData) with a custom UV repeat
-   * so large slabs (grass lawn, beach sand, indoor terrazzo, ocean) stay sharp at every zoom.
+   * Returns a UV-repeat texture handle sharing the same underlying ImageData.
+   * Static repeat variants are globally cached; animated textures (e.g. scrolling water normalMap)
+   * pass `uniqueInstance = true` so their offset animates independently and disposes cleanly.
    */
   cloneWithRepeat<T extends THREE.DataTexture | null>(
     tex: T,
     rx: number,
     ry: number,
+    uniqueInstance = false,
   ): T {
     if (!tex) return tex;
+    if (!uniqueInstance) {
+      const cacheKey = `${tex.uuid}:${rx.toFixed(2)}:${ry.toFixed(2)}`;
+      const cached = globalRepeatCache.get(cacheKey);
+      if (cached) return cached as T;
+
+      const cloned = tex.clone();
+      cloned.wrapS = THREE.RepeatWrapping;
+      cloned.wrapT = THREE.RepeatWrapping;
+      cloned.repeat.set(rx, ry);
+      cloned.colorSpace = tex.colorSpace;
+      cloned.anisotropy = this.anisotropy;
+      cloned.needsUpdate = true;
+      globalRepeatCache.set(cacheKey, cloned);
+      return cloned as T;
+    }
+
     const cloned = this.tracker.trackTex(tex.clone());
     cloned.wrapS = THREE.RepeatWrapping;
     cloned.wrapT = THREE.RepeatWrapping;

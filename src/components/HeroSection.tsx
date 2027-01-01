@@ -4,6 +4,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Compass, ShieldCheck } from 'luc
 import { Link } from 'react-router-dom';
 import { useCmsData } from '../hooks/useCmsData';
 import { localizeDefaultHeroSlide, useLanguage } from '../lib/i18n';
+import { MagneticWrap } from './MagneticWrap';
 import { SmoothImage } from './SmoothImage';
 
 export function HeroSection() {
@@ -149,21 +150,25 @@ export function HeroSection() {
         {/* Action row: Create Event + Explore Events aligned horizontally with Left/Right arrows */}
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3.5">
-            <Link
-              to="/create-event"
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-bold text-black shadow-lg transition-all duration-200 hover:bg-lime active:scale-[0.98]"
-            >
-              <span>{isId ? 'Buat Event' : 'Create Event'}</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <button
-              type="button"
-              onClick={handleExploreScroll}
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-7 text-sm font-bold text-white shadow-[0_10px_28px_-8px_rgba(96,67,232,0.75)] transition-all duration-200 hover:bg-brand-hover active:scale-[0.98]"
-            >
-              <span>{isId ? 'Jelajahi Event' : 'Explore Events'}</span>
-              <Compass className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <MagneticWrap>
+              <Link
+                to="/create-event"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-bold text-black shadow-lg transition-all duration-200 hover:bg-lime active:scale-[0.98]"
+              >
+                <span>{isId ? 'Buat Event' : 'Create Event'}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </MagneticWrap>
+            <MagneticWrap>
+              <button
+                type="button"
+                onClick={handleExploreScroll}
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-7 text-sm font-bold text-white shadow-[0_10px_28px_-8px_rgba(96,67,232,0.75)] transition-all duration-200 hover:bg-brand-hover active:scale-[0.98]"
+              >
+                <span>{isId ? 'Jelajahi Event' : 'Explore Events'}</span>
+                <Compass className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </MagneticWrap>
             <AnimatePresence initial={false}>
               {slide?.id === 'slide-anti-forgery' && (
                 <motion.div

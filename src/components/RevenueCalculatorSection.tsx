@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Calculator, Plus, RotateCcw, Ticket, Trash2 } from 'lucide-react';
+import { AnimatedNumber } from './AnimatedNumber';
 import { useCreateEventModal } from './CreateEventModal';
+import { MagneticWrap } from './MagneticWrap';
 import { PlatformFeeInfoCard } from './PlatformFeeInfoCard';
 import { useLanguage } from '../lib/i18n';
+import { ScrollReveal } from './ScrollReveal';
 import {
   calculateTieredOrderFees,
   clearCalculatorDraft,
@@ -125,7 +128,7 @@ export function RevenueCalculatorSection() {
       className="border-t border-border bg-surface py-14 lg:py-16"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <ScrollReveal className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="max-w-2xl">
             <h2
               id="revenue-calculator-heading"
@@ -148,8 +151,9 @@ export function RevenueCalculatorSection() {
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{isId ? 'Reset Contoh' : 'Reset Example'}</span>
           </button>
-        </div>
+        </ScrollReveal>
 
+        <ScrollReveal delay={0.08}>
         <div className="tixfly-card mt-8 grid gap-8 p-5 sm:p-8 lg:grid-cols-[1.12fr_0.88fr] lg:gap-10">
           {/* Left Column: Ticket Tiers & Fee Model */}
           <div className="flex flex-col">
@@ -358,11 +362,11 @@ export function RevenueCalculatorSection() {
                       {isId ? 'Total Penjualan Tiket (GMV)' : 'Total Ticket Sales (GMV)'}
                     </p>
                     <p className="mt-0.5 text-lg font-extrabold text-ink tabular-nums">
-                      {formatIDR(summary.grossSales)}
+                      <AnimatedNumber value={summary.grossSales} format={(v) => formatIDR(Math.round(v))} />
                     </p>
                   </div>
                   <span className="rounded-full bg-surface px-3 py-1 text-xs font-semibold text-muted tabular-nums">
-                    {summary.totalTickets.toLocaleString('id-ID')} {isId ? 'tiket' : 'tix'}
+                    <AnimatedNumber value={summary.totalTickets} /> {isId ? 'tiket' : 'tix'}
                   </span>
                 </div>
 
@@ -381,9 +385,14 @@ export function RevenueCalculatorSection() {
                               : 'text-brand dark:text-lime'
                         }`}
                       >
-                        {summary.serviceFee === 0
-                          ? formatIDR(0)
-                          : `${feeBearer === 'organizer' ? '-' : '+'}${formatIDR(summary.serviceFee)}`}
+                        <AnimatedNumber
+                          value={summary.serviceFee}
+                          format={(v) => {
+                            const rounded = Math.round(v);
+                            if (rounded === 0) return formatIDR(0);
+                            return `${feeBearer === 'organizer' ? '-' : '+'}${formatIDR(rounded)}`;
+                          }}
+                        />
                       </p>
                     </div>
                     <span className="text-right text-xs font-semibold text-muted">
@@ -421,13 +430,14 @@ export function RevenueCalculatorSection() {
                 </p>
                 {feeBearer === 'buyer' && summary.grossSales > 0 && (
                   <span className="text-xs font-medium text-white/80 tabular-nums">
-                    {isId ? 'Total pembeli' : 'Buyer total'}: {formatIDR(summary.buyerTotal)}
+                    {isId ? 'Total pembeli' : 'Buyer total'}:{' '}
+                    <AnimatedNumber value={summary.buyerTotal} format={(v) => formatIDR(Math.round(v))} />
                   </span>
                 )}
               </div>
 
               <p className="mt-2 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                {formatIDR(summary.netPayout)}
+                <AnimatedNumber value={summary.netPayout} format={(v) => formatIDR(Math.round(v))} />
               </p>
 
               <p className="mt-2 text-xs leading-relaxed text-white/80">
@@ -441,21 +451,24 @@ export function RevenueCalculatorSection() {
               </p>
 
               <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => {
-                    persistDraft(tiers, feeBearer);
-                    openCreateEventModal();
-                  }}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-lime px-6 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] active:scale-[0.99]"
-                >
-                  <span>{isId ? 'Buat Event & Aktifkan Paket' : 'Create Event & Launch Package'}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
+                <MagneticWrap className="flex-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      persistDraft(tiers, feeBearer);
+                      openCreateEventModal();
+                    }}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-lime px-6 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] active:scale-[0.99]"
+                  >
+                    <span>{isId ? 'Buat Event & Aktifkan Paket' : 'Create Event & Launch Package'}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </MagneticWrap>
               </div>
             </div>
           </div>
         </div>
+        </ScrollReveal>
       </div>
     </section>
   );

@@ -25,12 +25,15 @@ const SHORT_MONTHS = [
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
-const TIME_OPTIONS = Array.from({ length: 48 }, (_, idx) => {
-  const hh = String(Math.floor(idx / 2)).padStart(2, '0');
-  const mm = idx % 2 === 0 ? '00' : '30';
-  const val = `${hh}:${mm}`;
-  return { value: val, label: val };
-});
+const TIME_OPTIONS = [
+  { value: '', label: '--:--' },
+  ...Array.from({ length: 48 }, (_, idx) => {
+    const hh = String(Math.floor(idx / 2)).padStart(2, '0');
+    const mm = idx % 2 === 0 ? '00' : '30';
+    const val = `${hh}:${mm}`;
+    return { value: val, label: val };
+  }),
+];
 
 function parseIsoDate(iso: string): Date | null {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
@@ -68,7 +71,8 @@ export function formatTimeRangeLabel(
   endTime: string,
   timezone: TimezoneCode = 'WIB',
 ): string {
-  return `${startTime} – ${endTime} ${timezone}`;
+  if (!startTime && !endTime) return 'Select time';
+  return `${startTime || '--:--'} – ${endTime || '--:--'} ${timezone}`;
 }
 
 interface SingleDatePopoverProps {

@@ -7,14 +7,29 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { formatDateRangeLabel } from './DateTimeRangePicker';
 import { getThemeMeta, type SimTicketCategory, type SimulatorState } from '../types/simulator';
+import {
+  addLegoBrick,
+  buildFloatingIslandUnderbelly,
+  buildLegoCloud,
+  buildLegoOakTree,
+  buildVoxelRockCrag,
+  createResourceTracker,
+  LegoMaterialBank,
+  TIX_LEGO,
+} from './legoBrickPrimitives';
+import {
+  applyProceduralVoxelMapping,
+  updateProceduralMappingTime,
+} from './proceduralVoxelMapping';
+
+export type WristbandViewMode = 'roll' | 'flat';
 
 interface SimulatorWristband3DProps {
   state: SimulatorState;
   activeCategory: SimTicketCategory;
   isId: boolean;
+  viewMode?: WristbandViewMode;
 }
-
-type WristbandViewMode = 'roll' | 'flat';
 
 /** Detect software WebGL once from GPU renderer string (never UA) */
 function detectSoftwareGl(): boolean {
@@ -64,9 +79,9 @@ function createSimpleBandTextures(
 ): { outerTex: THREE.CanvasTexture; innerTex: THREE.CanvasTexture } {
   const W = 2048;
   const H = 256;
-  const theme = getThemeMeta(state.landingTheme);
+  const theme = getThemeMeta(state.landingTheme, state.customAccentColor);
   const bgHex = theme.accent === '#C6FF34' ? '#E9EE1E' : theme.accent;
-  const isLightBg = bgHex === '#E9EE1E' || bgHex === '#C6FF34' || bgHex === '#22D3EE' || bgHex === '#94A3B8';
+  const isLightBg = theme.onAccent !== '#FFFFFF';
   const inkHex = isLightBg ? '#0B0B0D' : '#FFFFFF';
   const subInk = isLightBg ? 'rgba(11,11,13,0.85)' : 'rgba(255,255,255,0.88)';
   const serial = getBandSerial(state, activeCategory);
@@ -312,17 +327,47 @@ function RolledWristband3D({
     controls.maxDistance = 6.5;
     controls.update();
 
-    // Calibrated studio light rig so brand colors (e.g. #6043E8) stay rich & never wash out
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x181822, 0.34));
-    const keyLight = new THREE.DirectionalLight(0xfff9f2, 1.05);
-    keyLight.position.set(3.5, 4.5, 5);
+    // Sunlit voxel diorama lighting rig so brand colors stay crisp with warm sun + turquoise sky bounce
+    scene.add(new THREE.HemisphereLight(0x88d9ec, 0x5c422c, 0.56));
+    const keyLight = new THREE.DirectionalLight(0xfff1d4, 1.28);
+    keyLight.position.set(3.5, 5.0, 5.2);
     scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.32);
-    fillLight.position.set(-4, -1.5, 2.5);
+    const fillLight = new THREE.DirectionalLight(0x74cde2, 0.42);
+    fillLight.position.set(-4.2, -1.2, 2.8);
     scene.add(fillLight);
+
+    // Miniature Floating Voxel Island Showcase Pedestal tucked cleanly beneath the wristband
+    const voxelTracker = createResourceTracker();
+    const voxelMats = new LegoMaterialBank(voxelTracker, maxAniso);
+    const pedestalGroup = new THREE.Group();
+    pedestalGroup.position.set(0, -0.78, -0.05);
+    pedestalGroup.scale.setScalar(0.088);
+    // Sunlit grass top terrace + terracotta cliff underbelly + turquoise sea halo
+    addLegoBrick(pedestalGroup, voxelTracker, voxelMats, 0, 0, 0, 22, 0.9, 22, TIX_LEGO.LEAF_SUNLIT, {
+      surface: 'grass',
+      castShadow: false,
+    });
+    buildFloatingIslandUnderbelly(pedestalGroup, voxelTracker, voxelMats, 11.1, 11.1, -0.04, -4.6, 513);
+    const miniOcean = new THREE.Mesh(
+      voxelTracker.trackGeo(new THREE.CylinderGeometry(24, 24, 0.35, 32)),
+      voxelMats.plastic(0x1b96b8, { surface: 'water', roughness: 0.22, uvRepeat: [6, 6] }),
+    );
+    miniOcean.position.y = -4.85;
+    pedestalGroup.add(miniOcean);
+    const miniCrag = buildVoxelRockCrag(voxelTracker, voxelMats, 1.05, 19);
+    miniCrag.position.set(-8.2, 0.9, -6.4);
+    const miniOak = buildLegoOakTree(voxelTracker, voxelMats, TIX_LEGO.LEAF_SUNLIT, TIX_LEGO.LEAF_MID, 1.15);
+    miniOak.position.set(7.8, 0.9, -5.8);
+    const miniCloudL = buildLegoCloud(voxelTracker, voxelMats, 0.95);
+    miniCloudL.position.set(-16.5, 8.8, -12.0);
+    const miniCloudR = buildLegoCloud(voxelTracker, voxelMats, 0.85);
+    miniCloudR.position.set(17.0, 9.8, -11.0);
+    pedestalGroup.add(miniCrag, miniOak, miniCloudL, miniCloudR);
+    scene.add(pedestalGroup);
 
     // Clean circular wristband loop (slightly open perspective matches reference image_43e5388a)
     const bandGroup = new THREE.Group();
+    bandGroup.position.y = 0.08;
     bandGroup.rotation.x = 0.12;
     bandGroup.rotation.y = -0.38;
     scene.add(bandGroup);
@@ -338,17 +383,29 @@ function RolledWristband3D({
 
     const outerMat = new THREE.MeshStandardMaterial({
       map: outerTex,
-      roughness: 0.9,
+      roughness: 0.88,
       metalness: 0.0,
-      envMapIntensity: 0.16,
+      envMapIntensity: 0.2,
       side: THREE.FrontSide,
     });
     const innerMat = new THREE.MeshStandardMaterial({
       map: innerTex,
-      roughness: 0.94,
+      roughness: 0.92,
       metalness: 0.0,
-      envMapIntensity: 0.12,
+      envMapIntensity: 0.14,
       side: THREE.BackSide,
+    });
+    applyProceduralVoxelMapping(outerMat, {
+      mode: 'fabric',
+      scale: 5.5,
+      strength: 0.45,
+      sunWarmth: 0.14,
+    });
+    applyProceduralVoxelMapping(innerMat, {
+      mode: 'fabric',
+      scale: 5.5,
+      strength: 0.38,
+      sunWarmth: 0.08,
     });
 
     const outerMesh = new THREE.Mesh(outerGeo, outerMat);
@@ -392,10 +449,12 @@ function RolledWristband3D({
       const now = performance.now();
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+      updateProceduralMappingTime(now / 1000);
 
       let needsMore = false;
       if (autoSpinRef.current) {
         bandGroup.rotation.y += dt * 0.45;
+        pedestalGroup.rotation.y -= dt * 0.14;
         needsMore = true;
       }
 
@@ -482,6 +541,9 @@ function RolledWristband3D({
       innerMat.map?.dispose();
       outerMat.dispose();
       innerMat.dispose();
+      for (const g of voxelTracker.geometries) g.dispose();
+      for (const m of voxelTracker.materials) m.dispose();
+      for (const t of voxelTracker.textures) t.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -575,9 +637,9 @@ function FlatWristbandStrip({
   state: SimulatorState;
   activeCategory: SimTicketCategory;
 }) {
-  const theme = getThemeMeta(state.landingTheme);
+  const theme = getThemeMeta(state.landingTheme, state.customAccentColor);
   const bgHex = theme.accent === '#C6FF34' ? '#E9EE1E' : theme.accent;
-  const isLightBg = bgHex === '#E9EE1E' || bgHex === '#C6FF34' || bgHex === '#22D3EE' || bgHex === '#94A3B8';
+  const isLightBg = theme.onAccent !== '#FFFFFF';
   const inkHex = isLightBg ? '#0B0B0D' : '#FFFFFF';
   const serial = getBandSerial(state, activeCategory);
   const tierCode = getTierCode(activeCategory.name);
@@ -703,36 +765,39 @@ export function SimulatorWristband3D({
   state,
   activeCategory,
   isId,
+  viewMode: controlledViewMode,
 }: SimulatorWristband3DProps) {
-  const [viewMode, setViewMode] = useState<WristbandViewMode>('roll');
+  const [internalViewMode, setInternalViewMode] = useState<WristbandViewMode>('roll');
+  const viewMode = controlledViewMode ?? internalViewMode;
 
   const modes = useMemo(
     () => [
-      { id: 'roll' as const, label: isId ? 'Bulat (Roll 3D)' : 'Rolled (3D Loop)' },
-      { id: 'flat' as const, label: isId ? 'Memanjang (Flat)' : 'Flat Strip' },
+      { id: 'roll' as const, label: isId ? '3D Loop' : '3D Loop' },
+      { id: 'flat' as const, label: isId ? 'Flat' : 'Flat' },
     ],
     [isId],
   );
 
   return (
     <div className="flex flex-col items-center gap-3">
-      {/* Clean 2-mode toggle: Bulat (Roll 3D) | Memanjang (Flat) */}
-      <div className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 p-1">
-        {modes.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            onClick={() => setViewMode(m.id)}
-            className={`h-7 whitespace-nowrap rounded-full px-3.5 text-[11px] font-bold transition-all ${
-              viewMode === m.id
-                ? 'bg-lime text-black'
-                : 'text-white/75 hover:text-white'
-            }`}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
+      {!controlledViewMode && (
+        <div className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 p-1">
+          {modes.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setInternalViewMode(m.id)}
+              className={`h-7 whitespace-nowrap rounded-full px-3 text-[11px] font-bold transition-all ${
+                viewMode === m.id
+                  ? 'bg-lime text-black'
+                  : 'text-white/75 hover:text-white'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {viewMode === 'roll' ? (
         <div className="w-full">

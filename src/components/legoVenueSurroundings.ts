@@ -9,7 +9,8 @@ import {
   TIX_LEGO,
 } from './legoBrickPrimitives';
 
-interface FnbTenantSpec {
+export interface FnbTenantSpec {
+  id: string;
   name: string;
   sub: string;
   icon: 'coffee' | 'chicken' | 'noodle' | 'matcha' | 'burger' | 'gelato';
@@ -17,15 +18,15 @@ interface FnbTenantSpec {
   z: number;
 }
 
-const FNB_TENANTS: FnbTenantSpec[] = [
+export const FNB_TENANTS: FnbTenantSpec[] = [
   // West Culinary Row (3 neat purple pop-up tenants)
-  { name: 'KOPI FLY', sub: 'COFFEE BAR', icon: 'coffee', x: -11.2, z: 10.8 },
-  { name: 'CRISPY BITE', sub: 'CHICKEN & FRIES', icon: 'chicken', x: -8.4, z: 10.8 },
-  { name: 'NOODLE LAB', sub: 'RAMEN & BAKMI', icon: 'noodle', x: -5.6, z: 10.8 },
+  { id: 'kopi-fly', name: 'KOPI FLY', sub: 'COFFEE BAR', icon: 'coffee', x: -11.2, z: 10.8 },
+  { id: 'crispy-bite', name: 'CRISPY BITE', sub: 'CHICKEN & FRIES', icon: 'chicken', x: -8.4, z: 10.8 },
+  { id: 'noodle-lab', name: 'NOODLE LAB', sub: 'RAMEN & BAKMI', icon: 'noodle', x: -5.6, z: 10.8 },
   // East Culinary Row (3 neat purple pop-up tenants)
-  { name: 'MATCHA POP', sub: 'TEA & BOBA', icon: 'matcha', x: 5.6, z: 10.8 },
-  { name: 'SMASH BOX', sub: 'BURGER & GRILL', icon: 'burger', x: 8.4, z: 10.8 },
-  { name: 'GELATO BAR', sub: 'COLD DESSERT', icon: 'gelato', x: 11.2, z: 10.8 },
+  { id: 'matcha-pop', name: 'MATCHA POP', sub: 'TEA & BOBA', icon: 'matcha', x: 5.6, z: 10.8 },
+  { id: 'smash-box', name: 'SMASH BOX', sub: 'BURGER & GRILL', icon: 'burger', x: 8.4, z: 10.8 },
+  { id: 'gelato-bar', name: 'GELATO BAR', sub: 'COLD DESSERT', icon: 'gelato', x: 11.2, z: 10.8 },
 ];
 
 function drawEmblemIcon(
@@ -259,9 +260,9 @@ function buildSinglePurpleFnbTent(
     tent.add(pole);
   });
 
-  // Interior scissor-truss crossbars just under canopy eaves (authentic pop-up tent frame!)
-  const barXGeo = tracker.trackGeo(new THREE.BoxGeometry(halfW * 2, 0.05, 0.05));
-  const barZGeo = tracker.trackGeo(new THREE.BoxGeometry(0.05, 0.05, halfW * 2));
+  // Interior scissor-truss crossbars just under canopy eaves (strictly non-overlapping corners!)
+  const barXGeo = tracker.trackGeo(new THREE.BoxGeometry(halfW * 2 - 0.08, 0.05, 0.05));
+  const barZGeo = tracker.trackGeo(new THREE.BoxGeometry(0.05, 0.05, halfW * 2 - 0.18));
   [-halfW + 0.04, halfW - 0.04].forEach((zPos) => {
     const bx = new THREE.Mesh(barXGeo, trussMat);
     bx.position.set(0, eaveY - 0.04, zPos);
@@ -309,7 +310,7 @@ function buildSinglePurpleFnbTent(
   const valSpan = halfW * 2 + 0.12;
 
   const frontBackValGeo = tracker.trackGeo(new THREE.BoxGeometry(valSpan, valH, 0.04));
-  const leftRightValGeo = tracker.trackGeo(new THREE.BoxGeometry(0.04, valH, valSpan));
+  const leftRightValGeo = tracker.trackGeo(new THREE.BoxGeometry(0.04, valH, valSpan - 0.09));
   const fbMats = [purpleMat, purpleMat, purpleMat, purpleMat, valMat, valMat];
   const lrMats = [valMat, valMat, purpleMat, purpleMat, purpleMat, purpleMat];
 
@@ -475,7 +476,7 @@ export function addSixPurpleFnbTenants(
       TIX_LEGO.LAVENDER,
       { castShadow: false },
     );
-    obstacles.addBox(cx, 10.8, 8.5, 2.8, 0.3);
+    obstacles.addBox(cx, 10.8, 7.6, 2.0, 0.12);
   });
 
   FNB_TENANTS.forEach((spec, idx) => {
@@ -499,7 +500,7 @@ export function populateVenueSurroundings(
   mats: LegoMaterialBank,
   rand: () => number,
 ): void {
-  const outerGroundY = -0.86; // Top surface of horizonPlate cylinder
+  const outerGroundY = -1.52; // Exact top surface of horizonPlate ocean cylinder (ZERO floating!)
   const dummy = new THREE.Object3D();
   const colTmp = new THREE.Color();
 
@@ -620,8 +621,13 @@ export function populateVenueSurroundings(
       }
     }
 
-    // Instanced Urban Boulevard Oak Trees + Green Hedges weaving around the city & venue perimeter!
+    // Instanced Urban Boulevard Oak Trees + Solid Voxel Planter Islets weaving around the city!
     const urbanTreeCount = 86;
+    const urbanTreeBaseInst = new THREE.InstancedMesh(
+      tracker.trackGeo(new THREE.BoxGeometry(2.05, 0.56, 2.05)),
+      mats.plastic(TIX_LEGO.TERRACOTTA_DARK, { surface: 'rock' }),
+      urbanTreeCount,
+    );
     const trunkInst = new THREE.InstancedMesh(
       tracker.trackGeo(new THREE.CylinderGeometry(0.24, 0.3, 1.85, 7)),
       mats.plastic(TIX_LEGO.WOOD_WARM),
@@ -651,19 +657,25 @@ export function populateVenueSurroundings(
       const sc = 0.85 + rand() * 0.55;
       const rot = rand() * Math.PI * 2;
 
-      dummy.position.set(tx, outerGroundY + 0.92 * sc, tz);
+      dummy.position.set(tx, outerGroundY + 0.24, tz);
+      dummy.rotation.set(0, rot, 0);
+      dummy.scale.set(sc, 1, sc);
+      dummy.updateMatrix();
+      urbanTreeBaseInst.setMatrixAt(uTrees, dummy.matrix);
+
+      dummy.position.set(tx, outerGroundY + 0.5 + 0.92 * sc, tz);
       dummy.rotation.set(0, rot, 0);
       dummy.scale.setScalar(sc);
       dummy.updateMatrix();
       trunkInst.setMatrixAt(uTrees, dummy.matrix);
 
-      dummy.position.set(tx, outerGroundY + 2.25 * sc, tz);
+      dummy.position.set(tx, outerGroundY + 0.5 + 2.25 * sc, tz);
       dummy.updateMatrix();
       canopyLowInst.setMatrixAt(uTrees, dummy.matrix);
       colTmp.setHex(urbanTreeColors[uTrees % urbanTreeColors.length]);
       canopyLowInst.setColorAt(uTrees, colTmp);
 
-      dummy.position.set(tx, outerGroundY + 3.15 * sc, tz);
+      dummy.position.set(tx, outerGroundY + 0.5 + 3.15 * sc, tz);
       dummy.updateMatrix();
       canopyTopInst.setMatrixAt(uTrees, dummy.matrix);
       colTmp.setHex(urbanTreeColors[(uTrees + 1) % urbanTreeColors.length]);
@@ -671,15 +683,17 @@ export function populateVenueSurroundings(
 
       uTrees++;
     }
+    urbanTreeBaseInst.count = uTrees;
     trunkInst.count = uTrees;
     canopyLowInst.count = uTrees;
     canopyTopInst.count = uTrees;
+    urbanTreeBaseInst.instanceMatrix.needsUpdate = true;
     trunkInst.instanceMatrix.needsUpdate = true;
     canopyLowInst.instanceMatrix.needsUpdate = true;
     canopyTopInst.instanceMatrix.needsUpdate = true;
     if (canopyLowInst.instanceColor) canopyLowInst.instanceColor.needsUpdate = true;
     if (canopyTopInst.instanceColor) canopyTopInst.instanceColor.needsUpdate = true;
-    worldGroup.add(trunkInst, canopyLowInst, canopyTopInst);
+    worldGroup.add(urbanTreeBaseInst, trunkInst, canopyLowInst, canopyTopInst);
 
     // Manicured Urban Hedges & Shrubs around avenues
     const hedgeCount = 130;
@@ -718,19 +732,20 @@ export function populateVenueSurroundings(
   // NATURE BIOMES (Forest, Mountain, Beach): Dense Lush Trees, Plants & Rocks
   // -------------------------------------------------------------------------
   if (isBeach) {
-    // Raised sandy coastal dunes framing the North, West, and East shores outside the beach arena
+    // Strictly non-overlapping raised sandy coastal dune islets framing the North, West, and East shores
     const duneCoords: Array<[number, number, number, number, number]> = [
-      [-33, -14, 14, 1.4, 22],
-      [-33, 6, 12, 1.1, 18],
-      [33, -12, 14, 1.5, 24],
-      [33, 8, 12, 1.15, 16],
-      [-15, -28, 22, 1.6, 12],
-      [15, -28, 22, 1.75, 12],
-      [0, -34, 38, 2.2, 12],
+      [-37, -14, 11.5, 1.45, 16],
+      [-37, 7, 11.0, 1.15, 14],
+      [37, -13, 11.5, 1.5, 16],
+      [37, 8, 11.0, 1.2, 14],
+      [-15.5, -31.5, 18.5, 1.65, 10.5],
+      [15.5, -31.5, 18.5, 1.78, 10.5],
+      [0, -44.5, 34, 2.2, 10.5],
     ];
     for (const [dx, dz, dw, dh, dd] of duneCoords) {
-      addLegoBrick(worldGroup, tracker, mats, dx, outerGroundY, dz, dw, dh, dd, TIX_LEGO.SAND_WARM, {
+      addLegoBrick(worldGroup, tracker, mats, dx, outerGroundY - 0.06, dz, dw, dh, dd, TIX_LEGO.SAND_WARM, {
         castShadow: false,
+        surface: 'sand',
       });
     }
 
@@ -792,9 +807,19 @@ export function populateVenueSurroundings(
     worldGroup.add(palmTrunkInst, frondAInst, frondBInst);
   } else {
     // -----------------------------------------------------------------------
-    // FOREST & MOUNTAIN: Dense 360° Woodland Ring (165 Pines + 65 Oaks + 180 Bushes!)
+    // FOREST & MOUNTAIN: Dense 360° Woodland Ring anchored on solid earthy-moss voxel islets!
     // -----------------------------------------------------------------------
     const pineCount = biomeId === 'forest' ? 165 : 145;
+    const pineIsletInst = new THREE.InstancedMesh(
+      tracker.trackGeo(new THREE.BoxGeometry(2.15, 0.62, 2.15)),
+      mats.plastic(TIX_LEGO.TERRACOTTA_DARK, { surface: 'rock' }),
+      pineCount,
+    );
+    const pineMossInst = new THREE.InstancedMesh(
+      tracker.trackGeo(new THREE.BoxGeometry(2.22, 0.16, 2.22)),
+      mats.plastic(TIX_LEGO.LEAF_DEEP, { surface: 'grass' }),
+      pineCount,
+    );
     const pineTrunkInst = new THREE.InstancedMesh(
       tracker.trackGeo(new THREE.CylinderGeometry(0.24, 0.32, 1.5, 7)),
       mats.plastic(TIX_LEGO.WOOD_WARM),
@@ -826,46 +851,62 @@ export function populateVenueSurroundings(
     let placedPines = 0;
     for (let tries = 0; tries < 950 && placedPines < pineCount; tries++) {
       const ang = rand() * Math.PI * 2;
-      const dist = 28.0 + rand() * 38.0;
+      const dist = 30.5 + rand() * 36.0;
       const px = Math.cos(ang) * dist;
       const pz = Math.sin(ang) * dist;
-      if (Math.abs(px) < 27.6 && Math.abs(pz) < 23.6) continue;
-      // Keep mountain peaks clear of floating trees
-      if (biomeId === 'mountain' && pz < -23 && dist < 35) continue;
+      if (Math.abs(px) < 29.8 && Math.abs(pz) < 25.8) continue;
+      // Keep mountain peaks clear of outer trees
+      if (biomeId === 'mountain' && pz < -22 && dist < 39) continue;
+      if (biomeId === 'mountain' && Math.abs(px) > 27 && Math.abs(px) < 40 && pz > -16 && pz < -2) continue;
 
       const sc = 0.85 + rand() * 0.85;
       const rot = rand() * Math.PI * 2;
       const colHex = pinePalette[placedPines % pinePalette.length];
+      const isletTopY = outerGroundY + 0.62;
 
-      dummy.position.set(px, outerGroundY + 0.75 * sc, pz);
+      dummy.position.set(px, outerGroundY + 0.28, pz);
+      dummy.rotation.set(0, rot, 0);
+      dummy.scale.set(sc * 0.95, 1, sc * 0.95);
+      dummy.updateMatrix();
+      pineIsletInst.setMatrixAt(placedPines, dummy.matrix);
+
+      dummy.position.set(px, isletTopY + 0.06, pz);
+      dummy.updateMatrix();
+      pineMossInst.setMatrixAt(placedPines, dummy.matrix);
+
+      dummy.position.set(px, isletTopY + 0.14 + 0.75 * sc, pz);
       dummy.rotation.set(0, rot, 0);
       dummy.scale.setScalar(sc);
       dummy.updateMatrix();
       pineTrunkInst.setMatrixAt(placedPines, dummy.matrix);
 
-      dummy.position.set(px, outerGroundY + 1.85 * sc, pz);
+      dummy.position.set(px, isletTopY + 0.14 + 1.85 * sc, pz);
       dummy.updateMatrix();
       pineTier1Inst.setMatrixAt(placedPines, dummy.matrix);
       colTmp.setHex(colHex);
       pineTier1Inst.setColorAt(placedPines, colTmp);
 
-      dummy.position.set(px, outerGroundY + 2.85 * sc, pz);
+      dummy.position.set(px, isletTopY + 0.14 + 2.85 * sc, pz);
       dummy.updateMatrix();
       pineTier2Inst.setMatrixAt(placedPines, dummy.matrix);
       pineTier2Inst.setColorAt(placedPines, colTmp);
 
-      dummy.position.set(px, outerGroundY + 3.75 * sc, pz);
+      dummy.position.set(px, isletTopY + 0.14 + 3.75 * sc, pz);
       dummy.updateMatrix();
       pineTier3Inst.setMatrixAt(placedPines, dummy.matrix);
-      colTmp.setHex(biomeId === 'mountain' && placedPines % 4 === 0 ? TIX_LEGO.SNOW_WHITE : colHex);
+      colTmp.setHex(colHex);
       pineTier3Inst.setColorAt(placedPines, colTmp);
 
       placedPines++;
     }
+    pineIsletInst.count = placedPines;
+    pineMossInst.count = placedPines;
     pineTrunkInst.count = placedPines;
     pineTier1Inst.count = placedPines;
     pineTier2Inst.count = placedPines;
     pineTier3Inst.count = placedPines;
+    pineIsletInst.instanceMatrix.needsUpdate = true;
+    pineMossInst.instanceMatrix.needsUpdate = true;
     pineTrunkInst.instanceMatrix.needsUpdate = true;
     pineTier1Inst.instanceMatrix.needsUpdate = true;
     pineTier2Inst.instanceMatrix.needsUpdate = true;
@@ -873,10 +914,15 @@ export function populateVenueSurroundings(
     if (pineTier1Inst.instanceColor) pineTier1Inst.instanceColor.needsUpdate = true;
     if (pineTier2Inst.instanceColor) pineTier2Inst.instanceColor.needsUpdate = true;
     if (pineTier3Inst.instanceColor) pineTier3Inst.instanceColor.needsUpdate = true;
-    worldGroup.add(pineTrunkInst, pineTier1Inst, pineTier2Inst, pineTier3Inst);
+    worldGroup.add(pineIsletInst, pineMossInst, pineTrunkInst, pineTier1Inst, pineTier2Inst, pineTier3Inst);
 
-    // Broadleaf LEGO Oak Trees mixed into outer woodland for rich canopy variety
+    // Broadleaf Oak Trees mixed into outer woodland anchored on solid earthy islets
     const oakCount = 65;
+    const oakIsletInst = new THREE.InstancedMesh(
+      tracker.trackGeo(new THREE.BoxGeometry(2.1, 0.58, 2.1)),
+      mats.plastic(TIX_LEGO.BARK_RICH, { surface: 'rock' }),
+      oakCount,
+    );
     const oakTrunkInst = new THREE.InstancedMesh(
       tracker.trackGeo(new THREE.CylinderGeometry(0.24, 0.3, 1.8, 7)),
       mats.plastic(TIX_LEGO.WOOD_WARM),
@@ -890,36 +936,45 @@ export function populateVenueSurroundings(
     let placedOaks = 0;
     for (let tries = 0; tries < 450 && placedOaks < oakCount; tries++) {
       const ang = rand() * Math.PI * 2;
-      const dist = 29.0 + rand() * 35.0;
+      const dist = 31.0 + rand() * 34.0;
       const ox = Math.cos(ang) * dist;
       const oz = Math.sin(ang) * dist;
-      if (Math.abs(ox) < 28.0 && Math.abs(oz) < 24.0) continue;
+      if (Math.abs(ox) < 30.0 && Math.abs(oz) < 26.0) continue;
+      if (biomeId === 'mountain' && oz < -22 && dist < 39) continue;
 
       const sc = 0.8 + rand() * 0.65;
       const rot = rand() * Math.PI * 2;
 
-      dummy.position.set(ox, outerGroundY + 0.9 * sc, oz);
+      dummy.position.set(ox, outerGroundY + 0.26, oz);
+      dummy.rotation.set(0, rot, 0);
+      dummy.scale.set(sc * 0.95, 1, sc * 0.95);
+      dummy.updateMatrix();
+      oakIsletInst.setMatrixAt(placedOaks, dummy.matrix);
+
+      dummy.position.set(ox, outerGroundY + 0.55 + 0.9 * sc, oz);
       dummy.rotation.set(0, rot, 0);
       dummy.scale.setScalar(sc);
       dummy.updateMatrix();
       oakTrunkInst.setMatrixAt(placedOaks, dummy.matrix);
 
-      dummy.position.set(ox, outerGroundY + 2.3 * sc, oz);
+      dummy.position.set(ox, outerGroundY + 0.55 + 2.3 * sc, oz);
       dummy.updateMatrix();
       oakCanopyInst.setMatrixAt(placedOaks, dummy.matrix);
       colTmp.setHex(placedOaks % 2 === 0 ? TIX_LEGO.GRASS_BRIGHT : TIX_LEGO.LIME_MID);
       oakCanopyInst.setColorAt(placedOaks, colTmp);
       placedOaks++;
     }
+    oakIsletInst.count = placedOaks;
     oakTrunkInst.count = placedOaks;
     oakCanopyInst.count = placedOaks;
+    oakIsletInst.instanceMatrix.needsUpdate = true;
     oakTrunkInst.instanceMatrix.needsUpdate = true;
     oakCanopyInst.instanceMatrix.needsUpdate = true;
     if (oakCanopyInst.instanceColor) oakCanopyInst.instanceColor.needsUpdate = true;
-    worldGroup.add(oakTrunkInst, oakCanopyInst);
+    worldGroup.add(oakIsletInst, oakTrunkInst, oakCanopyInst);
   }
 
-  // Lush Outer Undergrowth: Flowering Bushes, Ferns & Natural Rocks surrounding nature biomes
+  // Lush Outer Undergrowth: Flowering Bushes, Ferns & Earthy Brown Boulders surrounding nature biomes
   const shrubCount = isBeach ? 95 : 185;
   const shrubInst = new THREE.InstancedMesh(
     tracker.trackGeo(new THREE.BoxGeometry(1.15, 0.72, 1.15)),
@@ -929,7 +984,7 @@ export function populateVenueSurroundings(
   const rockCount = 55;
   const rockInst = new THREE.InstancedMesh(
     tracker.trackGeo(new THREE.DodecahedronGeometry(0.95, 0)),
-    mats.plastic(TIX_LEGO.ROCK_GRAY),
+    mats.plastic(TIX_LEGO.TERRACOTTA_DARK, { surface: 'rock' }),
     rockCount,
   );
 

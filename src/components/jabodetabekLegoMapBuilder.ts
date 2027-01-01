@@ -2,19 +2,34 @@ import * as THREE from 'three';
 import type { BiomeId } from '../data/eventGameConfig';
 import {
   addLegoBrick,
+  buildFloatingIslandUnderbelly,
+  buildLegoCloud,
+  buildLegoOakTree,
   buildLegoPalmTree,
   buildLegoPineTree,
   buildSeamlessMapPin,
+  buildVoxelRockCrag,
+  buildVoxelSeaIslet,
   createResourceTracker,
+  createVolumetricBeamMesh,
+  createVolumetricDustMotes,
+  createVolumetricSunShafts,
   LegoMaterialBank,
   StudBatcher,
   TIX_LEGO,
+  type VolumetricDustHandle,
+  type VolumetricLightShaftHandle,
 } from './legoBrickPrimitives';
 
 export interface JabodetabekPinHandle {
   biomeId: BiomeId;
   pinGroup: THREE.Group;
   ringMesh: THREE.Mesh;
+  beamUniforms: {
+    uColor: { value: THREE.Color };
+    uOpacity: { value: number };
+    uTime: { value: number };
+  };
   baseY: number;
   hitTarget: THREE.Mesh;
   worldPos: THREE.Vector3;
@@ -24,6 +39,9 @@ export interface JabodetabekMapHandles {
   mapGroup: THREE.Group;
   pins: Map<BiomeId, JabodetabekPinHandle>;
   hitTargets: THREE.Object3D[];
+  clouds: Array<{ mesh: THREE.Object3D; baseX: number; speed: number; phase: number }>;
+  volumetricShafts: VolumetricLightShaftHandle[];
+  dustMotes: VolumetricDustHandle;
   disposables: {
     geometries: THREE.BufferGeometry[];
     materials: THREE.Material[];
@@ -171,30 +189,31 @@ export function buildJabodetabekLegoMap(
   const mats = new LegoMaterialBank(tracker, maxAnisotropy);
   const studs = new StudBatcher();
 
-  // 1. Expansive LEGO Studded Java Sea Ocean Baseplate with PBR Wave Normals
-  const seaW = 50;
-  const seaD = 38;
-  addLegoBrick(mapGroup, tracker, mats, 0, -0.9, 0, seaW, 0.9, seaD, TIX_LEGO.WATER_BLUE, {
-    castShadow: false,
-    receiveShadow: true,
-    surface: 'water',
-    uvRepeat: [12, 10],
-  });
-
-  const oceanSkirt = new THREE.Mesh(
-    tracker.trackGeo(new THREE.PlaneGeometry(160, 160)),
-    mats.plastic(0x0c4c80, {
-      roughness: 0.26,
+  // 1. Unified Expansive Sunlit Turquoise Java Sea Ocean (single solid surface at y = -0.92 -> ZERO water Z-fighting!)
+  const seaY = -0.92;
+  const oceanBase = new THREE.Mesh(
+    tracker.trackGeo(new THREE.CylinderGeometry(118, 122, 1.4, 48)),
+    mats.plastic(TIX_LEGO.WATER_TURQUOISE, {
+      roughness: 0.22,
       surface: 'water',
-      uvRepeat: [32, 32],
+      uvRepeat: [34, 34],
     }),
   );
-  oceanSkirt.rotation.x = -Math.PI / 2;
-  oceanSkirt.position.y = -0.95;
-  oceanSkirt.receiveShadow = true;
-  mapGroup.add(oceanSkirt);
+  oceanBase.position.y = seaY - 0.7;
+  oceanBase.receiveShadow = true;
+  mapGroup.add(oceanBase);
 
-  // 2. Strict Non-Overlapping Rectilinear LEGO Jabodetabek Landmass Grid!
+  // Solid terracotta island plinth tucked cleanly underneath the Jabodetabek landmass (y: -0.42 .. 0.0)
+  addLegoBrick(mapGroup, tracker, mats, -0.4, -0.42, 1.5, 28.6, 0.42, 17.8, TIX_LEGO.TERRACOTTA_DARK, {
+    castShadow: false,
+    receiveShadow: true,
+    surface: 'rock',
+  });
+
+  // Floating Voxel Island Earthy-Brown Underbelly & Shoreline Foam Collar strictly BELOW y = 0.0
+  buildFloatingIslandUnderbelly(mapGroup, tracker, mats, 14.3, 9.2, -0.04, seaY, 409);
+
+  // 2. Strict Non-Overlapping Rectilinear Jabodetabek Landmass Grid!
   // Verified boundary-to-boundary seams with ZERO intersecting X/Z footprints!
   const landBlocks: MapLandBlock[] = [
     // Row 0: Kepulauan Seribu (islands in the northern Java Sea, z <= -9.1)
@@ -224,9 +243,10 @@ export function buildJabodetabekLegoMap(
     { x: -1.9, z: 7.8, w: 7.0, h: 1.62, d: 4.8, bottomY: 0, color: TIX_LEGO.PINE_DEEP }, // x:[-5.4,1.6], z:[5.4,10.2] (Puncak)
     { x: 6.6, z: 7.8, w: 10.0, h: 1.72, d: 4.8, bottomY: 0, color: TIX_LEGO.PINE_DEEP }, // x:[1.6,11.6], z:[5.4,10.2]
 
-    // Stepped Snow-Capped Mount Gede-Pangrango Crown sitting cleanly ON TOP of East Puncak tile!
-    { x: 6.8, z: 8.0, w: 4.6, h: 0.65, d: 3.0, bottomY: 1.72, color: TIX_LEGO.ROCK_GRAY },
-    { x: 6.8, z: 8.0, w: 2.6, h: 0.55, d: 1.8, bottomY: 2.37, color: TIX_LEGO.SNOW_WHITE },
+    // Stepped Earthy-Brown Mount Gede-Pangrango Peak sitting cleanly ON TOP of East Puncak tile!
+    { x: 6.8, z: 8.0, w: 4.8, h: 0.68, d: 3.2, bottomY: 1.72, color: TIX_LEGO.BARK_RICH },
+    { x: 6.8, z: 8.0, w: 3.2, h: 0.62, d: 2.2, bottomY: 2.4, color: TIX_LEGO.TERRACOTTA_DARK },
+    { x: 6.8, z: 8.0, w: 1.8, h: 0.52, d: 1.3, bottomY: 3.02, color: TIX_LEGO.TERRACOTTA },
   ];
 
   // Track occupied landmark/river/pin footprints so ZERO studs ever poke through objects!
@@ -242,22 +262,6 @@ export function buildJabodetabekLegoMap(
     { x: 11.8, z: 0.2, r: 1.05 }, // Bekasi bldg 2
     { x: 6.8, z: 8.0, r: 2.6 }, // Peak crown footprint on base
   ];
-
-  const isInsideAnyBaseLand = (px: number, pz: number, pad = 0.25) => {
-    for (let i = 0; i < landBlocks.length; i++) {
-      const b = landBlocks[i];
-      if (b.bottomY > 0) continue;
-      if (
-        px >= b.x - b.w / 2 - pad &&
-        px <= b.x + b.w / 2 + pad &&
-        pz >= b.z - b.d / 2 - pad &&
-        pz <= b.z + b.d / 2 + pad
-      ) {
-        return true;
-      }
-    }
-    return false;
-  };
 
   // River tiles routed cleanly along x = 3.6..3.8 on their exact host block heights
   const riverTiles: Array<{ x: number; z: number; w: number; d: number; y: number }> = [
@@ -285,37 +289,51 @@ export function buildJabodetabekLegoMap(
     return false;
   };
 
-  // Stamp Ocean Studs ONLY where open Java Sea exists (skip all landmass footprints!)
-  const pitch = 1.05;
-  for (let ox = -seaW / 2 + 0.9; ox <= seaW / 2 - 0.9; ox += pitch) {
-    for (let oz = -seaD / 2 + 0.9; oz <= seaD / 2 - 0.9; oz += pitch) {
-      if (isInsideAnyBaseLand(ox, oz, 0.22)) continue;
-      studs.add(ox, 0, oz, TIX_LEGO.WATER_BLUE, 1.02);
+  // Build Landmass Bricks + Solid Earthy-Brown Coastal Cliffs around Kepulauan Seribu (ZERO overlap!)
+  const foamMat = mats.plastic(TIX_LEGO.FOAM_WHITE, {
+    roughness: 0.78,
+    noBump: true,
+    transparent: true,
+    opacity: 0.84,
+  });
+  foamMat.depthWrite = false;
+
+  for (let bi = 0; bi < landBlocks.length; bi++) {
+    const b = landBlocks[bi];
+    const blockSurface =
+      b.color === TIX_LEGO.BARK_RICH ||
+      b.color === TIX_LEGO.TERRACOTTA_DARK ||
+      b.color === TIX_LEGO.TERRACOTTA ||
+      b.color === TIX_LEGO.SNOW_WHITE
+        ? 'rock'
+        : b.color === TIX_LEGO.SAND_WARM || b.color === TIX_LEGO.SAND_TAN
+          ? 'sand'
+          : 'grass';
+    addLegoBrick(mapGroup, tracker, mats, b.x, b.bottomY, b.z, b.w, b.h, b.d, b.color, {
+      surface: blockSurface,
+      uvRepeat: [Math.max(1, Math.round(b.w / 3)), Math.max(1, Math.round(b.d / 3))],
+    });
+
+    // Solid earthy terracotta pedestal from sea level (-0.95) up to 0.0 + clean water-level foam collar!
+    if (b.bottomY === 0 && b.z < -8.8) {
+      addLegoBrick(mapGroup, tracker, mats, b.x, seaY - 0.06, b.z, b.w + 0.34, -seaY + 0.06, b.d + 0.34, TIX_LEGO.TERRACOTTA_DARK, {
+        surface: 'rock',
+        castShadow: false,
+      });
+      const foamPlate = new THREE.Mesh(mats.getBoxGeo(b.w + 0.96, 0.05, b.d + 0.96), foamMat);
+      foamPlate.position.set(b.x, seaY + 0.04 + (bi % 3) * 0.006, b.z);
+      foamPlate.receiveShadow = true;
+      mapGroup.add(foamPlate);
     }
+
   }
 
-  // Build Landmass Bricks + Filtered Top Studs (zero overlapping bricks or buried studs!)
-  for (const b of landBlocks) {
-    addLegoBrick(mapGroup, tracker, mats, b.x, b.bottomY, b.z, b.w, b.h, b.d, b.color);
-    const cols = Math.max(1, Math.floor((b.w - 0.28) / pitch));
-    const rows = Math.max(1, Math.floor((b.d - 0.28) / pitch));
-    const startX = b.x - ((cols - 1) * pitch) / 2;
-    const startZ = b.z - ((rows - 1) * pitch) / 2;
-    const topY = b.bottomY + b.h;
-    for (let c = 0; c < cols; c++) {
-      for (let r = 0; r < rows; r++) {
-        const sx = startX + c * pitch;
-        const sz = startZ + r * pitch;
-        if (isBlockedOnLand(sx, sz, b.bottomY)) continue;
-        studs.add(sx, topY, sz, b.color, 0.96);
-      }
-    }
-  }
-
-  // Ciliwung Blue LEGO River cleanly flush on each host block's top surface
+  // Ciliwung Blue LEGO River cleanly flush on each host block's top surface (animated water shader)
   for (const rv of riverTiles) {
-    addLegoBrick(mapGroup, tracker, mats, rv.x, rv.y, rv.z, rv.w, 0.1, rv.d, TIX_LEGO.WATER_TURQUOISE, {
+    addLegoBrick(mapGroup, tracker, mats, rv.x, rv.y, rv.z, rv.w, 0.1, rv.d, TIX_LEGO.WATER_BLUE, {
       castShadow: false,
+      surface: 'water',
+      uvRepeat: [1, 2],
     });
   }
 
@@ -415,6 +433,149 @@ export function buildJabodetabekLegoMap(
   addLegoBrick(mapGroup, tracker, mats, 11.8, 0.88, 0.2, 1.1, 1.28, 1.1, TIX_LEGO.LAVENDER);
   addLegoBrick(mapGroup, tracker, mats, 11.8, 2.16, 0.2, 1.16, 0.22, 1.16, TIX_LEGO.LIME);
 
+  // 3g. Dense Voxel Diorama Enrichment: Sculpted Sandstone Crags, Gnarled Voxel Oak Trees,
+  //     Micro-Voxel Foliage & 10 Mossy Sea-Stack Islets with White Foam Rings!
+  const mapCrags: Array<[number, number, number, number, number]> = [
+    [9.8, 8.6, 1.72, 0.82, 11],
+    [4.1, 8.9, 1.72, 0.72, 23],
+    [-4.8, 8.8, 1.62, 0.68, 37],
+    [11.8, 2.4, 1.44, 0.56, 49],
+    [-12.6, 4.4, 0.96, 0.52, 61],
+    [10.8, -4.8, 0.66, 0.45, 73],
+  ];
+  for (const [cx, cz, cy, sc, sd] of mapCrags) {
+    const crag = buildVoxelRockCrag(tracker, mats, sc, sd);
+    crag.position.set(cx, cy, cz);
+    crag.rotation.y = (sd % 6) * 0.9;
+    mapGroup.add(crag);
+  }
+
+  // Sculpted Gnarled Voxel Oak Trees with Sunlit Chartreuse Crowns & Exposed Roots
+  const gnarledOaks: Array<[number, number, number, number]> = [
+    [-4.6, 2.6, 1.12, 0.58],
+    [1.4, 4.4, 1.12, 0.54],
+    [-12.4, 1.8, 0.96, 0.52],
+    [5.8, 2.2, 1.44, 0.56],
+    [11.8, 4.8, 1.44, 0.5],
+    [-8.6, 8.2, 1.32, 0.58],
+    [0.8, 8.8, 1.62, 0.55],
+    [-0.6, -2.8, 1.04, 0.46],
+    [8.2, -3.0, 0.88, 0.48],
+    [-6.6, -10.3, 0.44, 0.34],
+    [2.1, -9.8, 0.44, 0.32],
+    [6.8, -10.3, 0.42, 0.34],
+  ];
+  for (let i = 0; i < gnarledOaks.length; i++) {
+    const [ox, oz, oy, sc] = gnarledOaks[i];
+    const oak = buildLegoOakTree(tracker, mats, TIX_LEGO.LEAF_SUNLIT, TIX_LEGO.LEAF_MID, sc);
+    oak.position.set(ox, oy, oz);
+    oak.rotation.y = i * 1.15;
+    mapGroup.add(oak);
+  }
+
+  // Extra coastal palms & micro-voxel highland pines for lush density
+  const extraPalms: Array<[number, number, number, number]> = [
+    [-11.8, -5.2, 0.68, 0.44],
+    [-1.2, -6.2, 0.72, 0.42],
+    [2.2, -6.1, 0.68, 0.4],
+    [-2.5, -10.8, 0.42, 0.34],
+  ];
+  for (let i = 0; i < extraPalms.length; i++) {
+    const [px, pz, py, sc] = extraPalms[i];
+    const palm = buildLegoPalmTree(tracker, mats, sc, 0.14);
+    palm.position.set(px, py, pz);
+    palm.rotation.y = i * 1.7 + 0.4;
+    mapGroup.add(palm);
+  }
+
+  // Instanced Micro-Voxel Grass Tufts, Sunlit Moss & Terracotta Pebbles scattered across open land
+  const microGeo = tracker.trackGeo(new THREE.BoxGeometry(0.32, 0.22, 0.32));
+  const microMat = mats.plastic(0xffffff, { surface: 'grass' });
+  const microColors = [
+    TIX_LEGO.LEAF_SUNLIT,
+    TIX_LEGO.LEAF_MID,
+    TIX_LEGO.SANDSTONE_GOLD,
+    TIX_LEGO.TERRACOTTA,
+    TIX_LEGO.LIME_MID,
+  ];
+  const microDummy = new THREE.Object3D();
+  const microColor = new THREE.Color();
+  const microInstances: Array<[number, number, number, number, number]> = [];
+  let ms = 1973;
+  const mRand = () => {
+    ms = (ms * 16807) % 2147483647;
+    return (ms - 1) / 2147483646;
+  };
+  for (let i = 0; i < 240; i++) {
+    const b = landBlocks[Math.floor(mRand() * (landBlocks.length - 2))];
+    if (b.bottomY > 0) continue;
+    const lx = b.x + (mRand() - 0.5) * (b.w - 0.7);
+    const lz = b.z + (mRand() - 0.5) * (b.d - 0.7);
+    if (isBlockedOnLand(lx, lz, 0)) continue;
+    microInstances.push([lx, b.h + 0.11, lz, 0.65 + mRand() * 0.85, i % microColors.length]);
+  }
+  const microMesh = new THREE.InstancedMesh(microGeo, microMat, Math.max(1, microInstances.length));
+  microMesh.receiveShadow = true;
+  for (let i = 0; i < microInstances.length; i++) {
+    const [mx, my, mz, sc, ci] = microInstances[i];
+    microDummy.position.set(mx, my, mz);
+    microDummy.rotation.set(0, (i % 4) * (Math.PI / 2), 0);
+    microDummy.scale.set(sc, 0.7 + (i % 3) * 0.35, sc);
+    microDummy.updateMatrix();
+    microMesh.setMatrixAt(i, microDummy.matrix);
+    microColor.setHex(microColors[ci]);
+    microMesh.setColorAt(i, microColor);
+  }
+  microMesh.count = microInstances.length;
+  microMesh.instanceMatrix.needsUpdate = true;
+  if (microMesh.instanceColor) microMesh.instanceColor.needsUpdate = true;
+  mapGroup.add(microMesh);
+
+  // 10 Surrounding Mossy Stepped Voxel Sea-Stack Islets with White Foam Rings in the Java Sea!
+  const seaIsletSpecs: Array<[number, number, number, number, number]> = [
+    [-19.5, -9.2, 2.2, 2.3, 101],
+    [-18.8, 3.8, 2.5, 2.8, 107],
+    [-15.4, 12.6, 2.1, 2.2, 113],
+    [-5.8, 14.8, 2.4, 2.6, 127],
+    [5.2, 14.6, 2.6, 2.9, 131],
+    [15.8, 12.2, 2.3, 2.5, 139],
+    [19.2, 3.2, 2.5, 2.7, 149],
+    [18.6, -7.8, 2.0, 2.1, 157],
+    [11.8, -13.6, 1.9, 1.9, 163],
+    [-11.8, -14.2, 2.2, 2.3, 173],
+  ];
+  for (const [ix, iz, ir, ih, sd] of seaIsletSpecs) {
+    const islet = buildVoxelSeaIslet(tracker, mats, ir, ih, sd);
+    islet.position.set(ix, seaY, iz);
+    islet.rotation.y = (sd % 7) * 0.85;
+    mapGroup.add(islet);
+  }
+
+  // 8 Chunky Stepped Pure-White Voxel Clouds drifting slightly lower around the scenic skyline
+  const clouds: JabodetabekMapHandles['clouds'] = [];
+  const cloudSpecs: Array<[number, number, number, number, number]> = [
+    [-19.0, 8.4, -13.5, 1.05, 0.22],
+    [-6.5, 9.8, -16.8, 1.22, 0.18],
+    [8.4, 8.9, -15.0, 1.12, 0.25],
+    [21.0, 8.2, -9.0, 0.95, 0.2],
+    [-21.5, 8.0, 3.8, 0.9, 0.24],
+    [20.4, 8.8, 7.6, 1.0, 0.19],
+    [-15.5, 9.4, -19.5, 0.88, 0.21],
+    [13.5, 10.2, -19.2, 0.96, 0.17],
+  ];
+  for (let ci = 0; ci < cloudSpecs.length; ci++) {
+    const [cx, cy, cz, sc, spd] = cloudSpecs[ci];
+    const cloud = buildLegoCloud(tracker, mats, sc);
+    cloud.position.set(cx, cy, cz);
+    mapGroup.add(cloud);
+    clouds.push({
+      mesh: cloud,
+      baseX: cx,
+      speed: spd,
+      phase: ci * 0.95,
+    });
+  }
+
   // 4. Interactive Seamless 3D Sculpted Map Pins + Crisp 1:1 Aspect Region Plaques!
   const pins = new Map<BiomeId, JabodetabekPinHandle>();
   const hitTargets: THREE.Object3D[] = [];
@@ -438,6 +599,19 @@ export function buildJabodetabekLegoMap(
     ringMesh.rotation.x = -Math.PI / 2;
     ringMesh.position.y = 0.05;
     pinContainer.add(ringMesh);
+
+    // Subtle upward volumetric beacon beam rising from each venue landmark
+    const { mesh: pinBeamMesh, uniforms: pinBeamUniforms } = createVolumetricBeamMesh(
+      tracker,
+      region.pinColor,
+      0.55,
+      1.65,
+      8.8,
+    );
+    pinBeamMesh.position.y = 0.08;
+    pinBeamMesh.rotation.x = Math.PI;
+    pinBeamUniforms.uOpacity.value = 0.14;
+    pinContainer.add(pinBeamMesh);
 
     // Seamless Single-Mesh Beveled Teardrop Pin (ZERO Cone+Torus seams!)
     const pinGroup = new THREE.Group();
@@ -479,11 +653,79 @@ export function buildJabodetabekLegoMap(
       biomeId: region.biomeId,
       pinGroup,
       ringMesh,
+      beamUniforms: pinBeamUniforms,
       baseY: 0.26,
       hitTarget,
       worldPos: new THREE.Vector3(region.x, region.pinTopY, region.z),
     });
   }
+
+  // Diagonal Golden-Hour Volumetric God Rays sweeping across Jabodetabek diorama from sun direction (-22, 18, 16)
+  const volumetricShafts = createVolumetricSunShafts(tracker, mapGroup, [
+    {
+      from: [-19.5, 19.5, 9.5],
+      to: [-3.2, 0.2, -5.2],
+      topRadius: 1.5,
+      bottomRadius: 4.8,
+      colorHex: 0xffd592,
+      dayOpacity: 0.14,
+      nightOpacity: 0.14,
+      phase: 0.2,
+    },
+    {
+      from: [-16.0, 21.0, 13.5],
+      to: [1.6, 0.4, -1.2],
+      topRadius: 1.8,
+      bottomRadius: 5.6,
+      colorHex: 0xffe0a3,
+      dayOpacity: 0.17,
+      nightOpacity: 0.17,
+      phase: 1.4,
+    },
+    {
+      from: [-22.0, 18.5, 16.5],
+      to: [-6.6, 0.2, 2.4],
+      topRadius: 1.4,
+      bottomRadius: 4.5,
+      colorHex: 0xffcb82,
+      dayOpacity: 0.13,
+      nightOpacity: 0.13,
+      phase: 2.5,
+    },
+    {
+      from: [-12.0, 20.5, 19.5],
+      to: [6.4, 0.3, 4.8],
+      topRadius: 1.6,
+      bottomRadius: 5.0,
+      colorHex: 0xffd699,
+      dayOpacity: 0.13,
+      nightOpacity: 0.13,
+      phase: 3.7,
+    },
+    {
+      from: [-14.0, 19.5, 22.0],
+      to: [1.8, 0.3, 8.2],
+      topRadius: 1.5,
+      bottomRadius: 4.8,
+      colorHex: 0xffce84,
+      dayOpacity: 0.12,
+      nightOpacity: 0.12,
+      phase: 4.9,
+    },
+  ]);
+
+  const dustMotes = createVolumetricDustMotes(tracker, mapGroup, {
+    count: 95,
+    radiusX: 16,
+    radiusZ: 14,
+    minY: 1.2,
+    maxY: 11.5,
+    size: 0.36,
+    colorHex: 0xffe7b3,
+    dayOpacity: 0.42,
+    nightOpacity: 0.42,
+    seed: 4219,
+  });
 
   // Disable shadow casting on tiny studs for silky smooth shadow maps + clean SSAO crevices
   studs.flush(mapGroup, tracker, mats, false);
@@ -492,6 +734,9 @@ export function buildJabodetabekLegoMap(
     mapGroup,
     pins,
     hitTargets,
+    clouds,
+    volumetricShafts,
+    dustMotes,
     disposables: {
       geometries: tracker.geometries,
       materials: tracker.materials,

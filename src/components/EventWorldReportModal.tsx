@@ -539,6 +539,7 @@ export function EventWorldReportModal({
   onLaunchCreateEvent,
 }: EventWorldReportModalProps) {
   const isId = langId === 'id';
+  const [activeSection, setActiveSection] = useState<'overview' | 'customers' | 'products'>('overview');
   const [selectedTab, setSelectedTab] = useState<'all' | ModuleCategoryTab>('all');
   const [customerSearch, setCustomerSearch] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('att-1');
@@ -686,20 +687,20 @@ export function EventWorldReportModal({
       aria-label={isId ? 'Ringkasan Laporan Event' : 'Event Report Summary'}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-[22px] border border-border bg-surface text-ink shadow-2xl"
+        className="flex max-h-[76vh] sm:max-h-[600px] w-full max-w-5xl flex-col overflow-hidden rounded-[20px] border border-border bg-surface text-ink shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Modal Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface2/60 px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-lime shadow-sm">
-              <FileBarChart2 className="h-5 w-5" aria-hidden="true" />
+        {/* Compact Modal Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-surface2/60 px-4 py-3 sm:px-5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-lime shadow-sm">
+              <FileBarChart2 className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold tracking-tight text-ink sm:text-lg">
+              <h2 className="text-sm font-extrabold tracking-tight text-ink sm:text-base">
                 {isId ? 'Ringkasan Laporan & Habit Event' : 'Event Report & Audience Habit Summary'}
               </h2>
-              <p className="mt-0.5 text-xs text-muted">
+              <p className="text-[11px] text-muted">
                 <span>{activeEventType.name[langId]}</span>
                 <span aria-hidden="true"> · </span>
                 <span>{biome.name[langId]}</span>
@@ -730,7 +731,7 @@ export function EventWorldReportModal({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-xs font-bold text-ink transition-colors hover:border-brand hover:text-brand dark:hover:text-lime whitespace-nowrap shrink-0"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-bold text-ink transition-colors hover:border-brand hover:text-brand dark:hover:text-lime whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Export CSV</span>
@@ -739,200 +740,408 @@ export function EventWorldReportModal({
               type="button"
               onClick={onClose}
               aria-label={isId ? 'Tutup laporan' : 'Close report'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-brand hover:text-ink"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-brand hover:text-ink"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Scrollable Dashboard Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
-          {/* SECTION 1: Top 4 Executive Summary KPI Cards (Preserved) */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {/* KPI 1: Total Projected GMV */}
-            <div className="rounded-2xl border border-border bg-surface2/55 p-4">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted">
-                <span>{isId ? 'Total Proyeksi GMV' : 'Projected Total GMV'}</span>
-                <TrendingUp className="h-3.5 w-3.5 text-brand dark:text-lime" aria-hidden="true" />
-              </div>
-              <div className="mt-1.5 text-2xl font-extrabold tabular-nums text-ink">
-                {formatShortIDR(totalGrossGmv)}
-              </div>
-              <div className="mt-2 flex items-center justify-between text-[11px] text-muted tabular-nums">
-                <span>
-                  {isId ? 'Tiket' : 'Tickets'}:{' '}
-                  <strong className="text-ink">
-                    {formatShortIDR(ecosystemImpact.projectedTicketGross)}
-                  </strong>
-                </span>
-                <span>
-                  F&amp;B:{' '}
-                  <strong className="text-ink">
-                    {formatShortIDR(ecosystemImpact.projectedFnbMerchGross)}
-                  </strong>
-                </span>
-              </div>
-            </div>
-
-            {/* KPI 2: Revenue Saved & Cashless Uplift */}
-            <div className="rounded-2xl border border-border bg-surface2/55 p-4">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted">
-                <span>{isId ? 'Proteksi & Uplift Omzet' : 'Protected & Uplift'}</span>
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
-              </div>
-              <div className="mt-1.5 text-2xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
-                +
-                {formatShortIDR(
-                  ecosystemImpact.leakagePreventedAmount + ecosystemImpact.cashlessUpliftAmount,
-                )}
-              </div>
-              <div className="mt-2 flex items-center justify-between text-[11px] text-muted tabular-nums">
-                <span>
-                  {isId ? 'Bocor dicegah' : 'Saved'}:{' '}
-                  <strong className="text-ink">
-                    {formatShortIDR(ecosystemImpact.leakagePreventedAmount)}
-                  </strong>
-                </span>
-                <span>
-                  Uplift:{' '}
-                  <strong className="text-ink">
-                    +{formatShortIDR(ecosystemImpact.cashlessUpliftAmount)}
-                  </strong>
-                </span>
-              </div>
-            </div>
-
-            {/* KPI 3: Gate Throughput & Settlement */}
-            <div className="rounded-2xl border border-border bg-surface2/55 p-4">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted">
-                <span>{isId ? 'Kecepatan Gate & Recon' : 'Gate Speed & Recon'}</span>
-                <Gauge className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
-              </div>
-              <div className="mt-1.5 flex items-baseline gap-2">
-                <span className="text-2xl font-extrabold tabular-nums text-ink">
-                  {ecosystemImpact.gateSecondsPerPax}s/pax
-                </span>
-                <span className="text-xs font-bold text-muted line-through tabular-nums">
-                  {manualBaseline.gateSecondsPerPax}s
-                </span>
-              </div>
-              <div className="mt-2 flex items-center justify-between text-[11px] text-muted tabular-nums">
-                <span>
-                  Clear:{' '}
-                  <strong className="text-ink">
-                    {ecosystemImpact.gateClearanceMinutes} {isId ? 'mnt' : 'min'}
-                  </strong>
-                </span>
-                <span>
-                  Settlement:{' '}
-                  <strong className="text-brand dark:text-lime">
-                    {ecosystemImpact.settlementTimeLabel}
-                  </strong>
-                </span>
-              </div>
-            </div>
-
-            {/* KPI 4: 4-Pillar Operational Readiness */}
-            <div className="rounded-2xl border border-border bg-surface2/55 p-4">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted">
-                <span>{isId ? 'Skor Efisiensi Total' : 'Overall Efficiency'}</span>
-                <BarChart3 className="h-3.5 w-3.5 text-brand dark:text-lime" aria-hidden="true" />
-              </div>
-              <div className="mt-1 flex items-baseline justify-between">
-                <span className="text-2xl font-extrabold tabular-nums text-brand dark:text-lime">
-                  {ecosystemImpact.overallEfficiencyPct}%
-                </span>
-                <span className="text-[11px] font-bold text-muted tabular-nums">
-                  Sponsor +{ecosystemImpact.sponsorLiftPct}%
-                </span>
-              </div>
-              <div className="mt-2 space-y-1.5">
-                {pillars.map((p) => (
-                  <div key={p.key} className="flex items-center gap-2 text-[10px]">
-                    <span className="w-[82px] shrink-0 truncate font-semibold text-muted">
-                      {p.label}
-                    </span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border">
-                      <div
-                        className={`h-full rounded-full ${p.barClass}`}
-                        style={{ width: `${Math.min(100, Math.max(4, p.score))}%` }}
-                      />
-                    </div>
-                    <span className="w-7 text-right font-extrabold tabular-nums text-ink">
-                      {p.score}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+        {/* Section Switcher Bar (keeps popup short & scannable) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2 sm:px-5">
+          <div className="inline-flex items-center gap-1 rounded-full bg-surface2 p-1">
+            <button
+              type="button"
+              onClick={() => setActiveSection('overview')}
+              className={`rounded-full px-3 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                activeSection === 'overview'
+                  ? 'bg-brand text-white shadow-sm'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              {isId ? 'Ringkasan & POS' : 'Overview & POS'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('customers')}
+              className={`rounded-full px-3 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                activeSection === 'customers'
+                  ? 'bg-brand text-white shadow-sm'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              {isId ? 'Customers & Habit' : 'Customers & Habits'} ({habitData.attendees.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('products')}
+              className={`rounded-full px-3 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                activeSection === 'products'
+                  ? 'bg-brand text-white shadow-sm'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              {isId ? 'Laporan Produk' : 'Product Reports'} ({allReportRows.length})
+            </button>
           </div>
 
-          {/* SECTION 2: Audience Habit Summary + Interactive Customers Database */}
-          <div className="mt-6">
-            {/* Compact Event-Wide Audience Habit Strip */}
-            <div className="grid grid-cols-1 gap-3 border-y border-border py-3.5 sm:grid-cols-3 sm:gap-6">
-              <div>
-                <p className="text-xs font-semibold text-muted">
-                  {isId ? 'Rata-rata Belanja F&B / Pengunjung' : 'Avg On-Site Spend / Attendee'}
-                </p>
-                <p className="mt-0.5 text-sm font-extrabold tabular-nums text-ink">
-                  {formatShortIDR(avgSpendPerPax)}
-                  <span className="ml-1.5 text-xs font-medium text-muted">
-                    · {habitData.peakWindow}
-                  </span>
-                </p>
+          <span className="hidden text-[11px] font-medium text-muted md:inline">
+            {activeSection === 'overview'
+              ? isId
+                ? 'KPI utama, habit belanja POS, & klasemen tenant'
+                : 'Key KPIs, POS spending mix & top tenants'
+              : activeSection === 'customers'
+                ? isId
+                  ? 'Pilih baris pengunjung untuk detail habit & tiket'
+                  : 'Select an attendee to inspect POS & gamification habits'
+                : isId
+                  ? 'Klik tombol 3D untuk lompat ke lokasi modul di arena'
+                  : 'Click 3D to jump directly to any station in the arena'}
+          </span>
+        </div>
+
+        {/* Compact Scrollable Dashboard Body */}
+        <div className="flex-1 overflow-y-auto px-4 py-3.5 sm:px-5">
+          {activeSection === 'overview' && (
+            <div className="space-y-3.5">
+              {/* SECTION 1: Compact 4 Executive KPI Cards */}
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                {/* KPI 1: Total Projected GMV */}
+                <div className="rounded-xl border border-border bg-surface2/55 p-3">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted">
+                    <span>{isId ? 'Total Proyeksi GMV' : 'Projected Total GMV'}</span>
+                    <TrendingUp className="h-3.5 w-3.5 text-brand dark:text-lime" aria-hidden="true" />
+                  </div>
+                  <div className="mt-1 text-xl font-extrabold tabular-nums text-ink">
+                    {formatShortIDR(totalGrossGmv)}
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted tabular-nums">
+                    <span>
+                      {isId ? 'Tiket' : 'Tickets'}:{' '}
+                      <strong className="text-ink">
+                        {formatShortIDR(ecosystemImpact.projectedTicketGross)}
+                      </strong>
+                    </span>
+                    <span>
+                      F&amp;B:{' '}
+                      <strong className="text-ink">
+                        {formatShortIDR(ecosystemImpact.projectedFnbMerchGross)}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+
+                {/* KPI 2: Revenue Saved & Cashless Uplift */}
+                <div className="rounded-xl border border-border bg-surface2/55 p-3">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted">
+                    <span>{isId ? 'Proteksi & Uplift' : 'Protected & Uplift'}</span>
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                  </div>
+                  <div className="mt-1 text-xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
+                    +
+                    {formatShortIDR(
+                      ecosystemImpact.leakagePreventedAmount + ecosystemImpact.cashlessUpliftAmount,
+                    )}
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted tabular-nums">
+                    <span>
+                      {isId ? 'Saved' : 'Saved'}:{' '}
+                      <strong className="text-ink">
+                        {formatShortIDR(ecosystemImpact.leakagePreventedAmount)}
+                      </strong>
+                    </span>
+                    <span>
+                      Uplift:{' '}
+                      <strong className="text-ink">
+                        +{formatShortIDR(ecosystemImpact.cashlessUpliftAmount)}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+
+                {/* KPI 3: Gate Throughput & Settlement */}
+                <div className="rounded-xl border border-border bg-surface2/55 p-3">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted">
+                    <span>{isId ? 'Gate & Settlement' : 'Gate Speed & Recon'}</span>
+                    <Gauge className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-xl font-extrabold tabular-nums text-ink">
+                      {ecosystemImpact.gateSecondsPerPax}s/pax
+                    </span>
+                    <span className="text-xs font-bold text-muted line-through tabular-nums">
+                      {manualBaseline.gateSecondsPerPax}s
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted tabular-nums">
+                    <span>
+                      Clear:{' '}
+                      <strong className="text-ink">
+                        {ecosystemImpact.gateClearanceMinutes} {isId ? 'mnt' : 'min'}
+                      </strong>
+                    </span>
+                    <span>
+                      Recon:{' '}
+                      <strong className="text-brand dark:text-lime">
+                        {ecosystemImpact.settlementTimeLabel}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+
+                {/* KPI 4: 4-Pillar Operational Readiness */}
+                <div className="rounded-xl border border-border bg-surface2/55 p-3">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted">
+                    <span>{isId ? 'Skor Efisiensi' : 'Overall Efficiency'}</span>
+                    <BarChart3 className="h-3.5 w-3.5 text-brand dark:text-lime" aria-hidden="true" />
+                  </div>
+                  <div className="mt-0.5 flex items-baseline justify-between">
+                    <span className="text-xl font-extrabold tabular-nums text-brand dark:text-lime">
+                      {ecosystemImpact.overallEfficiencyPct}%
+                    </span>
+                    <span className="text-[11px] font-bold text-muted tabular-nums">
+                      Sponsor +{ecosystemImpact.sponsorLiftPct}%
+                    </span>
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-2 gap-x-2.5 gap-y-1">
+                    {pillars.map((p) => (
+                      <div key={p.key} className="flex items-center gap-1.5 text-[10px]">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border">
+                          <div
+                            className={`h-full rounded-full ${p.barClass}`}
+                            style={{ width: `${Math.min(100, Math.max(4, p.score))}%` }}
+                          />
+                        </div>
+                        <span className="w-6 text-right font-extrabold tabular-nums text-ink">
+                          {p.score}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div>
-                <p className="text-xs font-semibold text-muted">
-                  {isId ? 'Habit Dominan di Venue' : 'Dominant On-Site Habit'}
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-ink">{habitData.dominantHabit}</p>
+
+              {/* Compact Event-Wide Audience Habit Strip */}
+              <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-surface2/30 px-3.5 py-2.5 sm:grid-cols-3 sm:gap-4">
+                <div>
+                  <p className="text-[11px] font-semibold text-muted">
+                    {isId ? 'Rata-rata Belanja F&B / Pengunjung' : 'Avg On-Site Spend / Attendee'}
+                  </p>
+                  <p className="mt-0.5 text-xs font-extrabold tabular-nums text-ink">
+                    {formatShortIDR(avgSpendPerPax)}
+                    <span className="ml-1.5 font-medium text-muted">· {habitData.peakWindow}</span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold text-muted">
+                    {isId ? 'Habit Dominan di Venue' : 'Dominant On-Site Habit'}
+                  </p>
+                  <p className="mt-0.5 text-xs font-bold text-ink">{habitData.dominantHabit}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold text-muted">
+                    {isId ? 'Potensi Repeat & Trafik Sponsor' : 'Repeat & Sponsor Pull'}
+                  </p>
+                  <p className="mt-0.5 text-xs font-extrabold tabular-nums text-brand dark:text-lime">
+                    {habitData.repeatPotentialPct}% {isId ? 'repeat' : 'repeat'}
+                    <span className="ml-1.5 font-semibold text-muted">
+                      · +{ecosystemImpact.sponsorLiftPct}% {isId ? 'booth' : 'booth visits'}
+                    </span>
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs font-semibold text-muted">
-                  {isId ? 'Potensi Repeat & Trafik Sponsor' : 'Repeat & Sponsor Pull'}
-                </p>
-                <p className="mt-0.5 text-sm font-extrabold tabular-nums text-brand dark:text-lime">
-                  {habitData.repeatPotentialPct}% {isId ? 'repeat audiens' : 'repeat audience'}
-                  <span className="ml-1.5 text-xs font-semibold text-muted">
-                    · +{ecosystemImpact.sponsorLiftPct}% {isId ? 'kunjungan booth' : 'booth visits'}
-                  </span>
-                </p>
+
+              {/* POS Spending Category Habits & Tenant Performance Standings */}
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_1.15fr]">
+                {/* Left: POS Category Spending Habits */}
+                <div className="flex flex-col justify-between rounded-xl border border-border bg-surface2/35 p-3.5">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                      <div className="flex items-center gap-1.5">
+                        <ShoppingBag
+                          className="h-4 w-4 text-brand dark:text-lime"
+                          aria-hidden="true"
+                        />
+                        <h3 className="text-xs font-extrabold text-ink sm:text-sm">
+                          {isId ? 'Habit Belanja per Kategori (POS)' : 'POS Category Spending Habits'}
+                        </h3>
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold tabular-nums ${
+                          posTelemetryLive ? 'text-brand dark:text-lime' : 'text-amber-500'
+                        }`}
+                      >
+                        {posTelemetryLive
+                          ? `${posInsights.totalPosTx.toLocaleString('id-ID')} tx`
+                          : isId
+                            ? 'Est. manual'
+                            : 'Manual est.'}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 space-y-2.5">
+                      {posInsights.categories.map((cat, idx) => (
+                        <div key={cat.id}>
+                          <div className="flex items-baseline justify-between gap-2 text-xs">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate font-bold text-ink">{cat.name}</span>
+                              {idx === 0 && (
+                                <span className="shrink-0 rounded-full bg-lime px-1.5 py-0.5 text-[9px] font-extrabold text-black">
+                                  #1
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+                              <span className="font-extrabold text-ink">
+                                {formatShortIDR(cat.revenue)}
+                              </span>
+                              <span className="w-8 text-right text-[11px] font-extrabold text-brand dark:text-lime">
+                                {cat.sharePct}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-border">
+                            <div
+                              className={`h-full rounded-full ${cat.barClass}`}
+                              style={{ width: `${Math.min(100, Math.max(8, cat.sharePct))}%` }}
+                            />
+                          </div>
+
+                          <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-muted">
+                            <span className="truncate">{cat.habitTag}</span>
+                            <span className="shrink-0 tabular-nums">
+                              {cat.txCount.toLocaleString('id-ID')} tx · Avg{' '}
+                              <strong className="text-ink">
+                                Rp {cat.avgBasket.toLocaleString('id-ID')}
+                              </strong>
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2 text-[11px] text-muted">
+                    <span>{isId ? 'Sumber Data' : 'Data Source'}</span>
+                    <span className="font-bold text-ink">
+                      {posTelemetryLive
+                        ? isId
+                          ? 'POSFly & Close-Loop Real-Time'
+                          : 'POSFly & Close-Loop Live Sync'
+                        : isId
+                          ? 'Proyeksi Baseline Manual'
+                          : 'Manual Baseline Estimate'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right: Tenant Performance Standings */}
+                <div className="flex flex-col rounded-xl border border-border bg-surface2/35 p-3.5">
+                  <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                    <div className="flex items-center gap-1.5">
+                      <Store className="h-4 w-4 text-brand dark:text-lime" aria-hidden="true" />
+                      <h3 className="text-xs font-extrabold text-ink sm:text-sm">
+                        {isId ? 'Klasemen Performa Tenant' : 'Tenant Performance Standings'}
+                      </h3>
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-extrabold text-brand dark:bg-lime/15 dark:text-lime">
+                      <Trophy className="h-3 w-3" aria-hidden="true" />
+                      {isId ? 'Top 5' : 'Top 5'}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 flex-1 overflow-x-auto">
+                    <table className="w-full min-w-[400px] border-separate border-spacing-y-0.5 text-left text-xs">
+                      <thead>
+                        <tr className="text-[10px] font-bold uppercase tracking-wider text-muted">
+                          <th className="py-1 pl-2 pr-1">#</th>
+                          <th className="px-2 py-1">{isId ? 'Tenant' : 'Tenant'}</th>
+                          <th className="px-2 py-1 text-right">{isId ? 'Omzet POS' : 'POS Sales'}</th>
+                          <th className="px-2 py-1 text-right">Tx</th>
+                          <th className="py-1 pl-2 pr-2 text-right">{isId ? 'Performa' : 'Lift'}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {posInsights.tenants.map((t) => {
+                          const isLeader = t.rank === 1;
+                          return (
+                            <tr
+                              key={t.name}
+                              className={
+                                isLeader
+                                  ? 'bg-soft-purple/75 dark:bg-brand/25'
+                                  : 'hover:bg-surface2/80'
+                              }
+                            >
+                              <td className="rounded-l-lg py-1.5 pl-2 pr-1">
+                                <span
+                                  className={`inline-flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-extrabold tabular-nums ${
+                                    isLeader
+                                      ? 'bg-lime text-black'
+                                      : t.rank === 2
+                                        ? 'bg-brand text-white'
+                                        : 'bg-surface text-muted'
+                                  }`}
+                                >
+                                  {t.rank}
+                                </span>
+                              </td>
+                              <td className="px-2 py-1.5">
+                                <p className="font-bold text-ink">{t.name}</p>
+                                <p className="text-[10px] text-muted">
+                                  {t.category} · {t.sharePct}%
+                                </p>
+                              </td>
+                              <td className="px-2 py-1.5 text-right font-extrabold tabular-nums text-ink">
+                                {formatShortIDR(t.revenue)}
+                              </td>
+                              <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-muted">
+                                {t.txCount.toLocaleString('id-ID')}
+                              </td>
+                              <td className="rounded-r-lg py-1.5 pl-2 pr-2 text-right font-extrabold tabular-nums whitespace-nowrap text-emerald-600 dark:text-emerald-400">
+                                {t.deltaLabel}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
             </div>
+          )}
 
-            {/* Customers Database + Customer Habit & Detail Side-by-Side */}
-            <div className="mt-4 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[1.3fr_0.9fr]">
+          {activeSection === 'customers' && (
+            <div className="grid grid-cols-1 items-stretch gap-3.5 lg:grid-cols-[1.3fr_0.9fr]">
               {/* Left: Customers Database Table */}
-              <div className="flex flex-col rounded-2xl border border-border bg-surface2/35 p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
+              <div className="flex flex-col rounded-xl border border-border bg-surface2/35 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
                   <div>
-                    <h3 className="text-sm font-extrabold text-ink sm:text-base">
-                      {isId ? 'Customers Database' : 'Customers Database'}
-                    </h3>
-                    <p className="text-xs text-muted">
+                    <h3 className="text-sm font-extrabold text-ink">Customers Database</h3>
+                    <p className="text-[11px] text-muted">
                       {isId
-                        ? 'Pilih baris untuk melihat habit POS & Gamification pengunjung'
+                        ? 'Pilih baris untuk melihat habit POS & Gamification'
                         : 'Select any row to inspect POS & Gamification habits'}
                     </p>
                   </div>
 
                   <label className="relative flex items-center">
-                    <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-muted" />
+                    <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted" />
                     <input
                       type="text"
                       value={customerSearch}
                       onChange={(e) => setCustomerSearch(e.target.value)}
                       placeholder={isId ? 'Cari pengunjung...' : 'Search customer...'}
-                      className="h-9 w-[180px] rounded-full border border-border bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-muted focus:border-brand focus:outline-none sm:w-[210px]"
+                      className="h-8 w-[170px] rounded-full border border-border bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-muted focus:border-brand focus:outline-none sm:w-[195px]"
                     />
                   </label>
                 </div>
 
-                <div className="mt-2.5 flex-1 overflow-x-auto">
+                <div className="mt-2 flex-1 overflow-x-auto">
                   {filteredAttendees.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-8 text-center">
+                    <div className="flex flex-col items-center justify-center py-6 text-center">
                       <p className="text-xs font-semibold text-muted">
                         {isId
                           ? 'Pengunjung tidak ditemukan untuk kata kunci tersebut.'
@@ -941,21 +1150,21 @@ export function EventWorldReportModal({
                       <button
                         type="button"
                         onClick={() => setCustomerSearch('')}
-                        className="mt-2 text-xs font-bold text-brand hover:underline dark:text-lime"
+                        className="mt-1.5 text-xs font-bold text-brand hover:underline dark:text-lime"
                       >
                         {isId ? 'Reset pencarian' : 'Reset search'}
                       </button>
                     </div>
                   ) : (
-                    <table className="w-full min-w-[490px] border-separate border-spacing-y-1 text-left text-xs sm:text-sm">
+                    <table className="w-full min-w-[460px] border-separate border-spacing-y-0.5 text-left text-xs">
                       <thead>
-                        <tr className="text-[11px] font-bold uppercase tracking-wider text-muted">
-                          <th className="py-2 pl-2.5 pr-1.5">#</th>
-                          <th className="px-2.5 py-2">Name</th>
-                          <th className="px-2.5 py-2">Saldo</th>
-                          <th className="px-2.5 py-2">POS Spend</th>
-                          <th className="px-2.5 py-2">Gamification</th>
-                          <th className="py-2 pl-2 pr-2.5 text-right">All Tx</th>
+                        <tr className="text-[10px] font-bold uppercase tracking-wider text-muted">
+                          <th className="py-1.5 pl-2 pr-1">#</th>
+                          <th className="px-2 py-1.5">Name</th>
+                          <th className="px-2 py-1.5">Saldo</th>
+                          <th className="px-2 py-1.5">POS Spend</th>
+                          <th className="px-2 py-1.5">Gamification</th>
+                          <th className="py-1.5 pl-2 pr-2 text-right">All Tx</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -971,9 +1180,9 @@ export function EventWorldReportModal({
                                   : 'hover:bg-surface2/80'
                               }`}
                             >
-                              <td className="rounded-l-xl py-2.5 pl-2.5 pr-1.5">
+                              <td className="rounded-l-lg py-2 pl-2 pr-1">
                                 <span
-                                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
+                                  className={`inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
                                     selected
                                       ? 'bg-brand text-white'
                                       : 'bg-surface text-muted group-hover:bg-brand/15 group-hover:text-brand dark:group-hover:text-lime'
@@ -982,20 +1191,20 @@ export function EventWorldReportModal({
                                   <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                                 </span>
                               </td>
-                              <td className="px-2.5 py-2.5">
+                              <td className="px-2 py-2">
                                 <p className="font-bold text-ink">{c.name}</p>
-                                <p className="text-[11px] text-muted tabular-nums">{c.phone}</p>
+                                <p className="text-[10px] text-muted tabular-nums">{c.phone}</p>
                               </td>
-                              <td className="px-2.5 py-2.5 font-semibold tabular-nums text-ink">
+                              <td className="px-2 py-2 font-semibold tabular-nums text-ink">
                                 {c.balance}
                               </td>
-                              <td className="px-2.5 py-2.5 font-bold tabular-nums text-brand dark:text-lime">
+                              <td className="px-2 py-2 font-bold tabular-nums text-brand dark:text-lime">
                                 {c.posSpend}
                               </td>
-                              <td className="px-2.5 py-2.5 font-semibold tabular-nums text-ink">
+                              <td className="px-2 py-2 font-semibold tabular-nums text-ink">
                                 {c.gamificationPts.toLocaleString()} pts
                               </td>
-                              <td className="rounded-r-xl py-2.5 pl-2 pr-2.5 text-right font-extrabold tabular-nums text-ink">
+                              <td className="rounded-r-lg py-2 pl-2 pr-2 text-right font-extrabold tabular-nums text-ink">
                                 {c.allTimeTx}
                               </td>
                             </tr>
@@ -1008,9 +1217,9 @@ export function EventWorldReportModal({
               </div>
 
               {/* Right: Customer Habit & Detail Spotlight */}
-              <div className="flex flex-col justify-between rounded-2xl border border-brand/45 bg-surface p-4 shadow-sm sm:p-5">
+              <div className="flex flex-col justify-between rounded-xl border border-brand/45 bg-surface p-3.5 shadow-sm">
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
                     <div className="flex items-center gap-1.5">
                       <Sparkles
                         className="h-4 w-4 text-brand dark:text-lime"
@@ -1020,13 +1229,13 @@ export function EventWorldReportModal({
                         {isId ? 'Habit & Detail Pengunjung' : 'Customer Habit & Detail'}
                       </h3>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-lime px-2.5 py-0.5 text-[11px] font-extrabold text-black whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-lime px-2 py-0.5 text-[10px] font-extrabold text-black whitespace-nowrap">
                       <TrendingUp className="h-3 w-3" aria-hidden="true" />
                       {activeCustomer.habitScore}
                     </span>
                   </div>
 
-                  <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
+                  <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                     <div>
                       <span className="text-muted">Name: </span>
                       <span className="font-bold text-ink">{activeCustomer.name}</span>
@@ -1051,15 +1260,15 @@ export function EventWorldReportModal({
                     </div>
                   </div>
 
-                  <div className="mt-4 rounded-xl bg-surface2/80 px-3.5 py-3 text-xs leading-relaxed text-ink">
+                  <div className="mt-3 rounded-xl bg-surface2/80 px-3 py-2.5 text-xs leading-relaxed text-ink">
                     <span className="font-bold text-brand dark:text-lime">
-                      {isId ? 'Habit Assessment: ' : 'Habit Assessment: '}
+                      Habit Assessment:{' '}
                     </span>
                     {activeCustomer.habitSummary}
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3 text-xs">
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-2.5 text-xs">
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
                       List Tickets · {activeCustomer.eventDate}
@@ -1074,174 +1283,108 @@ export function EventWorldReportModal({
                 </div>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* SECTION 2.5: POS Spending Category Habits & Tenant Performance Standings */}
-          <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.15fr]">
-            {/* Left: POS Category Spending Habits */}
-            <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface2/35 p-4 sm:p-5">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                  <div className="flex items-center gap-2">
-                    <ShoppingBag
-                      className="h-4 w-4 text-brand dark:text-lime"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <h3 className="text-sm font-extrabold text-ink sm:text-base">
-                        {isId ? 'Habit Belanja per Kategori (POS)' : 'POS Category Spending Habits'}
-                      </h3>
-                      <p className="text-xs text-muted">
-                        {isId
-                          ? 'Kategori paling diminati pengunjung ditarik dari transaksi POS'
-                          : 'Top categories bought on-site pulled directly from POS data'}
-                      </p>
-                    </div>
-                  </div>
-                  <span
-                    className={`text-[11px] font-bold tabular-nums ${
-                      posTelemetryLive
-                        ? 'text-brand dark:text-lime'
-                        : 'text-amber-500'
+          {activeSection === 'products' && (
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
+                <h3 className="text-sm font-extrabold text-ink">
+                  {isId ? 'Laporan Langsung per Produk' : 'Direct Product Reports'}
+                </h3>
+
+                <div className="flex flex-wrap items-center gap-1 rounded-xl bg-surface2 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTab('all')}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                      selectedTab === 'all'
+                        ? 'bg-brand text-white shadow-sm'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
-                    {posTelemetryLive
-                      ? `${posInsights.totalPosTx.toLocaleString('id-ID')} tx POS`
-                      : isId
-                        ? 'Estimasi non-POS'
-                        : 'Non-POS est.'}
-                  </span>
-                </div>
-
-                <div className="mt-3.5 space-y-3.5">
-                  {posInsights.categories.map((cat, idx) => (
-                    <div key={cat.id}>
-                      <div className="flex items-baseline justify-between gap-2 text-xs sm:text-sm">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="truncate font-bold text-ink">{cat.name}</span>
-                          {idx === 0 && (
-                            <span className="shrink-0 rounded-full bg-lime px-2 py-0.5 text-[10px] font-extrabold text-black">
-                              #1 {isId ? 'Favorit' : 'Top'}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex shrink-0 items-baseline gap-2 tabular-nums">
-                          <span className="font-extrabold text-ink">
-                            {formatShortIDR(cat.revenue)}
-                          </span>
-                          <span className="w-9 text-right text-xs font-extrabold text-brand dark:text-lime">
-                            {cat.sharePct}%
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-border">
-                        <div
-                          className={`h-full rounded-full ${cat.barClass}`}
-                          style={{ width: `${Math.min(100, Math.max(8, cat.sharePct))}%` }}
-                        />
-                      </div>
-
-                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-                        <span>{cat.habitTag}</span>
-                        <span className="tabular-nums">
-                          {cat.txCount.toLocaleString('id-ID')} tx · Avg{' '}
-                          <strong className="text-ink">
-                            Rp {cat.avgBasket.toLocaleString('id-ID')}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                    {isId ? 'Semua' : 'All'} ({allReportRows.length})
+                  </button>
+                  {MODULE_CATEGORY_TABS.map((t) => {
+                    const count = allReportRows.filter((r) => r.tab === t.id).length;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedTab(t.id)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                          selectedTab === t.id
+                            ? 'bg-brand text-white shadow-sm'
+                            : 'text-muted hover:text-ink'
+                        }`}
+                      >
+                        {t.label[langId]} ({count})
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
-                <span>{isId ? 'Sumber Data' : 'Data Source'}</span>
-                <span className="font-bold text-ink">
-                  {posTelemetryLive
-                    ? isId
-                      ? 'POSFly & Close-Loop Real-Time'
-                      : 'POSFly & Close-Loop Live Sync'
-                    : isId
-                      ? 'Proyeksi Baseline Manual'
-                      : 'Manual Baseline Estimate'}
-                </span>
-              </div>
-            </div>
-
-            {/* Right: Tenant Performance Standings */}
-            <div className="flex flex-col rounded-2xl border border-border bg-surface2/35 p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <Store className="h-4 w-4 text-brand dark:text-lime" aria-hidden="true" />
-                  <div>
-                    <h3 className="text-sm font-extrabold text-ink sm:text-base">
-                      {isId ? 'Klasemen Performa Tenant' : 'Tenant Performance Standings'}
-                    </h3>
-                    <p className="text-xs text-muted">
-                      {isId
-                        ? 'Peringkat tenant F&B & merch dengan penjualan POS terbaik di event ini'
-                        : 'Top performing F&B & merch tenants ranked by live POS sales'}
-                    </p>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand/15 px-2.5 py-1 text-[11px] font-extrabold text-brand dark:bg-lime/15 dark:text-lime">
-                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                  {isId ? 'Top 5 Tenant' : 'Top 5 Tenants'}
-                </span>
-              </div>
-
-              <div className="mt-2.5 flex-1 overflow-x-auto">
-                <table className="w-full min-w-[440px] border-separate border-spacing-y-1 text-left text-xs sm:text-sm">
+              {/* Compact High-Density Direct Product Table */}
+              <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+                <table className="w-full min-w-[580px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="text-[11px] font-bold uppercase tracking-wider text-muted">
-                      <th className="py-2 pl-2.5 pr-1.5">#</th>
-                      <th className="px-2.5 py-2">{isId ? 'Tenant' : 'Tenant'}</th>
-                      <th className="px-2.5 py-2 text-right">{isId ? 'Omzet POS' : 'POS Sales'}</th>
-                      <th className="px-2.5 py-2 text-right">Tx</th>
-                      <th className="py-2 pl-2 pr-2.5 text-right">{isId ? 'Performa' : 'Lift'}</th>
+                    <tr className="border-b border-border bg-surface2/55 text-[10px] font-bold uppercase tracking-wider text-muted">
+                      <th className="py-2 pl-3.5 pr-3">{isId ? 'Produk' : 'Product'}</th>
+                      <th className="px-3 py-2">{isId ? 'Hasil Lapangan' : 'Direct Result'}</th>
+                      <th className="px-3 py-2 text-right">{isId ? 'Dampak' : 'Impact'}</th>
+                      <th className="py-2 pl-3 pr-3.5 text-right">3D</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {posInsights.tenants.map((t) => {
-                      const isLeader = t.rank === 1;
+                  <tbody className="divide-y divide-border/70">
+                    {filteredRows.map((row) => {
+                      const modMeta = GAME_MODULES[row.moduleId];
                       return (
                         <tr
-                          key={t.name}
-                          className={
-                            isLeader
-                              ? 'bg-soft-purple/75 dark:bg-brand/25'
-                              : 'hover:bg-surface2/80'
-                          }
+                          key={row.moduleId}
+                          className={`transition-colors hover:bg-surface2/55 ${
+                            row.isActive ? '' : 'opacity-60'
+                          }`}
                         >
-                          <td className="rounded-l-xl py-2.5 pl-2.5 pr-1.5">
+                          <td className="py-2 pl-3.5 pr-3">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-ink">{row.name}</span>
+                              <span className="text-[10px] font-semibold text-muted">
+                                ·{' '}
+                                {row.isActive
+                                  ? isId
+                                    ? 'Aktif'
+                                    : 'Active'
+                                  : isId
+                                    ? 'Nonaktif'
+                                    : 'Off'}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 font-medium tabular-nums text-ink">
+                            {row.isActive ? row.fieldCase.afterValue : row.fieldCase.beforeValue}
+                          </td>
+                          <td className="px-3 py-2 text-right font-extrabold tabular-nums whitespace-nowrap">
                             <span
-                              className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-extrabold tabular-nums ${
-                                isLeader
-                                  ? 'bg-lime text-black'
-                                  : t.rank === 2
-                                    ? 'bg-brand text-white'
-                                    : 'bg-surface text-muted'
-                              }`}
+                              className={
+                                row.isActive ? 'text-brand dark:text-lime' : 'text-red-500'
+                              }
                             >
-                              {t.rank}
+                              {row.isActive ? row.fieldCase.deltaBadge : 'Manual'}
                             </span>
                           </td>
-                          <td className="px-2.5 py-2.5">
-                            <p className="font-bold text-ink">{t.name}</p>
-                            <p className="text-[11px] text-muted">
-                              {t.category} · {t.sharePct}% {isId ? 'pangsa POS' : 'POS share'}
-                            </p>
-                          </td>
-                          <td className="px-2.5 py-2.5 text-right font-extrabold tabular-nums text-ink">
-                            {formatShortIDR(t.revenue)}
-                          </td>
-                          <td className="px-2.5 py-2.5 text-right font-semibold tabular-nums text-muted">
-                            {t.txCount.toLocaleString('id-ID')}
-                          </td>
-                          <td className="rounded-r-xl py-2.5 pl-2 pr-2.5 text-right font-extrabold tabular-nums whitespace-nowrap text-emerald-600 dark:text-emerald-400">
-                            {t.deltaLabel}
+                          <td className="py-1.5 pl-3 pr-3.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onInspectModuleIn3D(modMeta.id);
+                              }}
+                              aria-label={`${isId ? 'Lihat di 3D' : 'View in 3D'}: ${row.name}`}
+                              className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-surface2/60 px-2 text-[11px] font-bold text-ink transition-colors hover:border-brand hover:bg-brand hover:text-white whitespace-nowrap"
+                            >
+                              <Eye className="h-3 w-3" aria-hidden="true" />
+                              <span>3D</span>
+                            </button>
                           </td>
                         </tr>
                       );
@@ -1250,132 +1393,12 @@ export function EventWorldReportModal({
                 </table>
               </div>
             </div>
-          </div>
-
-          {/* SECTION 3: Direct Per-Product Report Summary (Concise & Scannable) */}
-          <div className="mt-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-              <div>
-                <h3 className="text-sm font-extrabold text-ink sm:text-base">
-                  {isId ? 'Laporan Langsung per Produk' : 'Direct Product Reports'}
-                </h3>
-                <p className="text-xs text-muted">
-                  {isId
-                    ? 'Ringkasan hasil utama tiap fitur — klik ikon mata untuk lihat lokasi di 3D'
-                    : 'Direct headline outcome per feature — click the eye icon to jump to 3D'}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1 rounded-xl bg-surface2 p-1">
-                <button
-                  type="button"
-                  onClick={() => setSelectedTab('all')}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-                    selectedTab === 'all'
-                      ? 'bg-brand text-white shadow-sm'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {isId ? 'Semua' : 'All'} ({allReportRows.length})
-                </button>
-                {MODULE_CATEGORY_TABS.map((t) => {
-                  const count = allReportRows.filter((r) => r.tab === t.id).length;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setSelectedTab(t.id)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-                        selectedTab === t.id
-                          ? 'bg-brand text-white shadow-sm'
-                          : 'text-muted hover:text-ink'
-                      }`}
-                    >
-                      {t.label[langId]} ({count})
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Compact High-Density Direct Product Table */}
-            <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-              <table className="w-full min-w-[620px] border-collapse text-left text-xs sm:text-sm">
-                <thead>
-                  <tr className="border-b border-border bg-surface2/55 text-[11px] font-bold uppercase tracking-wider text-muted">
-                    <th className="py-2.5 pl-4 pr-3">{isId ? 'Produk' : 'Product'}</th>
-                    <th className="px-3 py-2.5">{isId ? 'Hasil Lapangan' : 'Direct Result'}</th>
-                    <th className="px-3 py-2.5 text-right">{isId ? 'Dampak' : 'Impact'}</th>
-                    <th className="py-2.5 pl-3 pr-4 text-right">3D</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/70">
-                  {filteredRows.map((row) => {
-                    const modMeta = GAME_MODULES[row.moduleId];
-                    return (
-                      <tr
-                        key={row.moduleId}
-                        className={`transition-colors hover:bg-surface2/55 ${
-                          row.isActive ? '' : 'opacity-60'
-                        }`}
-                      >
-                        <td className="py-2.5 pl-4 pr-3">
-                          <div className="flex items-center gap-2.5">
-                            <span className="font-bold text-ink">{row.name}</span>
-                            <span className="text-[11px] font-semibold text-muted">
-                              ·{' '}
-                              {row.isActive
-                                ? isId
-                                  ? 'Aktif'
-                                  : 'Active'
-                                : isId
-                                  ? 'Nonaktif'
-                                  : 'Off'}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 font-medium tabular-nums text-ink">
-                          {row.isActive ? row.fieldCase.afterValue : row.fieldCase.beforeValue}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-extrabold tabular-nums whitespace-nowrap">
-                          <span
-                            className={
-                              row.isActive ? 'text-brand dark:text-lime' : 'text-red-500'
-                            }
-                          >
-                            {row.isActive
-                              ? row.fieldCase.deltaBadge
-                              : isId
-                                ? 'Manual'
-                                : 'Manual'}
-                          </span>
-                        </td>
-                        <td className="py-2.5 pl-3 pr-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              onInspectModuleIn3D(modMeta.id);
-                            }}
-                            aria-label={`${isId ? 'Lihat di 3D' : 'View in 3D'}: ${row.name}`}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface2/60 px-2.5 text-[11px] font-bold text-ink transition-colors hover:border-brand hover:bg-brand hover:text-white whitespace-nowrap"
-                          >
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>3D</span>
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          )}
         </div>
 
-        {/* Modal Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface2/60 px-5 py-3.5 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+        {/* Compact Modal Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border bg-surface2/60 px-4 py-2.5 sm:px-5">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="font-semibold text-muted">
               {isId
                 ? `Estimasi Paket (${activeCount} fitur):`
@@ -1390,7 +1413,7 @@ export function EventWorldReportModal({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-full border border-border bg-surface px-4 text-xs font-bold text-muted transition-colors hover:text-ink whitespace-nowrap"
+              className="h-8 rounded-full border border-border bg-surface px-3.5 text-xs font-bold text-muted transition-colors hover:text-ink whitespace-nowrap"
             >
               {isId ? 'Tutup' : 'Close'}
             </button>
@@ -1400,7 +1423,7 @@ export function EventWorldReportModal({
                 onClose();
                 onLaunchCreateEvent();
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-extrabold text-white shadow-sm transition-opacity hover:opacity-90 whitespace-nowrap"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-brand px-3.5 text-xs font-extrabold text-white shadow-sm transition-opacity hover:opacity-90 whitespace-nowrap"
             >
               <span>{isId ? 'Terapkan ke Event Saya' : 'Apply to My Event'}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

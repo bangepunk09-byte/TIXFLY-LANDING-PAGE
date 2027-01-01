@@ -1,5 +1,5 @@
 import { Armchair, Box, CalendarDays, Clock, Lock, MapPin, ShieldCheck, Ticket, Users } from 'lucide-react';
-import { formatDateRangeLabel } from './DateTimeRangePicker';
+import { formatDateRangeLabel, formatTimeRangeLabel } from './DateTimeRangePicker';
 import { formatIDR, getUnitFeeMeta } from '../data/pricingConfig';
 import type { EmbeddedEventSeatmap } from '../lib/seatmapLocalStore';
 import { getThemeMeta, type SimulatorState } from '../types/simulator';
@@ -17,7 +17,7 @@ export function SimulatorLandingPreview({
   seatmapLayout,
   onInspectSeatmap,
 }: SimulatorLandingPreviewProps) {
-  const theme = getThemeMeta(state.landingTheme);
+  const theme = getThemeMeta(state.landingTheme, state.customAccentColor);
   const slug = state.slug || 'your-event';
   const dateLabel = formatDateRangeLabel(state.eventSchedule.startDate, state.eventSchedule.endDate);
 
@@ -112,11 +112,16 @@ export function SimulatorLandingPreview({
                 </span>
                 <span className="inline-flex items-center gap-1 tabular-nums">
                   <Clock className="h-3 w-3" />
-                  {state.eventSchedule.startTime} – {state.eventSchedule.endTime} {state.eventSchedule.timezone}
+                  {formatTimeRangeLabel(
+                    state.eventSchedule.startTime,
+                    state.eventSchedule.endTime,
+                    state.eventSchedule.timezone,
+                  )}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="h-3 w-3" />
-                  {state.location || 'Venue'}, {state.city || 'City'}
+                  {[state.location, state.city].filter(Boolean).join(', ') ||
+                    (isId ? 'Lokasi & Kota' : 'Venue & City')}
                 </span>
               </div>
             </div>
@@ -127,10 +132,13 @@ export function SimulatorLandingPreview({
         <div className="space-y-5 p-5 sm:p-6">
           {/* Open Gate & Active Feature Chips */}
           <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold">
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface2 px-2.5 py-1 text-ink tabular-nums">
-              <ShieldCheck className="h-3 w-3 text-brand dark:text-lime" />
-              Gate: {state.openGateTime} – {state.closeGateTime} {state.eventSchedule.timezone}
-            </span>
+            {(state.openGateTime || state.closeGateTime) && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface2 px-2.5 py-1 text-ink tabular-nums">
+                <ShieldCheck className="h-3 w-3 text-brand dark:text-lime" />
+                Gate: {state.openGateTime || '--:--'} – {state.closeGateTime || '--:--'}{' '}
+                {state.eventSchedule.timezone}
+              </span>
+            )}
             {activeBadges.map((b) => (
               <span
                 key={b}
@@ -191,7 +199,7 @@ export function SimulatorLandingPreview({
                 {isId ? 'Pilih Tiket' : 'Select Tickets'} ({state.categories.length})
               </p>
               <span className="text-[10px] font-semibold text-muted tabular-nums">
-                Max {state.limitQtyPerTx}/{isId ? 'transaksi' : 'order'}
+                Max {state.limitQtyPerTx || 4}/{isId ? 'transaksi' : 'order'}
               </span>
             </div>
 
@@ -200,9 +208,9 @@ export function SimulatorLandingPreview({
               return (
                 <div
                   key={cat.id}
-                  className="flex flex-col gap-2 rounded-[16px] border border-border bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-[16px] border border-border bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Ticket className="h-3.5 w-3.5 shrink-0" style={{ color: theme.accent }} />
                       <p className="text-sm font-extrabold text-ink">{cat.name || 'Ticket Tier'}</p>
@@ -225,20 +233,22 @@ export function SimulatorLandingPreview({
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-[11px] text-muted line-clamp-1">{cat.description}</p>
+                    {cat.description && (
+                      <p className="mt-1 text-[11px] text-muted line-clamp-1">{cat.description}</p>
+                    )}
                     <p className="mt-1 text-[10px] text-muted tabular-nums">
                       {cat.showQuota ? `${cat.quantity} ${isId ? 'tersisa' : 'left'} · ` : ''}
                       {fee.label} {state.toggles.chargePlatformFeeToCustomer ? (isId ? '(ditanggung pembeli)' : '(buyer pays)') : (isId ? '(termasuk)' : '(included)')}
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end shrink-0">
-                    <p className="text-sm font-extrabold text-ink tabular-nums">
+                  <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+                    <p className="whitespace-nowrap text-sm font-extrabold text-ink tabular-nums">
                       {formatIDR(cat.price)}
                     </p>
                     <span
                       style={{ backgroundColor: theme.accent, color: theme.onAccent }}
-                      className="inline-flex h-7 items-center rounded-full px-3.5 text-[11px] font-extrabold"
+                      className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full px-4 text-[11px] font-extrabold"
                     >
                       {isId ? 'Beli' : 'Select'}
                     </span>

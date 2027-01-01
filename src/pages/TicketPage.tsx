@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import type { PointerEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { motion, useMotionTemplate, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
 import {
   ArrowLeft,
   Calendar,
@@ -46,6 +48,40 @@ export function TicketPage() {
 
   const [activeIndex, setActiveIndex] = useState(initialIdx);
   const activeTicket = tickets[activeIndex] ?? tickets[0];
+  const passRef = useRef<HTMLElement | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+
+  const rawRotateX = useMotionValue(0);
+  const rawRotateY = useMotionValue(0);
+  const foilX = useMotionValue(50);
+  const foilY = useMotionValue(50);
+  const foilOpacity = useMotionValue(0);
+
+  const rotateX = useSpring(rawRotateX, { stiffness: 220, damping: 24, mass: 0.5 });
+  const rotateY = useSpring(rawRotateY, { stiffness: 220, damping: 24, mass: 0.5 });
+  const smoothFoilOpacity = useSpring(foilOpacity, { stiffness: 220, damping: 26 });
+
+  const foilBg = useMotionTemplate`radial-gradient(360px circle at ${foilX}% ${foilY}%, rgba(255,255,255,0.34), rgba(198,255,52,0.22) 25%, rgba(96,67,232,0.22) 52%, rgba(34,211,238,0.16) 74%, transparent 100%)`;
+
+  const handlePassPointerMove = (e: PointerEvent<HTMLElement>) => {
+    if (prefersReducedMotion || e.pointerType === 'touch') return;
+    const node = passRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    rawRotateX.set((0.5 - py) * 5.5);
+    rawRotateY.set((px - 0.5) * 6.5);
+    foilX.set(px * 100);
+    foilY.set(py * 100);
+    foilOpacity.set(1);
+  };
+
+  const handlePassPointerLeave = () => {
+    rawRotateX.set(0);
+    rawRotateY.set(0);
+    foilOpacity.set(0);
+  };
 
   if (!activeTicket) {
     return (
@@ -114,20 +150,44 @@ export function TicketPage() {
                 key={t.id}
                 type="button"
                 onClick={() => setActiveIndex(idx)}
-                className={`h-9 rounded-full px-4 text-xs font-semibold transition-all ${
+                className={`relative h-9 rounded-full px-4 text-xs font-semibold transition-colors ${
                   idx === activeIndex
-                    ? 'bg-brand text-white shadow-xs'
+                    ? 'text-white'
                     : 'border border-border bg-surface text-ink hover:border-brand/40'
                 }`}
               >
-                Pass {idx + 1} · {t.ticketName}
+                {idx === activeIndex && (
+                  <motion.span
+                    layoutId="ticket-pass-switcher-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">Pass {idx + 1} · {t.ticketName}</span>
               </button>
             ))}
           </div>
         )}
 
-        {/* Digital E-Ticket Pass */}
-        <section className="overflow-hidden rounded-[28px] border border-border bg-surface shadow-[0_24px_56px_-22px_rgba(96,67,232,0.28)]">
+        {/* Digital E-Ticket Pass with 3D Tilt & Holographic VIP Foil */}
+        <motion.section
+          ref={passRef}
+          onPointerMove={handlePassPointerMove}
+          onPointerLeave={handlePassPointerLeave}
+          style={
+            prefersReducedMotion
+              ? undefined
+              : { rotateX, rotateY, transformPerspective: 1100 }
+          }
+          className="relative overflow-hidden rounded-[28px] border border-border bg-surface shadow-[0_24px_56px_-22px_rgba(96,67,232,0.28)] will-change-transform print:!transform-none"
+        >
+          {!prefersReducedMotion && (
+            <motion.div
+              aria-hidden="true"
+              style={{ background: foilBg, opacity: smoothFoilOpacity }}
+              className="pointer-events-none absolute inset-0 z-20 rounded-[inherit] mix-blend-soft-light dark:mix-blend-screen print:hidden"
+            />
+          )}
           {/* Header Banner */}
           <div className="relative">
             <EventCover
@@ -273,7 +333,7 @@ export function TicketPage() {
               )}
             </div>
           </div>
-        </section>
+        </motion.section>
 
         {/* Actions */}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3 print:hidden">

@@ -64,7 +64,7 @@ export function PillDropdown({
     };
   }, [open]);
 
-  const sizeClass = size === 'sm' ? 'h-9 px-3.5 text-xs' : 'h-11 px-4 text-sm';
+  const sizeClass = size === 'sm' ? 'h-9 px-3.5 text-sm' : 'h-11 px-4 text-sm';
 
   const triggerBase =
     variant === 'surface'
@@ -98,7 +98,7 @@ export function PillDropdown({
             </span>
           )}
           {prefixLabel && (
-            <span className="text-[11px] font-semibold text-muted shrink-0">
+            <span className="text-xs font-semibold text-muted shrink-0">
               {prefixLabel}
             </span>
           )}
@@ -129,7 +129,7 @@ export function PillDropdown({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className={`absolute top-full z-50 mt-2 max-h-72 min-w-full w-max max-w-[320px] overflow-y-auto rounded-[22px] border border-border bg-surface p-1.5 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.32)] ${
+            className={`absolute top-full z-50 mt-2 max-h-72 min-w-full w-max max-w-[340px] space-y-0.5 overflow-y-auto rounded-[22px] border border-border bg-surface p-1.5 text-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,0.32)] ${
               align === 'right' ? 'right-0' : 'left-0'
             }`}
           >
@@ -143,7 +143,7 @@ export function PillDropdown({
                       onChange(option.value);
                       setOpen(false);
                     }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-full px-4 py-2 text-left text-xs transition-colors duration-150 ${
+                    className={`flex w-full items-center justify-between gap-3 rounded-full px-4 py-2.5 text-left text-sm transition-colors duration-150 ${
                       isSelected
                         ? 'bg-soft-purple font-bold text-brand dark:text-lime'
                         : 'font-medium text-ink hover:bg-surface2 hover:text-brand dark:hover:text-white'
@@ -151,7 +151,7 @@ export function PillDropdown({
                   >
                     <span className="truncate">{option.label}</span>
                     {isSelected && (
-                      <Check className="h-3.5 w-3.5 shrink-0 text-brand dark:text-lime" aria-hidden="true" />
+                      <Check className="h-4 w-4 shrink-0 text-brand dark:text-lime" aria-hidden="true" />
                     )}
                   </button>
                 </li>
@@ -216,7 +216,7 @@ export function PillActionDropdown({
     };
   }, [open]);
 
-  const sizeClass = size === 'sm' ? 'h-9 px-3.5 text-xs' : 'h-11 px-4 text-sm';
+  const sizeClass = size === 'sm' ? 'h-9 px-3.5 text-sm' : 'h-11 px-4 text-sm';
   const triggerBase =
     variant === 'surface'
       ? 'bg-surface border border-border text-ink hover:border-brand/50'
@@ -268,7 +268,7 @@ export function PillActionDropdown({
                 <div key={item.id}>
                   {showSection && (
                     <p
-                      className={`px-3.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-muted ${
+                      className={`px-3.5 pb-1 text-[11px] font-extrabold uppercase tracking-wider text-muted ${
                         idx > 0 ? 'mt-1.5 border-t border-border pt-2' : 'pt-1'
                       }`}
                     >
@@ -283,7 +283,7 @@ export function PillActionDropdown({
                       setOpen(false);
                       item.onSelect();
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-full px-3.5 py-2 text-left text-xs font-semibold text-ink transition-colors duration-150 hover:bg-surface2 hover:text-brand disabled:opacity-45 dark:hover:text-lime"
+                    className="flex w-full items-center gap-2.5 rounded-full px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors duration-150 hover:bg-surface2 hover:text-brand disabled:opacity-45 dark:hover:text-lime"
                   >
                     {item.icon && <span className="shrink-0 text-muted">{item.icon}</span>}
                     <span className="truncate">{item.label}</span>

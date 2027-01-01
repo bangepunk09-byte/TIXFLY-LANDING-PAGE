@@ -6,7 +6,6 @@ import {
   Copy,
   CreditCard,
   Landmark,
-  Loader2,
   QrCode,
   ShieldAlert,
   Smartphone,
@@ -15,6 +14,8 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { HoldToConfirmButton } from '../components/HoldToConfirmButton';
+import { triggerTixFlyConfetti } from '../lib/confetti';
 import { formatIDR } from '../data/pricingConfig';
 import {
   getOrderById,
@@ -122,6 +123,7 @@ export function PaymentPage() {
       const result = markOrderPaid(order.id);
       setProcessing(false);
       if (result) {
+        triggerTixFlyConfetti({ originY: 0.45, count: 80 });
         toast.success('Payment confirmed! Your QR e-tickets are ready.');
         navigate(`/ticket/${result.order.id}`);
       } else {
@@ -344,24 +346,18 @@ export function PaymentPage() {
               </div>
 
               <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-                <button
-                  type="button"
-                  disabled={processing}
-                  onClick={handleSimulateSuccess}
-                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white shadow-[0_10px_24px_-10px_rgba(96,67,232,0.7)] transition-all hover:bg-brand-hover disabled:opacity-70"
-                >
-                  {processing ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Verifying Payment...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-4 w-4" />
-                      <span>Confirm Payment (Simulate)</span>
-                    </>
-                  )}
-                </button>
+                <HoldToConfirmButton
+                  label="Confirm Payment (Simulate)"
+                  loadingLabel="Verifying Payment..."
+                  holdHint="Hold to confirm payment"
+                  loading={processing}
+                  onConfirm={handleSimulateSuccess}
+                  variant="brand"
+                  size="lg"
+                  fullWidth
+                  className="flex-1"
+                  icon={<CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                />
 
                 <button
                   type="button"

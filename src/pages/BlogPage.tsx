@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Calendar, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { CmsBlogArticle, CmsBlogCategory } from '../data/cms';
+import { ScrollReveal } from '../components/ScrollReveal';
 import { SmoothImage } from '../components/SmoothImage';
 import { useCmsData } from '../hooks/useCmsData';
 import { useLanguage } from '../lib/i18n';
@@ -121,67 +123,76 @@ export function BlogPage() {
           </div>
 
           <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border bg-surface2/80 p-1">
-            {BLOG_CATEGORIES.map((category) => (
-              <button
-                key={category}
-                type="button"
-                onClick={() => setSelectedCategory(category)}
-                className={`h-9 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
-                  selectedCategory === category
-                    ? 'bg-brand text-white shadow-xs'
-                    : 'text-ink/80 hover:text-brand'
-                }`}
-              >
-                {category}
-              </button>
-            ))}
+            {BLOG_CATEGORIES.map((category) => {
+              const active = selectedCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setSelectedCategory(category)}
+                  className={`relative h-9 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 ${
+                    active ? 'text-white' : 'text-ink/80 hover:text-brand'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="blog-category-tab-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{category}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredArticles.map((article) => (
-            <article
-              key={article.id}
-              onClick={() => {
-                setActiveArticle(article);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="tixfly-card group flex h-full cursor-pointer flex-col overflow-hidden"
-            >
-              <div className="relative aspect-[16/10] overflow-hidden bg-surface2">
-                <SmoothImage
-                  src={article.image}
-                  alt={article.imageAlt}
-                  referrerPolicy="no-referrer"
-                  wrapperClassName="h-full w-full"
-                  className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-                />
-              </div>
-
-              <div className="flex flex-1 flex-col p-5">
-                <div className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <span className="font-bold text-brand dark:text-lime">{article.category}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{article.date}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{article.readTime}</span>
+          {filteredArticles.map((article, idx) => (
+            <ScrollReveal key={article.id} delay={Math.min((idx % 6) * 0.05, 0.25)} className="h-full">
+              <article
+                onClick={() => {
+                  setActiveArticle(article);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="tixfly-card group flex h-full cursor-pointer flex-col overflow-hidden"
+              >
+                <div className="relative aspect-[16/10] overflow-hidden bg-surface2">
+                  <SmoothImage
+                    src={article.image}
+                    alt={article.imageAlt}
+                    referrerPolicy="no-referrer"
+                    wrapperClassName="h-full w-full"
+                    className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                  />
                 </div>
 
-                <h2 className="mt-2.5 text-lg font-bold leading-snug tracking-tight text-ink transition-colors group-hover:text-brand line-clamp-2">
-                  {article.title}
-                </h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted line-clamp-3">
-                  {article.excerpt}
-                </p>
+                <div className="flex flex-1 flex-col p-5">
+                  <div className="flex items-center gap-2 text-xs font-medium text-muted">
+                    <span className="font-bold text-brand dark:text-lime">{article.category}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">{article.date}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{article.readTime}</span>
+                  </div>
 
-                <div className="mt-auto pt-5">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand dark:text-white transition-transform group-hover:translate-x-0.5">
-                    <span>{isId ? 'Baca Artikel' : 'Read Article'}</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
+                  <h2 className="mt-2.5 text-lg font-bold leading-snug tracking-tight text-ink transition-colors group-hover:text-brand line-clamp-2">
+                    {article.title}
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-muted line-clamp-3">
+                    {article.excerpt}
+                  </p>
+
+                  <div className="mt-auto pt-5">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand dark:text-white transition-transform group-hover:translate-x-0.5">
+                      <span>{isId ? 'Baca Artikel' : 'Read Article'}</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </article>
+              </article>
+            </ScrollReveal>
           ))}
         </div>
       </div>

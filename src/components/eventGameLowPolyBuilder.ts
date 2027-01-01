@@ -10,6 +10,7 @@ import {
 } from '../data/eventGameConfig';
 import {
   addLegoBrick,
+  buildFloatingIslandUnderbelly,
   buildLegoCloud,
   buildLegoFoodTruck,
   buildLegoGlampingTent,
@@ -21,12 +22,18 @@ import {
   buildLegoPlotMarker,
   buildLegoSponsorBooth,
   buildLegoTowerCrane,
+  buildVoxelRockCrag,
+  buildVoxelSeaIslet,
   createMinifigFaceTexture,
   createResourceTracker,
+  createVolumetricDustMotes,
+  createVolumetricSunShafts,
   LegoMaterialBank,
   ObstacleRegistry,
   StudBatcher,
   TIX_LEGO,
+  type VolumetricDustHandle,
+  type VolumetricLightShaftHandle,
 } from './legoBrickPrimitives';
 import {
   buildEventCenterpiece,
@@ -34,6 +41,10 @@ import {
   type CenterpieceBeamFixture,
 } from './legoEventCenterpieces';
 import { addSixPurpleFnbTenants, populateVenueSurroundings } from './legoVenueSurroundings';
+import {
+  buildStageLeaderboardScreens,
+  type StageLeaderboardScreensHandle,
+} from './stageLeaderboardScreens';
 
 export interface NightPointLightHandle {
   light: THREE.PointLight;
@@ -70,6 +81,9 @@ export interface AnimatedWorldHandles {
   nightGlows: NightGlowHandle[];
   starField: THREE.Points | null;
   sunsetSun: THREE.Group | null;
+  volumetricShafts: VolumetricLightShaftHandle[];
+  volumetricDust: VolumetricDustHandle;
+  leaderboardScreens: StageLeaderboardScreensHandle;
   disposables: {
     geometries: THREE.BufferGeometry[];
     materials: THREE.Material[];
@@ -315,36 +329,24 @@ export function buildLowPolyBiomeWorld(
     });
 
   // =========================================================================
-  // 1. STUDDED LEGO BASEPLATE + TIXFLY BRANDED BORDER + TILED PATHWAYS
+  // 1. FLOATING VOXEL ISLAND BASEPLATE + TURQUOISE SEA + TERRACOTTA CLIFFS
   // =========================================================================
   const horizonColor =
-    biomeId === 'beach'
-      ? TIX_LEGO.WATER_TURQUOISE
-      : biomeId === 'indoor'
-        ? TIX_LEGO.DEEP
-        : biomeId === 'stadium'
-          ? TIX_LEGO.DARK_GRAY
-          : biomeId === 'mountain'
-            ? TIX_LEGO.ROCK_GRAY
-            : TIX_LEGO.GRASS_DARK;
-
-  const horizonSurface =
-    biomeId === 'beach'
-      ? 'water'
-      : biomeId === 'indoor'
-        ? 'tile'
-        : biomeId === 'stadium' || biomeId === 'mountain'
-          ? 'rock'
-          : 'grass';
+    biomeId === 'indoor'
+      ? 0x1a7e9e
+      : biomeId === 'beach'
+        ? TIX_LEGO.WATER_TURQUOISE
+        : 0x1896b8;
 
   const horizonPlate = new THREE.Mesh(
-    tracker.trackGeo(new THREE.CylinderGeometry(112, 115, 1.4, 36)),
+    tracker.trackGeo(new THREE.CylinderGeometry(142, 146, 1.4, 40)),
     mats.plastic(horizonColor, {
-      surface: horizonSurface,
-      uvRepeat: [24, 24],
+      surface: 'water',
+      roughness: 0.22,
+      uvRepeat: [34, 34],
     }),
   );
-  horizonPlate.position.y = -1.56;
+  horizonPlate.position.y = -2.22;
   horizonPlate.receiveShadow = true;
   worldGroup.add(horizonPlate);
 
@@ -352,8 +354,21 @@ export function buildLowPolyBiomeWorld(
   const plateW = biomeId === 'indoor' ? 52.0 : 50.0;
   const plateD = biomeId === 'indoor' ? 44.0 : 42.0;
 
-  addLegoBrick(worldGroup, tracker, mats, 0, -0.85, 0, plateW + 1.4, 0.85, plateD + 1.4, TIX_LEGO.DEEP, {
+  // Dramatic Stepped Earthy-Brown & Terracotta Floating Island Underbelly strictly BELOW purple rim (ZERO Z-fighting!)
+  buildFloatingIslandUnderbelly(
+    worldGroup,
+    tracker,
+    mats,
+    plateW / 2 + 0.72,
+    plateD / 2 + 0.72,
+    -0.04,
+    -1.52,
+    biomeId.charCodeAt(0) * 19 + 41,
+  );
+
+  addLegoBrick(worldGroup, tracker, mats, 0, -0.85, 0, plateW + 1.4, 0.85, plateD + 1.4, TIX_LEGO.TERRACOTTA_DARK, {
     castShadow: false,
+    surface: 'rock',
   });
   addLegoBrick(worldGroup, tracker, mats, 0, 0.0, 0, plateW + 0.75, 0.14, plateD + 0.75, TIX_LEGO.PURPLE, {
     castShadow: false,
@@ -464,6 +479,19 @@ export function buildLowPolyBiomeWorld(
     obstacles.addCircle(circ.cx, circ.cz, circ.r);
   }
 
+  // Twin flanking 3D LED Leaderboard Screens (Left: Top Spender POSFly, Right: Top Gamification Points)
+  const leaderboardScreens = buildStageLeaderboardScreens(
+    tracker,
+    mats,
+    STAGE_Z,
+    maxAnisotropy,
+    (x, z) => groundHeightAt(biomeId, x, z),
+  );
+  worldGroup.add(leaderboardScreens.group);
+  for (const box of leaderboardScreens.obstacleBoxes) {
+    obstacles.addBox(box.cx, box.cz, box.w, box.d, box.pad ?? 0.25);
+  }
+
   // Night PointLights (smoothly ramped up in Night Mode for rich Istora color wash & warm lamps!)
   const nightPointLights: NightPointLightHandle[] = [];
   builtCenterpiece.nightPointAnchors.forEach((a, idx) => {
@@ -536,27 +564,31 @@ export function buildLowPolyBiomeWorld(
     );
     waterMesh = new THREE.Mesh(wGeo, waterMat);
     if (biomeId === 'beach') {
-      waterMesh.position.set(0, -0.05, 16);
+      // Positioned cleanly above horizonPlate (-1.52) with zero overlap against the island plinth!
+      waterMesh.position.set(0, -1.44, 16);
       obstacles.addBox(0, 22.8, 60, 9.6, 0.25);
-      // Studded LEGO Ocean Grid
-      for (let ox = -32; ox <= 32; ox += 2.2) {
-        for (let oz = 20.5; oz <= 33; oz += 2.2) {
-          studs.add(ox, -0.06, oz, TIX_LEGO.WATER_TURQUOISE, 1.35);
-        }
-      }
     } else if (biomeId === 'forest') {
-      // Crisp LEGO stream pool slightly above baseplate slab (y = 0.46) with perimeter bank trim -> zero z-fighting!
-      addLegoBrick(worldGroup, tracker, mats, 19.4, 0.42, 16.0, 10.0, 0.08, 9.4, TIX_LEGO.ROCK_GRAY, {
+      // Recessed warm earthy stone stream bed (top 0.46) well below animated water waves (y = 0.54) -> zero Z-fighting!
+      addLegoBrick(worldGroup, tracker, mats, 19.4, 0.425, 16.0, 9.8, 0.035, 9.2, TIX_LEGO.TERRACOTTA_DARK, {
         castShadow: false,
       });
-      waterMesh.position.set(19.4, 0.505, 16.0);
-      obstacles.addBox(19.4, 16.0, 10.1, 9.5, 0.25);
+      // Non-overlapping 4-sided stone embankment curbs framing the pool
+      addLegoBrick(worldGroup, tracker, mats, 19.4, 0.425, 11.2, 10.2, 0.16, 0.4, TIX_LEGO.BARK_RICH, { castShadow: false });
+      addLegoBrick(worldGroup, tracker, mats, 19.4, 0.425, 20.8, 10.2, 0.16, 0.4, TIX_LEGO.BARK_RICH, { castShadow: false });
+      addLegoBrick(worldGroup, tracker, mats, 14.5, 0.425, 16.0, 0.4, 0.16, 9.16, TIX_LEGO.WOOD_WARM, { castShadow: false });
+      addLegoBrick(worldGroup, tracker, mats, 24.3, 0.425, 16.0, 0.4, 0.16, 9.16, TIX_LEGO.WOOD_WARM, { castShadow: false });
+      waterMesh.position.set(19.4, 0.545, 16.0);
+      obstacles.addBox(19.4, 16.0, 10.2, 9.6, 0.25);
     } else {
-      addLegoBrick(worldGroup, tracker, mats, -20.5, 0.42, 16.6, 9.0, 0.08, 8.2, TIX_LEGO.ROCK_GRAY, {
+      addLegoBrick(worldGroup, tracker, mats, -20.5, 0.425, 16.6, 8.8, 0.035, 8.0, TIX_LEGO.TERRACOTTA_DARK, {
         castShadow: false,
       });
-      waterMesh.position.set(-20.5, 0.505, 16.6);
-      obstacles.addBox(-20.5, 16.6, 9.1, 8.3, 0.25);
+      addLegoBrick(worldGroup, tracker, mats, -20.5, 0.425, 12.4, 9.2, 0.16, 0.4, TIX_LEGO.BARK_RICH, { castShadow: false });
+      addLegoBrick(worldGroup, tracker, mats, -20.5, 0.425, 20.8, 9.2, 0.16, 0.4, TIX_LEGO.BARK_RICH, { castShadow: false });
+      addLegoBrick(worldGroup, tracker, mats, -24.9, 0.425, 16.6, 0.4, 0.16, 7.96, TIX_LEGO.WOOD_WARM, { castShadow: false });
+      addLegoBrick(worldGroup, tracker, mats, -16.1, 0.425, 16.6, 0.4, 0.16, 7.96, TIX_LEGO.WOOD_WARM, { castShadow: false });
+      waterMesh.position.set(-20.5, 0.545, 16.6);
+      obstacles.addBox(-20.5, 16.6, 9.2, 8.4, 0.25);
     }
     waterMesh.receiveShadow = true;
     worldGroup.add(waterMesh);
@@ -564,36 +596,35 @@ export function buildLowPolyBiomeWorld(
 
   // ---- BIOME 1: PINE FOREST & GLAMPING ----
   if (biomeId === 'forest') {
-    // Stepped LEGO Perimeter Hill Terraces framing the expanded clearing
+    // Stepped Perimeter Hill Terraces seated cleanly OUTSIDE the island cliffs (zero rim clipping!)
     const hillCoords: Array<[number, number, number, number, number]> = [
-      [-27.8, -11.5, 6.8, 2.4, 12.5],
-      [-27.8, 13.0, 6.4, 1.9, 10.5],
-      [27.8, -11.5, 6.8, 2.5, 12.5],
-      [27.8, 13.0, 6.4, 1.8, 10.5],
-      [-14, -24.8, 17, 2.6, 6.4],
-      [14, -24.8, 17, 2.9, 6.4],
+      [-32.4, -11.5, 6.8, 3.6, 12.5],
+      [-32.4, 13.0, 6.4, 3.1, 10.5],
+      [32.4, -11.5, 6.8, 3.7, 12.5],
+      [32.4, 13.0, 6.4, 3.0, 10.5],
+      [-14, -29.2, 16.2, 3.8, 6.4],
+      [14, -29.2, 16.2, 4.1, 6.4],
     ];
     for (const [hx, hz, hw, hh, hd] of hillCoords) {
-      addLegoBrick(worldGroup, tracker, mats, hx, -0.4, hz, hw, hh, hd, TIX_LEGO.WOOD_WARM);
-      addLegoBrick(worldGroup, tracker, mats, hx, -0.4 + hh, hz, hw + 0.3, 0.38, hd + 0.3, TIX_LEGO.GRASS_BRIGHT, {
-        studs,
-        studPitch: 1.35,
+      addLegoBrick(worldGroup, tracker, mats, hx, -1.58, hz, hw, hh, hd, TIX_LEGO.WOOD_WARM, { surface: 'rock' });
+      addLegoBrick(worldGroup, tracker, mats, hx, -1.58 + hh, hz, hw + 0.3, 0.38, hd + 0.3, TIX_LEGO.GRASS_BRIGHT, {
+        surface: 'grass',
       });
       obstacles.addBox(hx, hz, hw + 0.4, hd + 0.4, 0.25);
     }
 
-    // Iconic Stepped Wooden LEGO Bridge over the forest stream
+    // Iconic Stepped Wooden Bridge over the forest stream (cleanly clears water & bank!)
     const bridge = new THREE.Group();
     const bridgeSteps = 7;
     for (let s = 0; s < bridgeSteps; s++) {
       const bz = -2.1 + s * 0.7;
       const archY = Math.sin((s / (bridgeSteps - 1)) * Math.PI) * 0.45;
-      addLegoBrick(bridge, tracker, mats, 0, archY, bz, 2.5, 0.22, 0.66, TIX_LEGO.WOOD_LIGHT);
+      addLegoBrick(bridge, tracker, mats, 0, archY, bz, 2.5, 0.22, 0.64, TIX_LEGO.WOOD_LIGHT);
     }
     [-1.15, 1.15].forEach((rx) => {
       addLegoBrick(bridge, tracker, mats, rx, 0, -1.9, 0.24, 0.95, 0.24, TIX_LEGO.WOOD_WARM);
       addLegoBrick(bridge, tracker, mats, rx, 0, 1.9, 0.24, 0.95, 0.24, TIX_LEGO.WOOD_WARM);
-      addLegoBrick(bridge, tracker, mats, rx, 0.82, 0, 0.18, 0.16, 4.1, TIX_LEGO.WOOD_WARM);
+      addLegoBrick(bridge, tracker, mats, rx, 0.95, 0, 0.18, 0.16, 4.1, TIX_LEGO.WOOD_WARM);
     });
     const explorer = buildLegoMinifig(
       tracker,
@@ -605,10 +636,10 @@ export function buildLowPolyBiomeWorld(
       TIX_LEGO.OBSIDIAN,
       true,
     );
-    explorer.group.position.set(0.15, 0.66, 0.15);
+    explorer.group.position.set(0.15, 0.68, 0.15);
     explorer.group.rotation.y = -0.6;
     bridge.add(explorer.group);
-    bridge.position.set(17.2, 0.35, 15.2);
+    bridge.position.set(17.2, 0.56, 15.2);
     bridge.rotation.y = -0.55;
     worldGroup.add(bridge);
     obstacles.addCircle(17.2, 15.2, 2.55);
@@ -671,37 +702,55 @@ export function buildLowPolyBiomeWorld(
     sunDisc.position.set(18, 19.5, -34);
     worldGroup.add(sunDisc);
 
-    // Stepped Brick Snow-Capped LEGO Mountain Peaks!
+    // Stepped Earthy-Brown Voxel Mountain Peaks strictly clear of the island cliff perimeter!
     const peakData: Array<[number, number, number, number]> = [
-      [-24, -27, 6, 2.0],
-      [-9, -29, 8, 2.2],
-      [8, -28, 7, 2.1],
-      [24, -25, 6, 1.9],
-      [-28, -10, 5, 1.8],
-      [28, -8, 5, 1.8],
+      [-24.8, -30.0, 6, 2.0],
+      [-8.8, -31.0, 8, 2.2],
+      [8.6, -30.0, 7, 2.1],
+      [25.2, -29.0, 6, 1.9],
+      [-33.6, -9.8, 5, 1.8],
+      [33.6, -8.2, 5, 1.8],
+    ];
+    const mountainBrownStrata = [
+      TIX_LEGO.BARK_RICH,
+      TIX_LEGO.TERRACOTTA_DARK,
+      TIX_LEGO.WOOD_WARM,
+      TIX_LEGO.TERRACOTTA,
+      TIX_LEGO.WOOD_LIGHT,
+      TIX_LEGO.SAND_TAN,
     ];
     for (const [px, pz, layers, baseScale] of peakData) {
       const mtn = new THREE.Group();
+      // Solid earthy base anchored cleanly into the ocean floor (-1.58 .. 0.0)
+      const baseW = 5.8 * baseScale;
+      const baseD = 5.2 * baseScale;
+      addLegoBrick(mtn, tracker, mats, 0, -1.58, 0, baseW, 1.58, baseD, TIX_LEGO.BARK_RICH, {
+        surface: 'rock',
+      });
       for (let l = 0; l < layers; l++) {
-        const shrink = 1 - l / (layers + 0.4);
+        const shrink = 1 - (l + 0.35) / (layers + 0.6);
         const w = 5.6 * baseScale * shrink;
         const d = 5.0 * baseScale * shrink;
-        const col = l >= layers - 2 ? TIX_LEGO.SNOW_WHITE : l % 2 === 0 ? TIX_LEGO.ROCK_GRAY : TIX_LEGO.MID_GRAY;
-        addLegoBrick(mtn, tracker, mats, 0, l * 1.45, 0, w, 1.45, d, col);
+        const strataIdx = Math.min(
+          mountainBrownStrata.length - 1,
+          Math.floor((l / Math.max(1, layers - 1)) * (mountainBrownStrata.length - 1)),
+        );
+        const col = l === layers - 1 ? TIX_LEGO.SAND_TAN : mountainBrownStrata[strataIdx];
+        addLegoBrick(mtn, tracker, mats, 0, l * 1.45, 0, w, 1.45, d, col, { surface: 'rock' });
       }
-      mtn.position.set(px, -0.3, pz);
+      mtn.position.set(px, 0, pz);
       worldGroup.add(mtn);
     }
 
-    // Iconic LEGO Alpine Basecamp Lodge
+    // Iconic Alpine Basecamp Lodge
     const lodge = new THREE.Group();
     addLegoBrick(lodge, tracker, mats, 0, 0, 0, 5.2, 0.32, 4.2, TIX_LEGO.DARK_GRAY);
     addLegoBrick(lodge, tracker, mats, 0, 0.32, 0, 4.6, 0.65, 3.6, TIX_LEGO.WOOD_WARM);
     addLegoBrick(lodge, tracker, mats, 0, 0.97, 0, 4.6, 0.72, 3.6, TIX_LEGO.WHITE);
     addLegoBrick(lodge, tracker, mats, 0, 1.69, 0, 4.6, 0.55, 3.6, TIX_LEGO.PURPLE);
-    addLegoBrick(lodge, tracker, mats, 0, 0.32, 1.84, 1.05, 1.45, 0.14, TIX_LEGO.LIME);
+    addLegoBrick(lodge, tracker, mats, 0, 0.32, 1.88, 1.05, 1.45, 0.12, TIX_LEGO.LIME);
     [-1.4, 1.4].forEach((wx) => {
-      addLegoBrick(lodge, tracker, mats, wx, 0.98, 1.84, 0.92, 0.85, 0.14, TIX_LEGO.SUN_GOLD, {
+      addLegoBrick(lodge, tracker, mats, wx, 0.98, 1.88, 0.92, 0.85, 0.12, TIX_LEGO.SUN_GOLD, {
         emissive: TIX_LEGO.SUN_GOLD,
         emissiveIntensity: 0.6,
       });
@@ -730,8 +779,8 @@ export function buildLowPolyBiomeWorld(
     const gantry = new THREE.Group();
     addLegoBrick(gantry, tracker, mats, -2.6, 0, 0, 0.55, 3.4, 0.55, TIX_LEGO.PURPLE);
     addLegoBrick(gantry, tracker, mats, 2.6, 0, 0, 0.55, 3.4, 0.55, TIX_LEGO.PURPLE);
-    addLegoBrick(gantry, tracker, mats, 0, 3.2, 0, 6.2, 0.72, 0.65, TIX_LEGO.DEEP);
-    addLegoBrick(gantry, tracker, mats, 0, 3.45, 0.35, 5.4, 0.25, 0.1, TIX_LEGO.LIME, {
+    addLegoBrick(gantry, tracker, mats, 0, 3.4, 0, 6.2, 0.72, 0.65, TIX_LEGO.DEEP);
+    addLegoBrick(gantry, tracker, mats, 0, 3.64, 0.39, 5.4, 0.25, 0.1, TIX_LEGO.LIME, {
       emissive: TIX_LEGO.LIME,
       emissiveIntensity: 0.5,
     });
@@ -740,14 +789,14 @@ export function buildLowPolyBiomeWorld(
     worldGroup.add(gantry);
     obstacles.addCircle(-21.0, -12.5, 2.9);
 
-    // Wooden LEGO Stream Bridge front-left
+    // Wooden Stream Bridge front-left cleanly above water & stream bank
     const bridge = new THREE.Group();
     for (let s = 0; s < 6; s++) {
       const bz = -1.75 + s * 0.7;
       const archY = Math.sin((s / 5) * Math.PI) * 0.38;
-      addLegoBrick(bridge, tracker, mats, 0, archY, bz, 2.4, 0.22, 0.65, TIX_LEGO.WOOD_LIGHT);
+      addLegoBrick(bridge, tracker, mats, 0, archY, bz, 2.4, 0.22, 0.64, TIX_LEGO.WOOD_LIGHT);
     }
-    bridge.position.set(-19.6, 0.35, 16.2);
+    bridge.position.set(-19.6, 0.56, 16.2);
     bridge.rotation.y = 0.48;
     worldGroup.add(bridge);
     obstacles.addCircle(-19.6, 16.2, 2.4);
@@ -755,19 +804,19 @@ export function buildLowPolyBiomeWorld(
 
   // ---- BIOME 3: TROPICAL SUNSET BEACH ----
   if (biomeId === 'beach') {
-    // Wooden LEGO Boardwalk Pier extending into the turquoise sea!
+    // Wooden Boardwalk Pier extending cleanly into the turquoise sea (pilings reach seabed!)
     const pier = new THREE.Group();
     for (let p = 0; p < 7; p++) {
       addLegoBrick(pier, tracker, mats, 0, 0.42, p * 1.15, 3.4, 0.22, 0.98, TIX_LEGO.WOOD_LIGHT);
       if (p % 2 === 0) {
-        addLegoBrick(pier, tracker, mats, -1.5, -0.5, p * 1.15, 0.34, 1.35, 0.34, TIX_LEGO.WOOD_WARM);
-        addLegoBrick(pier, tracker, mats, 1.5, -0.5, p * 1.15, 0.34, 1.35, 0.34, TIX_LEGO.WOOD_WARM);
+        addLegoBrick(pier, tracker, mats, -1.5, -1.65, p * 1.15, 0.34, 2.07, 0.34, TIX_LEGO.WOOD_WARM);
+        addLegoBrick(pier, tracker, mats, 1.5, -1.65, p * 1.15, 0.34, 2.07, 0.34, TIX_LEGO.WOOD_WARM);
       }
     }
     const pierLamp = buildLegoLampPost(tracker, mats, 2.6);
     pierLamp.position.set(1.35, 0.64, 6.8);
     pier.add(pierLamp);
-    pier.position.set(13.8, 0, 18.8);
+    pier.position.set(13.8, 0, 21.8);
     worldGroup.add(pier);
 
     // TixFly Purple & Electric Lime Striped Beach Cabanas + Sun Loungers
@@ -847,7 +896,7 @@ export function buildLowPolyBiomeWorld(
     addLegoBrick(boat, tracker, mats, 0, 0.65, 0, 0.16, 3.4, 0.16, TIX_LEGO.WHITE);
     addLegoBrick(boat, tracker, mats, 0, 1.25, 0.55, 0.12, 2.5, 1.55, TIX_LEGO.LIME);
     addLegoBrick(boat, tracker, mats, 0, 3.85, -0.35, 0.1, 0.42, 0.8, TIX_LEGO.PURPLE);
-    boat.position.set(-14.5, -0.05, 24.5);
+    boat.position.set(-14.5, -1.44, 27.5);
     boat.rotation.y = 0.62;
     worldGroup.add(boat);
     wildlife.push({ group: boat, phase: 0.4 });
@@ -900,10 +949,10 @@ export function buildLowPolyBiomeWorld(
       }
     });
 
-    // Iconic TixFly LEGO Tower Crane on far SE corner
+    // Iconic TixFly LEGO Tower Crane on far SE corner (cleanly seated inside baseplate, clear of bleachers)
     const { group: craneGroup, jibGroup } = buildLegoTowerCrane(tracker, mats);
-    craneGroup.position.set(22.8, 0.42, 16.4);
-    craneGroup.rotation.y = -2.25;
+    craneGroup.position.set(22.0, 0.42, 16.8);
+    craneGroup.rotation.y = -2.35;
     worldGroup.add(craneGroup);
     craneJibs.push(jibGroup);
 
@@ -942,7 +991,7 @@ export function buildLowPolyBiomeWorld(
     worldGroup.add(truck1, truck2);
     obstacles.addCircle(-21.2, 14.5, 2.85);
     obstacles.addCircle(21.2, -11.8, 2.85);
-    obstacles.addCircle(22.8, 16.4, 2.8);
+    obstacles.addCircle(22.0, 16.8, 2.85);
   }
 
   // ---- BIOME 5: CONVENTION & EXPO HALL (ICE BSD — open-top unobstructed view) ----
@@ -1077,8 +1126,9 @@ export function buildLowPolyBiomeWorld(
       const tx = Math.cos(ang) * dist;
       const tz = Math.sin(ang) * dist;
 
-      // Clear center stage, front gate entrance, West/East side gate approaches, water, plots & ALL registered props!
+      // Clear center stage, front gate entrance, handover booth frontage, West/East side gate approaches, water, plots & ALL registered props!
       if (tz > 14.5 && Math.abs(tx) < 7.5) continue;
+      if (tx > 4.5 && tx < 14.5 && tz > 12.0 && tz < 25.0) continue;
       if (Math.abs(tz - 3.2) < 4.4 && Math.abs(tx) > 14.8 && Math.abs(tx) < 28.0) continue;
       if (Math.abs(tx) < 9.5 && tz < -9.5 && tz > -20.5) continue;
       if (isNearPlot(tx, tz, 1.65)) continue;
@@ -1124,7 +1174,7 @@ export function buildLowPolyBiomeWorld(
     const flowerColors = [TIX_LEGO.LIME, TIX_LEGO.PURPLE_BRIGHT, TIX_LEGO.SUN_GOLD, TIX_LEGO.CORAL_RED, TIX_LEGO.WHITE];
     const bushCount = 115;
     const bushGeo = tracker.trackGeo(new THREE.BoxGeometry(0.58, 0.38, 0.58));
-    const flowerGeo = tracker.trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.18, 6));
+    const flowerGeo = tracker.trackGeo(new THREE.BoxGeometry(0.24, 0.18, 0.24));
     const bushMat = mats.plastic(TIX_LEGO.GRASS_BRIGHT);
     const flowerMat = mats.plastic(0xffffff);
     const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
@@ -1167,22 +1217,128 @@ export function buildLowPolyBiomeWorld(
     flowerInst.instanceMatrix.needsUpdate = true;
     if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
     worldGroup.add(bushInst, flowerInst);
+
+    // Sculpted Sandstone/Terracotta Voxel Rock Crags framing the outer island cliffs (zero clipping!)
+    const cragCandidates: Array<[number, number, number]> = [
+      [-23.2, -18.5, 1.15],
+      [23.2, -18.5, 1.12],
+      [-23.6, -9.8, 0.96],
+      [23.6, -9.8, 0.98],
+      [-23.8, 17.8, 1.04],
+      [23.8, 17.8, 0.94],
+      [-15.2, -19.2, 1.05],
+      [15.2, -19.2, 1.02],
+      [-14.2, 19.2, 0.86],
+      [14.2, 19.2, 0.88],
+    ];
+    for (let ci = 0; ci < cragCandidates.length; ci++) {
+      const [cx, cz, sc] = cragCandidates[ci];
+      if (isNearPlot(cx, cz, 1.6) || obstacles.isBlocked(cx, cz, 2.0)) continue;
+      if (biomeId === 'forest' && cx > 13.8 && cz > 10.8) continue;
+      if (biomeId === 'mountain' && cx < -15.6 && cz > 11.8) continue;
+      const gy = groundHeightAt(biomeId, cx, cz);
+      const crag = buildVoxelRockCrag(tracker, mats, sc, ci * 13 + 7);
+      crag.position.set(cx, gy, cz);
+      crag.rotation.y = (ci % 4) * (Math.PI / 2) + 0.25;
+      worldGroup.add(crag);
+      obstacles.addCircle(cx, cz, 1.6 * sc);
+    }
+
+    // 180 Dense Micro-Voxel Sunlit Grass Tufts, Moss Blocks & Sandstone Pebbles!
+    const tuftCount = 180;
+    const tuftGeo = tracker.trackGeo(new THREE.BoxGeometry(0.36, 0.24, 0.36));
+    const tuftMat = mats.plastic(0xffffff, { surface: 'grass' });
+    const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
+    tuftInst.receiveShadow = true;
+    const tuftPalette = [
+      TIX_LEGO.LEAF_SUNLIT,
+      TIX_LEGO.LEAF_MID,
+      TIX_LEGO.SANDSTONE_GOLD,
+      TIX_LEGO.TERRACOTTA,
+      TIX_LEGO.LIME_MID,
+    ];
+    let placedTufts = 0;
+    for (let i = 0; i < 820 && placedTufts < tuftCount; i++) {
+      const tx = (rand() - 0.5) * 47.5;
+      const tz = (rand() - 0.5) * 39.5;
+      if (Math.abs(tx) < 3.0 && tz > -3.5 && tz < 19.6) continue;
+      if (Math.abs(tz - 3.2) < 2.25 && Math.abs(tx) < 24.8) continue;
+      if (Math.abs(tx) < 8.8 && tz < -9.2 && tz > -20.0) continue;
+      if (isNearPlot(tx, tz, 1.05)) continue;
+      if (obstacles.isBlocked(tx, tz, 0.95)) continue;
+      if (biomeId === 'forest' && tx > 13.8 && tz > 10.8) continue;
+      if (biomeId === 'mountain' && tx < -15.8 && tz > 11.8) continue;
+      if (biomeId === 'beach' && tz > 18.2) continue;
+
+      const gy = groundHeightAt(biomeId, tx, tz);
+      const sxy = 0.65 + rand() * 0.9;
+      const sy = 0.55 + rand() * 1.15;
+      dummy.position.set(tx, gy + 0.12 * sy, tz);
+      dummy.rotation.set(0, Math.floor(rand() * 4) * (Math.PI / 2), 0);
+      dummy.scale.set(sxy, sy, sxy);
+      dummy.updateMatrix();
+      tuftInst.setMatrixAt(placedTufts, dummy.matrix);
+      fCol.setHex(tuftPalette[placedTufts % tuftPalette.length]);
+      tuftInst.setColorAt(placedTufts, fCol);
+      placedTufts++;
+    }
+    tuftInst.count = placedTufts;
+    tuftInst.instanceMatrix.needsUpdate = true;
+    if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
+    worldGroup.add(tuftInst);
+  }
+
+  // Surrounding 12 Mossy Stepped Voxel Sea-Stack Islets with Crisp White Foam Rings!
+  const isletAngles = [
+    [36, -32, 3.2, 3.8],
+    [-38, -30, 3.5, 4.2],
+    [42, -8, 2.9, 3.3],
+    [-42, -6, 3.1, 3.6],
+    [40, 18, 3.4, 3.9],
+    [-40, 20, 3.0, 3.4],
+    [24, 34, 3.3, 3.7],
+    [-24, 34, 3.5, 4.1],
+    [0, 37, 2.8, 3.1],
+    [14, -38, 3.6, 4.4],
+    [-16, -38, 3.2, 3.8],
+    [52, 6, 3.8, 4.5],
+  ];
+  for (let ii = 0; ii < isletAngles.length; ii++) {
+    const [ix, iz, ir, ih] = isletAngles[ii];
+    const islet = buildVoxelSeaIslet(tracker, mats, ir, ih, ii * 29 + 13);
+    islet.position.set(ix, -1.52, iz);
+    islet.rotation.y = ii * 0.9;
+    worldGroup.add(islet);
   }
 
   // =========================================================================
-  // 5. STEPPED LEGO BRICK CLOUDS & LEGO WILDLIFE
+  // 5. STEPPED PURE-WHITE VOXEL CLOUDS & LEGO WILDLIFE
   // =========================================================================
   const clouds: AnimatedWorldHandles['clouds'] = [];
-  for (let c = 0; c < 6; c++) {
-    const cloud = buildLegoCloud(tracker, mats, 0.9 + (c % 3) * 0.25);
-    const bx = -22 + c * 9 + rand() * 2.5;
-    cloud.position.set(bx, 14.2 + (c % 3) * 1.9, -17 - (c % 2) * 8);
+  const cloudPlacements: Array<[number, number, number, number]> = [
+    [-32, 11.4, -26, 1.3],
+    [-17, 13.0, -31, 1.48],
+    [-2, 12.2, -26, 1.18],
+    [14, 13.6, -30, 1.42],
+    [30, 11.8, -24, 1.28],
+    [38, 10.8, -7, 1.15],
+    [-38, 11.2, -8, 1.2],
+    [40, 12.0, 8, 1.12],
+    [-40, 12.4, 9, 1.18],
+    [-26, 14.0, -36, 1.25],
+    [25, 13.4, -35, 1.22],
+    [0, 14.6, -37, 1.55],
+  ];
+  for (let c = 0; c < cloudPlacements.length; c++) {
+    const [bx, by, bz, sc] = cloudPlacements[c];
+    const cloud = buildLegoCloud(tracker, mats, sc);
+    cloud.position.set(bx, by, bz);
     worldGroup.add(cloud);
     clouds.push({
       mesh: cloud,
       baseX: bx,
-      speed: 0.24 + rand() * 0.22,
-      phase: rand() * Math.PI * 2,
+      speed: 0.18 + (c % 4) * 0.055,
+      phase: c * 0.85,
     });
   }
 
@@ -1236,6 +1392,151 @@ export function buildLowPolyBiomeWorld(
     sunsetSun.position.set(-42, 11.5, -34);
     worldGroup.add(sunsetSun);
   }
+
+  // Volumetric Atmospheric Light Shafts (Golden-Hour God Rays outdoors / Skylight Rigging Beams indoors)
+  const volumetricShafts = createVolumetricSunShafts(
+    tracker,
+    worldGroup,
+    biomeId === 'indoor'
+      ? [
+          {
+            from: [-9.5, 16.5, -8.0],
+            to: [-5.5, 0.2, -3.5],
+            topRadius: 1.1,
+            bottomRadius: 4.2,
+            colorHex: 0xffe4b8,
+            dayOpacity: 0.16,
+            nightOpacity: 0.22,
+            phase: 0.3,
+          },
+          {
+            from: [0.0, 17.2, -9.2],
+            to: [0.0, 0.2, -3.2],
+            topRadius: 1.4,
+            bottomRadius: 5.2,
+            colorHex: 0xffebb8,
+            dayOpacity: 0.19,
+            nightOpacity: 0.26,
+            phase: 1.4,
+          },
+          {
+            from: [9.5, 16.5, -8.0],
+            to: [5.5, 0.2, -3.5],
+            topRadius: 1.1,
+            bottomRadius: 4.2,
+            colorHex: 0xffe4b8,
+            dayOpacity: 0.16,
+            nightOpacity: 0.22,
+            phase: 2.5,
+          },
+          {
+            from: [-10.5, 16.5, 4.5],
+            to: [-6.5, 0.2, 6.2],
+            topRadius: 1.2,
+            bottomRadius: 4.4,
+            colorHex: 0xffe0ad,
+            dayOpacity: 0.14,
+            nightOpacity: 0.2,
+            phase: 3.6,
+          },
+          {
+            from: [0.0, 17.0, 3.8],
+            to: [0.0, 0.2, 6.8],
+            topRadius: 1.3,
+            bottomRadius: 4.8,
+            colorHex: 0xffe5b8,
+            dayOpacity: 0.15,
+            nightOpacity: 0.22,
+            phase: 4.7,
+          },
+          {
+            from: [10.5, 16.5, 4.5],
+            to: [6.5, 0.2, 6.2],
+            topRadius: 1.2,
+            bottomRadius: 4.4,
+            colorHex: 0xffe0ad,
+            dayOpacity: 0.14,
+            nightOpacity: 0.2,
+            phase: 5.5,
+          },
+        ]
+      : [
+          {
+            from: [-27.5, 18.5, 6.0],
+            to: [-6.0, 0.2, -6.5],
+            topRadius: 1.8,
+            bottomRadius: 5.8,
+            colorHex: 0xffd287,
+            dayOpacity: 0.16,
+            nightOpacity: 0.15,
+            phase: 0.2,
+          },
+          {
+            from: [-24.5, 20.0, 11.5],
+            to: [0.0, 0.4, -3.5],
+            topRadius: 2.1,
+            bottomRadius: 6.8,
+            colorHex: 0xffdc96,
+            dayOpacity: 0.2,
+            nightOpacity: 0.18,
+            phase: 1.3,
+          },
+          {
+            from: [-19.5, 19.5, 16.0],
+            to: [8.0, 0.3, -1.5],
+            topRadius: 1.8,
+            bottomRadius: 6.0,
+            colorHex: 0xffcf82,
+            dayOpacity: 0.15,
+            nightOpacity: 0.14,
+            phase: 2.4,
+          },
+          {
+            from: [-26.0, 18.0, 18.0],
+            to: [-4.5, 0.2, 5.8],
+            topRadius: 1.7,
+            bottomRadius: 5.6,
+            colorHex: 0xffca78,
+            dayOpacity: 0.15,
+            nightOpacity: 0.14,
+            phase: 3.5,
+          },
+          {
+            from: [-20.0, 19.0, 22.0],
+            to: [5.5, 0.2, 9.0],
+            topRadius: 1.9,
+            bottomRadius: 6.2,
+            colorHex: 0xffd68e,
+            dayOpacity: 0.14,
+            nightOpacity: 0.14,
+            phase: 4.6,
+          },
+          {
+            from: [-13.5, 20.5, 9.0],
+            to: [13.0, 0.2, -5.5],
+            topRadius: 1.6,
+            bottomRadius: 5.4,
+            colorHex: 0xffcf84,
+            dayOpacity: 0.13,
+            nightOpacity: 0.13,
+            phase: 5.4,
+          },
+        ],
+  );
+
+  // Floating Illuminated Volumetric Dust Motes drifting through the shafts & concert beams
+  const volumetricDust = createVolumetricDustMotes(tracker, worldGroup, {
+    count: 130,
+    radiusX: 21,
+    radiusZ: 19,
+    minY: 1.0,
+    maxY: 13.5,
+    size: 0.34,
+    colorHex: 0xffe4ad,
+    dayOpacity: 0.44,
+    nightOpacity: 0.62,
+    seed: 7331 + biomeId.length * 101,
+  });
 
   if (biomeId === 'forest' || biomeId === 'mountain') {
     const deerSpots: Array<[number, number, number]> = [
@@ -1487,6 +1788,9 @@ export function buildLowPolyBiomeWorld(
       }
     }
   });
+  for (const g of leaderboardScreens.nightGlows) {
+    nightGlows.push(g);
+  }
 
   return {
     worldGroup,
@@ -1508,6 +1812,9 @@ export function buildLowPolyBiomeWorld(
       nightGlows,
       starField,
       sunsetSun,
+      volumetricShafts,
+      volumetricDust,
+      leaderboardScreens,
       disposables: {
         geometries: tracker.geometries,
         materials: tracker.materials,
@@ -1579,8 +1886,8 @@ export function buildGameModuleMesh(
         map: tex,
         emissiveMap: tex,
         emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 0.36,
-        roughness: 0.32,
+        emissiveIntensity: 0.18,
+        roughness: 0.36,
       }),
     );
     const frameMat = mats.plastic(frameColor);
@@ -1819,10 +2126,10 @@ export function buildGameModuleMesh(
 
       [0.42, -0.55].forEach((armPitch) => {
         const arm = new THREE.Mesh(
-          tracker.trackGeo(new THREE.CylinderGeometry(0.02, 0.02, 0.36, 8)),
+          tracker.trackGeo(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 8)),
           hubMat,
         );
-        arm.position.set(tx + hubSide * 0.28, 0.72, 0.14 + Math.sin(armPitch) * 0.08);
+        arm.position.set(tx + hubSide * 0.21, 0.74, 0.14 + Math.sin(armPitch) * 0.06);
         arm.rotation.z = hubSide * (Math.PI / 3);
         arm.rotation.x = armPitch * 0.5;
         targetGroup.add(arm);
@@ -1831,20 +2138,21 @@ export function buildGameModuleMesh(
   };
 
   if (moduleId === 'qrCheckin') {
-    // 1. Main South Gate: Chamfered Purple Inflatable Arch + 2 Center Tripod Turnstiles + 6 Festive Umbul-Umbul!
-    const { topY } = addChamferedPurpleArch(3.05, 2.05, 1.2, 1.2, 0.44);
+    // 1. Main South Gate: Wide Chamfered Purple Arch + 2 Spaced Tripod Turnstiles + 6 Festive Umbul-Umbul!
+    // Wide lanes: center gap 2.36u, side gaps 1.76u (comfortably wider than player diameter 1.00u!)
+    const { topY } = addChamferedPurpleArch(3.58, 2.08, 1.35, 1.2, 0.44);
 
-    const signBoard = makeSignBoard(3.35, 0.68, 0.14, TIX_LEGO.DEEP, true);
+    const signBoard = makeSignBoard(3.65, 0.68, 0.14, TIX_LEGO.DEEP, true);
     signBoard.position.set(0, topY, 0.48);
     group.add(signBoard);
 
-    addDualTripodTurnstiles(0.94, group);
+    addDualTripodTurnstiles(1.32, group);
 
     // 6 Festive TixFly Purple Umbul-Umbul staggered symmetrically along both gate flanks
     const flagPairs: Array<[number, number, 'chevrons' | 'circles', string]> = [
-      [3.82, -1.5, 'circles', 'TIXFLY'],
-      [4.12, 0.25, 'chevrons', 'QR GATE'],
-      [4.42, 2.0, 'circles', 'EVENT GO'],
+      [4.38, -1.5, 'circles', 'TIXFLY'],
+      [4.68, 0.25, 'chevrons', 'QR GATE'],
+      [4.98, 2.0, 'circles', 'EVENT GO'],
     ];
     flagPairs.forEach(([fx, fz, varType, label]) => {
       addFeatherUmbul(-fx, fz, -(Math.PI - 0.34), label, varType);
@@ -1852,7 +2160,7 @@ export function buildGameModuleMesh(
     });
   } else if (moduleId === 'multipleGates') {
     // 2. Twin Left & Right Road-End Multiple Gates (West at x = -20.8 & East at x = +20.8, z = 3.2!)
-    // Placed at opposite cross-road ends, completely separated from the South Main Gate!
+    // Wide lanes: center gap 2.16u, side gaps 1.55u (comfortably passable in Walk Mode!)
     const buildSideGateArch = (
       offsetZ: number,
       rotY: number,
@@ -1864,15 +2172,15 @@ export function buildGameModuleMesh(
       sideGate.position.set(0, 0, offsetZ);
       sideGate.rotation.y = rotY;
 
-      const { topY } = addChamferedPurpleArch(2.35, 1.85, 0.95, 0.95, 0.36, sideGate);
-      addDualTripodTurnstiles(0.76, sideGate);
+      const { topY } = addChamferedPurpleArch(3.15, 1.92, 1.08, 0.95, 0.36, sideGate);
+      addDualTripodTurnstiles(1.22, sideGate);
 
-      const signBoard = makeSignBoard(3.0, 0.64, 0.14, TIX_LEGO.DEEP, true);
+      const signBoard = makeSignBoard(3.25, 0.64, 0.14, TIX_LEGO.DEEP, true);
       signBoard.position.set(0, topY, 0.42);
       sideGate.add(signBoard);
 
-      addFeatherUmbul(-2.95, 0.78, -(Math.PI - 0.35), leftFlagLabel, 'chevrons', sideGate);
-      addFeatherUmbul(2.95, 0.78, -0.35, rightFlagLabel, 'circles', sideGate);
+      addFeatherUmbul(-3.75, 0.78, -(Math.PI - 0.35), leftFlagLabel, 'chevrons', sideGate);
+      addFeatherUmbul(3.75, 0.78, -0.35, rightFlagLabel, 'circles', sideGate);
 
       if (addEastCrew) {
         const eastCrew = buildLegoMinifig(
@@ -1884,7 +2192,7 @@ export function buildGameModuleMesh(
           'cap',
           TIX_LEGO.LIME,
         );
-        eastCrew.group.position.set(-2.38, 0.08, 0.92);
+        eastCrew.group.position.set(-3.12, 0.08, 0.92);
         eastCrew.group.rotation.y = 0.38;
         sideGate.add(eastCrew.group);
       }

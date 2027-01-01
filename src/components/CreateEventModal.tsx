@@ -1,5 +1,7 @@
 import {
   createContext,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -8,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { triggerTixFlyConfetti } from '../lib/confetti';
 import {
   Armchair,
   ArrowLeft,
@@ -52,7 +55,7 @@ import {
   DateTimeRangePicker,
   formatTimeRangeLabel,
 } from './DateTimeRangePicker';
-import { EmbeddedSeatmapViewer } from './EmbeddedSeatmapViewer';
+import { HoldToConfirmButton } from './HoldToConfirmButton';
 import { PillDropdown } from './PillDropdown';
 import { PlatformFeeInfoCard } from './PlatformFeeInfoCard';
 import type { StageLayoutStyle, VenuePresetId } from './Seatmap3DPovViewer';
@@ -64,7 +67,13 @@ import {
   SimulatorSeatmapControls,
 } from './SimulatorSeatmap';
 import { SimulatorTicketPreview } from './SimulatorTicketPreview';
-import { SimulatorWristband3D } from './SimulatorWristband3D';
+
+const EmbeddedSeatmapViewer = lazy(() =>
+  import('./EmbeddedSeatmapViewer').then((m) => ({ default: m.EmbeddedSeatmapViewer })),
+);
+const SimulatorWristband3D = lazy(() =>
+  import('./SimulatorWristband3D').then((m) => ({ default: m.SimulatorWristband3D })),
+);
 import { getCurrentOrganizer } from '../data/auth';
 import { INDUSTRIES } from '../data/mockEvents';
 import {
@@ -99,6 +108,7 @@ import {
   DEFAULT_SIMULATOR_STATE,
   LANDING_THEMES,
   REGISTRATION_FIELD_OPTIONS,
+  normalizeHexColor,
   type SimTicketCategory,
   type SimulatorState,
   type SimulatorToggles,
@@ -153,7 +163,8 @@ interface SuccessReceiptState {
   isUpgrade: boolean;
 }
 
-const SIM_DRAFT_STORAGE_KEY = 'tixfly_simulator_draft_v1';
+const SIM_DRAFT_STORAGE_KEY = 'tixfly_simulator_draft_v2';
+const LEGACY_SIM_DRAFT_STORAGE_KEY = 'tixfly_simulator_draft_v1';
 
 const CATEGORIES: EventCategory[] = [
   'Music & Concerts',
@@ -193,11 +204,14 @@ const SERVICE_FEE_TYPE_OPTS = [
   { value: 'percent', label: 'Percentage (%)' },
 ];
 
-const TIME_OPTS = Array.from({ length: 48 }, (_, idx) => {
-  const hh = String(Math.floor(idx / 2)).padStart(2, '0');
-  const mm = idx % 2 === 0 ? '00' : '30';
-  return { value: `${hh}:${mm}`, label: `${hh}:${mm}` };
-});
+const TIME_OPTS = [
+  { value: '', label: '--:--' },
+  ...Array.from({ length: 48 }, (_, idx) => {
+    const hh = String(Math.floor(idx / 2)).padStart(2, '0');
+    const mm = idx % 2 === 0 ? '00' : '30';
+    return { value: `${hh}:${mm}`, label: `${hh}:${mm}` };
+  }),
+];
 
 const PAYMENT_TABS: Array<{ id: PaymentMethod; label: string; Icon: typeof QrCode }> = [
   { id: 'qris', label: 'QRIS', Icon: QrCode },
@@ -223,6 +237,7 @@ function loadStudioDraft(
 ): SimulatorState {
   let base: SimulatorState = DEFAULT_SIMULATOR_STATE;
   try {
+    window.localStorage.removeItem(LEGACY_SIM_DRAFT_STORAGE_KEY);
     const raw = window.localStorage.getItem(SIM_DRAFT_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SimulatorState>;
@@ -593,6 +608,7 @@ function CreateEventPopupDialog({
     options.seatmap ? 'seatmap' : 'landing',
   );
   const [ticketFormat, setTicketFormat] = useState<'stub' | 'wristband' | 'lanyard'>('stub');
+  const [wristbandViewMode, setWristbandViewMode] = useState<'roll' | 'flat'>('roll');
   const [artworkEditorFormat, setArtworkEditorFormat] = useState<'stub' | 'wristband' | 'lanyard'>('stub');
   const [activeCategoryIdx, setActiveCategoryIdx] = useState(0);
   const [mobilePane, setMobilePane] = useState<'form' | 'preview'>('form');
@@ -600,23 +616,22 @@ function CreateEventPopupDialog({
     patronFields: string;
     attendeeFields: string;
   }>({ patronFields: '', attendeeFields: '' });
+  const [customHexDraft, setCustomHexDraft] = useState<string>(() =>
+    normalizeHexColor(state.customAccentColor, '#F59E0B'),
+  );
 
-  // Organizer contact fields (auto-filled cleanly)
-  const [clientName, setClientName] = useState<string>(
-    currentOrg?.clientName || 'Harmoni Event Studio',
-  );
-  const [picName, setPicName] = useState<string>(currentOrg?.picName || 'Nadia Putri');
-  const [email, setEmail] = useState<string>(currentOrg?.email || 'organizer@tixfly.id');
-  const [picWhatsapp, setPicWhatsapp] = useState<string>(
-    currentOrg?.picWhatsapp || '081288990011',
-  );
+  // Organizer contact fields (blank by default unless logged in)
+  const [clientName, setClientName] = useState<string>(currentOrg?.clientName || '');
+  const [picName, setPicName] = useState<string>(currentOrg?.picName || '');
+  const [email, setEmail] = useState<string>(currentOrg?.email || '');
+  const [picWhatsapp, setPicWhatsapp] = useState<string>(currentOrg?.picWhatsapp || '');
 
   // Standalone event fields
   const [standaloneTitle, setStandaloneTitle] = useState<string>(
     upgradingEvent?.title || '',
   );
   const [standaloneDate, setStandaloneDate] = useState<string>(
-    upgradingEvent?.date || new Date(Date.now() + 21 * 86400_000).toISOString().slice(0, 10),
+    upgradingEvent?.date || '',
   );
 
   // Add-on modules + per-person headcount quantities + revenue deduction billing
@@ -645,7 +660,7 @@ function CreateEventPopupDialog({
   const [templateStageStyle, setTemplateStageStyle] = useState<StageLayoutStyle>(() =>
     embedDraft?.stageStyle ?? 'center',
   );
-  const [templateCourtSeating, setTemplateCourtSeating] = useState<boolean>(true);
+  const [templateCourtSeating, setTemplateCourtSeating] = useState<boolean>(false);
   const [uploadedSvgLayout, setUploadedSvgLayout] = useState<EmbeddedEventSeatmap | null>(() =>
     options.seatmap && embedDraft && embedDraft.venue === 'custom-svg' ? embedDraft : null,
   );
@@ -941,10 +956,22 @@ function CreateEventPopupDialog({
 
   const handleResetStudio = () => {
     setState(DEFAULT_SIMULATOR_STATE);
+    setClientName(currentOrg?.clientName || '');
+    setPicName(currentOrg?.picName || '');
+    setEmail(currentOrg?.email || '');
+    setPicWhatsapp(currentOrg?.picWhatsapp || '');
+    setSelectedAddons([]);
+    setSeatmapMode('none');
     setActiveCategoryIdx(0);
     setFormTab('info');
     setPreviewTab('landing');
-    toast.success(isId ? 'Draft dikembalikan ke contoh awal.' : 'Studio reset to sample event.');
+    setCustomHexDraft('#F59E0B');
+    try {
+      window.localStorage.removeItem(SIM_DRAFT_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    toast.success(isId ? 'Seluruh form event berhasil dikosongkan.' : 'Event form cleared.');
   };
 
   const totalQuota = useMemo(() => {
@@ -1022,6 +1049,7 @@ function CreateEventPopupDialog({
         isUpgrade: Boolean(upgradingEvent),
       });
       setStage('success');
+      triggerTixFlyConfetti({ originY: 0.42, count: 82 });
     }, 480);
   };
 
@@ -1208,7 +1236,7 @@ function CreateEventPopupDialog({
       <div className="grid gap-2.5 sm:grid-cols-2">
         {cms.addons
           .filter((addon) => isSportsCategory || addon.id !== 'racePackCollection')
-          .map((addon) => {
+          .map((addon, addonIdx) => {
           const alreadyOwned = Boolean(upgradingEvent?.activatedAddons?.includes(addon.id));
           const selected = alreadyOwned || selectedAddons.includes(addon.id);
           const isPerPerson = addon.model === 'fixed_per_person';
@@ -1218,8 +1246,15 @@ function CreateEventPopupDialog({
           const maxQty = addon.maxQuantity ?? 250;
 
           return (
-            <div
+            <motion.div
               key={addon.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.3,
+                delay: Math.min(addonIdx * 0.035, 0.28),
+                ease: [0.16, 1, 0.3, 1],
+              }}
               role="button"
               tabIndex={alreadyOwned ? -1 : 0}
               aria-disabled={alreadyOwned}
@@ -1303,7 +1338,7 @@ function CreateEventPopupDialog({
                   </div>
                 </div>
               )}
-            </div>
+            </motion.div>
           );
         })}
       </div>
@@ -1655,26 +1690,18 @@ function CreateEventPopupDialog({
                   </div>
 
                   <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-                    <button
-                      type="button"
-                      disabled={provisioning}
-                      onClick={() => runProvisionToSuccess(pendingOrder)}
-                      className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-extrabold text-white shadow-lg transition-all hover:bg-brand-hover disabled:opacity-65"
-                    >
-                      {provisioning ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          <span>{isId ? 'Mengaktifkan...' : 'Activating...'}</span>
-                        </>
-                      ) : (
-                        <>
-                          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                          <span>
-                            {isId ? 'Bayar & Aktifkan Sekarang' : 'Pay & Activate Now'}
-                          </span>
-                        </>
-                      )}
-                    </button>
+                    <HoldToConfirmButton
+                      label={isId ? 'Bayar & Aktifkan Sekarang' : 'Pay & Activate Now'}
+                      loadingLabel={isId ? 'Mengaktifkan...' : 'Activating...'}
+                      holdHint={isId ? 'Tahan untuk bayar & aktifkan' : 'Hold to pay & activate'}
+                      loading={provisioning}
+                      onConfirm={() => runProvisionToSuccess(pendingOrder)}
+                      variant="brand"
+                      size="lg"
+                      fullWidth
+                      className="flex-1"
+                      icon={<ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                    />
                   </div>
                 </motion.div>
               ) : (
@@ -1715,17 +1742,16 @@ function CreateEventPopupDialog({
 
                     <div className="ml-auto flex shrink-0 items-center gap-2.5">
                       {!upgradingEvent && setupMode === 'ticketing' && (
-                        <button
-                          type="button"
-                          onClick={handleResetStudio}
-                          title={isId ? 'Reset ke contoh awal' : 'Reset to sample'}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface2 px-3 text-[11px] font-bold text-ink transition-colors hover:border-brand hover:text-brand"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span className="hidden sm:inline">
-                            {isId ? 'Reset Contoh' : 'Reset Demo'}
-                          </span>
-                        </button>
+                        <HoldToConfirmButton
+                          label={isId ? 'Kosongkan Form' : 'Clear Form'}
+                          holdHint={isId ? 'Tahan untuk kosongkan form' : 'Hold to clear form'}
+                          variant="danger"
+                          size="sm"
+                          hintPosition="bottom"
+                          title={isId ? 'Kosongkan seluruh form' : 'Clear entire form'}
+                          icon={<RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                          onConfirm={handleResetStudio}
+                        />
                       )}
 
                       {!upgradingEvent && (
@@ -1733,13 +1759,20 @@ function CreateEventPopupDialog({
                           <button
                             type="button"
                             onClick={() => setSetupMode('ticketing')}
-                            className={`inline-flex h-7 items-center rounded-full px-3 transition-colors ${
+                            className={`relative inline-flex h-7 items-center rounded-full px-3 transition-colors ${
                               setupMode === 'ticketing'
-                                ? 'bg-brand text-white'
+                                ? 'text-white'
                                 : 'text-muted hover:text-ink'
                             }`}
                           >
-                            Ticketing + Modul
+                            {setupMode === 'ticketing' && (
+                              <motion.span
+                                layoutId="create-event-setup-mode-pill"
+                                transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                                className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                              />
+                            )}
+                            <span className="relative z-10">Ticketing + Modul</span>
                           </button>
                           <button
                             type="button"
@@ -1749,13 +1782,20 @@ function CreateEventPopupDialog({
                                 setSelectedAddons(['posSystem']);
                               }
                             }}
-                            className={`inline-flex h-7 items-center rounded-full px-3 transition-colors ${
+                            className={`relative inline-flex h-7 items-center rounded-full px-3 transition-colors ${
                               setupMode === 'standalone'
-                                ? 'bg-brand text-white'
+                                ? 'text-white'
                                 : 'text-muted hover:text-ink'
                             }`}
                           >
-                            Modul Saja
+                            {setupMode === 'standalone' && (
+                              <motion.span
+                                layoutId="create-event-setup-mode-pill"
+                                transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                                className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                              />
+                            )}
+                            <span className="relative z-10">Modul Saja</span>
                           </button>
                         </div>
                       )}
@@ -1772,8 +1812,16 @@ function CreateEventPopupDialog({
                   </div>
 
                   {/* STUDIO BODY */}
-                  {isFullStudio ? (
-                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                  <AnimatePresence mode="wait">
+                    {isFullStudio ? (
+                      <motion.div
+                        key="full-studio"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+                        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+                      >
                       {/* Mobile Form / Preview Toggle */}
                       <div className="shrink-0 border-b border-border bg-surface px-6 py-2.5 lg:hidden">
                         <div className="flex rounded-full border border-border bg-surface2/80 p-1">
@@ -1831,17 +1879,24 @@ function CreateEventPopupDialog({
                                   key={tab.id}
                                   type="button"
                                   onClick={() => switchFormTab(tab.id)}
-                                  className={`inline-flex h-8 shrink-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-bold transition-all ${
+                                  className={`relative inline-flex h-8 shrink-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-bold transition-colors ${
                                     active
-                                      ? 'bg-brand text-white shadow-xs'
+                                      ? 'text-white'
                                       : 'text-ink/80 hover:bg-surface hover:text-brand'
                                   }`}
                                 >
-                                  <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                  <span>{tab.label}</span>
+                                  {active && (
+                                    <motion.span
+                                      layoutId="studio-form-tab-pill"
+                                      transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                                      className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                                    />
+                                  )}
+                                  <Icon className="relative z-10 h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span className="relative z-10">{tab.label}</span>
                                   {tab.badge !== undefined && (
                                     <span
-                                      className={`inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-extrabold ${
+                                      className={`relative z-10 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-extrabold ${
                                         active
                                           ? 'bg-lime text-black'
                                           : 'bg-brand/15 text-brand dark:text-lime'
@@ -1894,7 +1949,150 @@ function CreateEventPopupDialog({
                                           </button>
                                         );
                                       })}
+
+                                      {/* Custom Color Pill */}
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const normalized = normalizeHexColor(
+                                            state.customAccentColor,
+                                            '#F59E0B',
+                                          );
+                                          setCustomHexDraft(normalized);
+                                          setState((prev) => ({
+                                            ...prev,
+                                            landingTheme: 'custom',
+                                            customAccentColor: normalized,
+                                          }));
+                                        }}
+                                        className={`inline-flex h-8 items-center gap-2 rounded-full border px-3 text-[11px] font-bold transition-all ${
+                                          state.landingTheme === 'custom'
+                                            ? 'scale-[1.03] border-ink bg-surface text-ink shadow-xs'
+                                            : 'border-border bg-surface2/60 text-muted hover:text-ink'
+                                        }`}
+                                      >
+                                        <span
+                                          className={`h-2.5 w-2.5 rounded-full ${
+                                            state.landingTheme === 'custom'
+                                              ? ''
+                                              : 'bg-[conic-gradient(from_0deg,#FF5A79,#F59E0B,#C6FF34,#22D3EE,#6043E8,#FF5A79)]'
+                                          }`}
+                                          style={
+                                            state.landingTheme === 'custom'
+                                              ? {
+                                                  backgroundColor: normalizeHexColor(
+                                                    state.customAccentColor,
+                                                    '#F59E0B',
+                                                  ),
+                                                }
+                                              : undefined
+                                          }
+                                        />
+                                        <span>{isId ? 'Custom Warna' : 'Custom Color'}</span>
+                                      </button>
                                     </div>
+
+                                    {/* Custom Color Picker Panel */}
+                                    <AnimatePresence initial={false}>
+                                      {state.landingTheme === 'custom' && (
+                                        <motion.div
+                                          initial={{ opacity: 0, y: -6 }}
+                                          animate={{ opacity: 1, y: 0 }}
+                                          exit={{ opacity: 0, y: -6 }}
+                                          transition={{ duration: 0.16 }}
+                                          className="mt-2.5 flex flex-wrap items-center gap-2.5 rounded-[14px] border border-border bg-surface2/65 p-2.5"
+                                        >
+                                          <label
+                                            title={isId ? 'Pilih warna bebas' : 'Pick any custom color'}
+                                            className="relative inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-border bg-surface pl-1.5 pr-3 text-[11px] font-bold text-ink transition-colors hover:border-brand"
+                                          >
+                                            <span
+                                              className="h-5 w-5 rounded-full border border-white/25 shadow-xs"
+                                              style={{
+                                                backgroundColor: normalizeHexColor(
+                                                  state.customAccentColor,
+                                                  '#F59E0B',
+                                                ),
+                                              }}
+                                            />
+                                            <span>{isId ? 'Pilih Warna' : 'Pick Color'}</span>
+                                            <input
+                                              type="color"
+                                              aria-label={isId ? 'Pilih warna tema custom' : 'Pick custom theme color'}
+                                              value={normalizeHexColor(
+                                                state.customAccentColor,
+                                                '#F59E0B',
+                                              )}
+                                              onChange={(e) => {
+                                                const nextHex = e.target.value.toUpperCase();
+                                                setCustomHexDraft(nextHex);
+                                                updateState('customAccentColor', nextHex);
+                                              }}
+                                              className="sr-only"
+                                            />
+                                          </label>
+
+                                          <input
+                                            type="text"
+                                            value={customHexDraft}
+                                            maxLength={7}
+                                            aria-label="Hex color code"
+                                            placeholder="#F59E0B"
+                                            onChange={(e) => {
+                                              const raw = e.target.value.toUpperCase();
+                                              setCustomHexDraft(raw);
+                                              const cleaned = raw.trim().replace(/^#/, '');
+                                              if (/^[0-9A-F]{3}$|^[0-9A-F]{6}$/.test(cleaned)) {
+                                                updateState(
+                                                  'customAccentColor',
+                                                  normalizeHexColor(raw),
+                                                );
+                                              }
+                                            }}
+                                            onBlur={() => {
+                                              const normalized = normalizeHexColor(
+                                                customHexDraft,
+                                                state.customAccentColor || '#F59E0B',
+                                              );
+                                              setCustomHexDraft(normalized);
+                                              updateState('customAccentColor', normalized);
+                                            }}
+                                            className="h-8 w-[88px] rounded-full border border-border bg-surface px-3 text-center font-mono text-[11px] font-bold uppercase text-ink focus:border-brand focus:outline-none"
+                                          />
+
+                                          <div className="ml-auto flex items-center gap-1.5">
+                                            {[
+                                              '#F59E0B',
+                                              '#10B981',
+                                              '#EC4899',
+                                              '#EF4444',
+                                              '#3B82F6',
+                                              '#F97316',
+                                            ].map((hex) => {
+                                              const selected =
+                                                normalizeHexColor(state.customAccentColor) === hex;
+                                              return (
+                                                <button
+                                                  key={hex}
+                                                  type="button"
+                                                  aria-label={`Set custom color ${hex}`}
+                                                  onClick={() => {
+                                                    setCustomHexDraft(hex);
+                                                    updateState('customAccentColor', hex);
+                                                  }}
+                                                  style={{ backgroundColor: hex }}
+                                                  className={`h-5 w-5 rounded-full transition-transform hover:scale-110 ${
+                                                    selected
+                                                      ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface'
+                                                      : 'border border-white/20'
+                                                  }`}
+                                                />
+                                              );
+                                            })}
+                                          </div>
+                                        </motion.div>
+                                      )}
+                                    </AnimatePresence>
                                   </div>
 
                                   <div className="grid gap-3.5 sm:grid-cols-2">
@@ -2229,11 +2427,12 @@ function CreateEventPopupDialog({
                                         type="number"
                                         min={1}
                                         max={20}
-                                        value={state.limitQtyPerTx}
+                                        value={state.limitQtyPerTx || ''}
+                                        placeholder="4"
                                         onChange={(e) =>
                                           updateState(
                                             'limitQtyPerTx',
-                                            Math.max(1, Number(e.target.value) || 1),
+                                            Math.max(0, Number(e.target.value) || 0),
                                           )
                                         }
                                         className="h-10 w-full rounded-[12px] border border-border bg-surface2/55 px-3 text-sm font-bold text-ink tabular-nums focus:border-brand focus:outline-none"
@@ -2259,7 +2458,8 @@ function CreateEventPopupDialog({
                                         type="number"
                                         min={0}
                                         max={30}
-                                        value={state.taxPercentage}
+                                        value={state.taxPercentage || ''}
+                                        placeholder="0"
                                         onChange={(e) =>
                                           updateState(
                                             'taxPercentage',
@@ -2290,7 +2490,8 @@ function CreateEventPopupDialog({
                                       <input
                                         type="number"
                                         min={0}
-                                        value={state.serviceFeeAmount}
+                                        value={state.serviceFeeAmount || ''}
+                                        placeholder="0"
                                         onChange={(e) =>
                                           updateState(
                                             'serviceFeeAmount',
@@ -2377,6 +2578,9 @@ function CreateEventPopupDialog({
                                           <input
                                             type="text"
                                             value={activeCategory.name}
+                                            placeholder={
+                                              isId ? 'Misal: Early Bird / VIP' : 'e.g. Early Bird / VIP'
+                                            }
                                             onChange={(e) =>
                                               updateCategory(activeCategoryIdx, {
                                                 name: e.target.value,
@@ -2392,7 +2596,8 @@ function CreateEventPopupDialog({
                                           <input
                                             type="number"
                                             min={0}
-                                            value={activeCategory.price}
+                                            value={activeCategory.price || ''}
+                                            placeholder="0"
                                             onChange={(e) =>
                                               updateCategory(activeCategoryIdx, {
                                                 price: Math.max(0, Number(e.target.value) || 0),
@@ -2407,11 +2612,12 @@ function CreateEventPopupDialog({
                                           </span>
                                           <input
                                             type="number"
-                                            min={1}
-                                            value={activeCategory.quantity}
+                                            min={0}
+                                            value={activeCategory.quantity || ''}
+                                            placeholder="0"
                                             onChange={(e) =>
                                               updateCategory(activeCategoryIdx, {
-                                                quantity: Math.max(1, Number(e.target.value) || 1),
+                                                quantity: Math.max(0, Number(e.target.value) || 0),
                                               })
                                             }
                                             className="h-9 w-full rounded-[10px] border border-border bg-surface px-3 text-xs font-bold text-ink tabular-nums focus:border-brand focus:outline-none"
@@ -3279,14 +3485,21 @@ function CreateEventPopupDialog({
                                       key={tab.id}
                                       type="button"
                                       onClick={() => setPreviewTab(tab.id)}
-                                      className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-all ${
+                                      className={`relative inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-colors ${
                                         active
-                                          ? 'bg-brand text-white shadow-xs'
+                                          ? 'text-white'
                                           : 'text-ink/75 hover:text-brand'
                                       }`}
                                     >
-                                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                                      <span>{tab.label}</span>
+                                      {active && (
+                                        <motion.span
+                                          layoutId="studio-preview-tab-pill"
+                                          transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                                          className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                                        />
+                                      )}
+                                      <Icon className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
+                                      <span className="relative z-10">{tab.label}</span>
                                     </button>
                                   );
                                 })}
@@ -3325,58 +3538,7 @@ function CreateEventPopupDialog({
                                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                                   className="rounded-[22px] border border-border bg-[#0C0B16] px-4 py-6 sm:px-6"
                                 >
-                                  {/* Format switcher: Ticket Stub | 3D Wristband | VIP Lanyard */}
-                                  <div className="mb-3 flex flex-wrap justify-center gap-1.5">
-                                    {(
-                                      [
-                                        { id: 'stub', label: 'Ticket Stub', icon: Ticket },
-                                        {
-                                          id: 'wristband',
-                                          label: isId ? 'Gelang 3D' : '3D Wristband',
-                                          icon: Box,
-                                        },
-                                        { id: 'lanyard', label: 'VIP Lanyard', icon: IdCard },
-                                      ] as const
-                                    ).map((fmt) => {
-                                      const FmtIcon = fmt.icon;
-                                      const active = ticketFormat === fmt.id;
-                                      return (
-                                        <button
-                                          key={fmt.id}
-                                          type="button"
-                                          onClick={() => setTicketFormat(fmt.id)}
-                                          className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[11px] font-bold transition-all ${
-                                            active
-                                              ? 'bg-brand text-white shadow-sm'
-                                              : 'border border-white/15 bg-white/5 text-white/75 hover:bg-white/12 hover:text-white'
-                                          }`}
-                                        >
-                                          <FmtIcon className="h-3.5 w-3.5 shrink-0" />
-                                          <span>{fmt.label}</span>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-
-                                  {/* Ticket tier selector */}
-                                  <div className="mb-3 flex flex-wrap justify-center gap-1.5">
-                                    {state.categories.map((cat, idx) => (
-                                      <button
-                                        key={cat.id}
-                                        type="button"
-                                        onClick={() => setActiveCategoryIdx(idx)}
-                                        className={`h-7 whitespace-nowrap rounded-full px-3 text-[11px] font-bold transition-all ${
-                                          activeCategoryIdx === idx
-                                            ? 'bg-lime text-black'
-                                            : 'border border-white/15 bg-white/5 text-white/75 hover:bg-white/15'
-                                        }`}
-                                      >
-                                        {cat.name || `Tier #${idx + 1}`}
-                                      </button>
-                                    ))}
-                                  </div>
-
-                                  {/* Format-Specific Artwork Upload directly inside Ticket / Wristband / Lanyard Preview */}
+                                  {/* Simplified Studio Toolbar: Row 1 = Format + Inline Upload, Row 2 = Tiers + View Toggle */}
                                   {(() => {
                                     const imgKey =
                                       ticketFormat === 'wristband'
@@ -3394,76 +3556,155 @@ function CreateEventPopupDialog({
                                           ? 'VIP Lanyard'
                                           : 'Ticket Stub';
                                     return (
-                                      <div className="mb-4 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
-                                        {currentArtwork && (
-                                          <img
-                                            src={currentArtwork}
-                                            alt=""
-                                            className="h-7 w-7 rounded-md border border-white/20 object-cover"
-                                          />
-                                        )}
-                                        <span className="text-[11px] font-semibold text-white/75">
-                                          Artwork {formatName}:
-                                        </span>
-                                        <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-brand px-3 text-[11px] font-bold text-white transition-colors hover:bg-brand-hover">
-                                          <Upload className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                          <span>
-                                            {currentArtwork
-                                              ? isId
-                                                ? 'Ganti Artwork'
-                                                : 'Replace Artwork'
-                                              : isId
-                                                ? 'Upload Artwork'
-                                                : 'Upload Artwork'}
-                                          </span>
-                                          <input
-                                            type="file"
-                                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                                            className="sr-only"
-                                            onChange={(e) => {
-                                              const file = e.target.files?.[0];
-                                              if (!file) return;
-                                              if (!file.type.startsWith('image/')) {
-                                                toast.error(isId ? 'File harus berupa gambar.' : 'File must be an image.');
-                                                return;
-                                              }
-                                              if (file.size > 2 * 1024 * 1024) {
-                                                toast.error(isId ? 'Ukuran maksimal 2 MB.' : 'Max file size is 2 MB.');
-                                                return;
-                                              }
-                                              const reader = new FileReader();
-                                              reader.onload = () => {
-                                                if (typeof reader.result === 'string') {
+                                      <div className="mb-5 space-y-2.5 border-b border-white/10 pb-3.5">
+                                        {/* Row 1: Format Segmented Control + Compact Upload Action */}
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <div className="inline-flex items-center gap-0.5 rounded-full border border-white/12 bg-white/[0.04] p-0.5">
+                                            {(
+                                              [
+                                                { id: 'stub', label: 'Ticket Stub', icon: Ticket },
+                                                {
+                                                  id: 'wristband',
+                                                  label: isId ? 'Gelang 3D' : '3D Wristband',
+                                                  icon: Box,
+                                                },
+                                                { id: 'lanyard', label: 'VIP Lanyard', icon: IdCard },
+                                              ] as const
+                                            ).map((fmt) => {
+                                              const FmtIcon = fmt.icon;
+                                              const active = ticketFormat === fmt.id;
+                                              return (
+                                                <button
+                                                  key={fmt.id}
+                                                  type="button"
+                                                  onClick={() => setTicketFormat(fmt.id)}
+                                                  className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-bold transition-all ${
+                                                    active
+                                                      ? 'bg-brand text-white shadow-xs'
+                                                      : 'text-white/70 hover:text-white'
+                                                  }`}
+                                                >
+                                                  <FmtIcon className="h-3 w-3 shrink-0" />
+                                                  <span>{fmt.label}</span>
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+
+                                          <div className="flex items-center gap-1.5">
+                                            {currentArtwork && (
+                                              <img
+                                                src={currentArtwork}
+                                                alt=""
+                                                className="h-7 w-7 rounded-lg border border-white/20 object-cover"
+                                              />
+                                            )}
+                                            <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/8 px-3 text-[11px] font-bold text-white transition-colors hover:border-brand hover:bg-brand">
+                                              <Upload className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                              <span>
+                                                {currentArtwork
+                                                  ? isId
+                                                    ? 'Ganti Artwork'
+                                                    : 'Replace'
+                                                  : isId
+                                                    ? 'Upload Artwork'
+                                                    : 'Upload Artwork'}
+                                              </span>
+                                              <input
+                                                type="file"
+                                                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                                className="sr-only"
+                                                onChange={(e) => {
+                                                  const file = e.target.files?.[0];
+                                                  if (!file) return;
+                                                  if (!file.type.startsWith('image/')) {
+                                                    toast.error(isId ? 'File harus berupa gambar.' : 'File must be an image.');
+                                                    return;
+                                                  }
+                                                  if (file.size > 2 * 1024 * 1024) {
+                                                    toast.error(isId ? 'Ukuran maksimal 2 MB.' : 'Max file size is 2 MB.');
+                                                    return;
+                                                  }
+                                                  const reader = new FileReader();
+                                                  reader.onload = () => {
+                                                    if (typeof reader.result === 'string') {
+                                                      updateCategory(activeCategoryIdx, {
+                                                        [imgKey]: reader.result,
+                                                      });
+                                                      setArtworkEditorFormat(ticketFormat);
+                                                      toast.success(
+                                                        isId
+                                                          ? `Artwork ${formatName} terpasang!`
+                                                          : `${formatName} artwork applied!`,
+                                                      );
+                                                    }
+                                                  };
+                                                  reader.readAsDataURL(file);
+                                                  e.target.value = '';
+                                                }}
+                                              />
+                                            </label>
+                                            {currentArtwork && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
                                                   updateCategory(activeCategoryIdx, {
-                                                    [imgKey]: reader.result,
-                                                  });
-                                                  setArtworkEditorFormat(ticketFormat);
-                                                  toast.success(
-                                                    isId
-                                                      ? `Artwork ${formatName} terpasang!`
-                                                      : `${formatName} artwork applied!`,
-                                                  );
+                                                    [imgKey]: undefined,
+                                                  })
                                                 }
-                                              };
-                                              reader.readAsDataURL(file);
-                                              e.target.value = '';
-                                            }}
-                                          />
-                                        </label>
-                                        {currentArtwork && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              updateCategory(activeCategoryIdx, {
-                                                [imgKey]: undefined,
-                                              })
-                                            }
-                                            className="inline-flex h-7 items-center gap-1 rounded-full border border-white/15 px-2.5 text-[11px] font-semibold text-white/70 transition-colors hover:border-red-400/50 hover:text-red-300"
-                                          >
-                                            <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                                            <span>{isId ? 'Reset' : 'Reset'}</span>
-                                          </button>
-                                        )}
+                                                aria-label={isId ? 'Reset artwork' : 'Reset artwork'}
+                                                title={isId ? 'Reset artwork' : 'Reset artwork'}
+                                                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 text-white/70 transition-colors hover:border-red-400/50 hover:text-red-300"
+                                              >
+                                                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        {/* Row 2: Tier Tabs + Wristband 3D/Flat Toggle (inline, no extra stack!) */}
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            {state.categories.map((cat, idx) => (
+                                              <button
+                                                key={cat.id}
+                                                type="button"
+                                                onClick={() => setActiveCategoryIdx(idx)}
+                                                className={`h-6.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-bold transition-all ${
+                                                  activeCategoryIdx === idx
+                                                    ? 'bg-lime text-black'
+                                                    : 'text-white/65 hover:bg-white/8 hover:text-white'
+                                                }`}
+                                              >
+                                                {cat.name || `Tier #${idx + 1}`}
+                                              </button>
+                                            ))}
+                                          </div>
+
+                                          {ticketFormat === 'wristband' && (
+                                            <div className="inline-flex items-center gap-0.5 rounded-full border border-white/12 bg-white/[0.04] p-0.5">
+                                              {(
+                                                [
+                                                  { id: 'roll', label: '3D Loop' },
+                                                  { id: 'flat', label: 'Flat' },
+                                                ] as const
+                                              ).map((m) => (
+                                                <button
+                                                  key={m.id}
+                                                  type="button"
+                                                  onClick={() => setWristbandViewMode(m.id)}
+                                                  className={`h-6 whitespace-nowrap rounded-full px-2.5 text-[11px] font-bold transition-all ${
+                                                    wristbandViewMode === m.id
+                                                      ? 'bg-white text-black'
+                                                      : 'text-white/65 hover:text-white'
+                                                  }`}
+                                                >
+                                                  {m.label}
+                                                </button>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
                                       </div>
                                     );
                                   })()}
@@ -3492,11 +3733,14 @@ function CreateEventPopupDialog({
                                         exit={{ opacity: 0, scale: 0.97 }}
                                         transition={{ duration: 0.18 }}
                                       >
-                                        <SimulatorWristband3D
-                                          state={state}
-                                          activeCategory={activeCategory}
-                                          isId={isId}
-                                        />
+                                        <Suspense fallback={null}>
+                                          <SimulatorWristband3D
+                                            state={state}
+                                            activeCategory={activeCategory}
+                                            isId={isId}
+                                            viewMode={wristbandViewMode}
+                                          />
+                                        </Suspense>
                                       </motion.div>
                                     )}
                                     {ticketFormat === 'lanyard' && (
@@ -3584,11 +3828,13 @@ function CreateEventPopupDialog({
                                     </div>
                                   ) : (seatmapMode === 'svg' || seatmapMode === 'template') &&
                                     activeEmbeddedSeatmap ? (
-                                    <EmbeddedSeatmapViewer
-                                      layout={activeEmbeddedSeatmap}
-                                      eventTitle={state.eventName || 'Event Preview'}
-                                      compact
-                                    />
+                                    <Suspense fallback={null}>
+                                      <EmbeddedSeatmapViewer
+                                        layout={activeEmbeddedSeatmap}
+                                        eventTitle={state.eventName || 'Event Preview'}
+                                        compact
+                                      />
+                                    </Suspense>
                                   ) : (
                                     <SimulatorSeatmapCanvas
                                       config={state.seatmap}
@@ -3648,29 +3894,35 @@ function CreateEventPopupDialog({
                                   </p>
                                 </div>
 
-                                <button
-                                  type="button"
-                                  disabled={provisioning}
-                                  onClick={handleSubmit}
-                                  className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-lime px-6 text-sm font-extrabold text-black shadow-lg transition-transform hover:scale-[1.02] disabled:opacity-70"
-                                >
-                                  {provisioning ? (
-                                    <>
-                                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                                      <span>{isId ? 'Meluncurkan...' : 'Launching Ticket...'}</span>
-                                    </>
-                                  ) : totalDueNow > 0 ? (
-                                    <>
-                                      <span>{isId ? 'Lanjut Pembayaran' : 'Proceed to Payment'}</span>
-                                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Sparkles className="h-4 w-4" aria-hidden="true" />
-                                      <span>Launch Ticket</span>
-                                    </>
-                                  )}
-                                </button>
+                                {totalDueNow > 0 ? (
+                                  <button
+                                    type="button"
+                                    disabled={provisioning}
+                                    onClick={handleSubmit}
+                                    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-lime px-6 text-sm font-extrabold text-black shadow-lg transition-transform hover:scale-[1.02] disabled:opacity-70"
+                                  >
+                                    {provisioning ? (
+                                      <>
+                                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                        <span>{isId ? 'Meluncurkan...' : 'Launching Ticket...'}</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <span>{isId ? 'Lanjut Pembayaran' : 'Proceed to Payment'}</span>
+                                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                                      </>
+                                    )}
+                                  </button>
+                                ) : (
+                                  <HoldToConfirmButton
+                                    label="Launch Ticket"
+                                    loadingLabel={isId ? 'Meluncurkan...' : 'Launching Ticket...'}
+                                    holdHint={isId ? 'Tahan untuk konfirmasi' : 'Hold to confirm'}
+                                    loading={provisioning}
+                                    onConfirm={handleSubmit}
+                                    size="md"
+                                  />
+                                )}
                               </div>
                             </div>
                           </div>
@@ -3688,45 +3940,63 @@ function CreateEventPopupDialog({
                                   {formatIDR(totalDueNow)}
                                 </p>
                               </div>
-                              <button
-                                type="button"
-                                disabled={provisioning}
-                                onClick={handleSubmit}
-                                className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-lime px-5 text-xs font-extrabold text-black shadow-md disabled:opacity-70"
-                              >
-                                {provisioning ? (
-                                  <>
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                                    <span>{isId ? 'Meluncurkan...' : 'Launching...'}</span>
-                                  </>
-                                ) : totalDueNow > 0 ? (
-                                  <>
-                                    <span>{isId ? 'Lanjut Pembayaran' : 'Proceed to Payment'}</span>
-                                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                                  </>
-                                ) : (
-                                  <>
-                                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>Launch Ticket</span>
-                                  </>
-                                )}
-                              </button>
+                              {totalDueNow > 0 ? (
+                                <button
+                                  type="button"
+                                  disabled={provisioning}
+                                  onClick={handleSubmit}
+                                  className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-lime px-5 text-xs font-extrabold text-black shadow-md disabled:opacity-70"
+                                >
+                                  {provisioning ? (
+                                    <>
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                      <span>{isId ? 'Meluncurkan...' : 'Launching...'}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span>{isId ? 'Lanjut Pembayaran' : 'Proceed to Payment'}</span>
+                                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </>
+                                  )}
+                                </button>
+                              ) : (
+                                <HoldToConfirmButton
+                                  label="Launch Ticket"
+                                  loadingLabel={isId ? 'Meluncurkan...' : 'Launching...'}
+                                  holdHint={isId ? 'Tahan untuk konfirmasi' : 'Hold to confirm'}
+                                  loading={provisioning}
+                                  onConfirm={handleSubmit}
+                                  size="sm"
+                                />
+                              )}
                             </div>
                           </div>
                         )}
-                    </div>
-                  ) : (
-                    /* STANDALONE / MODULE UPGRADE COMPACT FLOW */
-                    <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-8">
-                      <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-12">
-                        <div className="min-w-0 space-y-5 lg:col-span-7">
-                          {!upgradingEvent && (
-                            <section className="space-y-3">
-                              <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted">
-                                {isId
-                                  ? '1. Detail Event & Organizer'
-                                  : '1. Event & Organizer Info'}
-                              </h3>
+                      </motion.div>
+                    ) : (
+                      /* STANDALONE / MODULE UPGRADE COMPACT FLOW */
+                      <motion.div
+                        key="standalone-studio"
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                        className="flex-1 overflow-y-auto px-6 py-6 sm:px-8"
+                      >
+                        <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-12">
+                          <div className="min-w-0 space-y-5 lg:col-span-7">
+                            {!upgradingEvent && (
+                              <motion.section
+                                initial={{ opacity: 0, y: 12 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.34, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+                                className="space-y-3"
+                              >
+                                <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted">
+                                  {isId
+                                    ? '1. Detail Event & Organizer'
+                                    : '1. Event & Organizer Info'}
+                                </h3>
                               <div className="grid gap-3 sm:grid-cols-2">
                                 <label className="block sm:col-span-2">
                                   <span className="mb-1 block text-[11px] font-bold text-muted">
@@ -3813,116 +4083,150 @@ function CreateEventPopupDialog({
                                   />
                                 </label>
                               </div>
-                            </section>
-                          )}
+                              </motion.section>
+                            )}
 
-                          <section className={!upgradingEvent ? 'border-t border-border pt-4' : ''}>
-                            {renderAddonsAndBilling()}
-                          </section>
-                        </div>
-
-                        {/* RIGHT SUMMARY CARD */}
-                        <aside className="w-full min-w-0 lg:col-span-5 lg:sticky lg:top-0 lg:self-start">
-                          <div className="w-full rounded-[22px] bg-gradient-to-br from-[#171236] via-deep-purple to-brand p-5 text-white shadow-xl sm:p-6">
-                            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-lime">
-                              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>{isId ? 'Ringkasan Aktivasi' : 'Activation Summary'}</span>
-                            </div>
-
-                            <h3 className="mt-2 truncate text-lg font-extrabold">
-                              {upgradingEvent?.title || standaloneTitle.trim() || 'TixFly Operational Suite'}
-                            </h3>
-                            <p className="mt-0.5 text-xs text-white/75 tabular-nums">
-                              {upgradingEvent
-                                ? `${totalQuota.toLocaleString('id-ID')} ${isId ? 'kuota tiket' : 'tickets'} · ${upgradingEvent.city}`
-                                : isId
-                                  ? 'Modul Operasional Standalone'
-                                  : 'Standalone Operational Modules'}
-                            </p>
-
-                            <div className="mt-4 space-y-2 border-t border-white/15 pt-3.5 text-xs">
-                              {effectiveAddonsForBilling.length === 0 ? (
-                                <p className="text-[11px] text-white/65">
-                                  {isId
-                                    ? 'Pilih minimal 1 modul di sebelah kiri.'
-                                    : 'Select at least 1 module on the left.'}
-                                </p>
-                              ) : (
-                                effectiveAddonsForBilling.map((id) => {
-                                  const addon = addonsById[id];
-                                  if (!addon) return null;
-                                  const cost = calculateAddonLineCost(addon, totalQuota, addonQuantities);
-                                  const qtySuffix =
-                                    addon.model === 'fixed_per_person'
-                                      ? ` (${getAddonUnitQuantity(addon, totalQuota, addonQuantities)} org)`
-                                      : '';
-                                  return (
-                                    <div key={id} className="flex justify-between gap-2">
-                                      <span className="truncate text-white/85">
-                                        {addon.name}
-                                        {qtySuffix}
-                                      </span>
-                                      <span className="font-semibold tabular-nums">
-                                        {formatIDR(cost)}
-                                      </span>
-                                    </div>
-                                  );
-                                })
-                              )}
-
-                              {addonTotal > 0 && effectiveBillingMode === 'revenue_deduction' && (
-                                <div className="flex justify-between gap-2 text-lime">
-                                  <span>
-                                    {isId
-                                      ? 'Potong dari Revenue Tiket'
-                                      : 'Deducted from Ticket Revenue'}
-                                  </span>
-                                  <span className="font-bold tabular-nums">
-                                    -{formatIDR(addonTotal)}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="mt-4 flex items-baseline justify-between border-t border-white/15 pt-3.5">
-                              <span className="text-xs font-semibold text-white/80">
-                                {isId ? 'Bayar Sekarang' : 'Due Now'}
-                              </span>
-                              <span className="text-3xl font-extrabold text-lime tabular-nums">
-                                {formatIDR(totalDueNow)}
-                              </span>
-                            </div>
-
-                            <button
-                              type="button"
-                              disabled={provisioning}
-                              onClick={handleSubmit}
-                              className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-lime px-5 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] disabled:opacity-70"
+                            <motion.section
+                              initial={{ opacity: 0, y: 14 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.36, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+                              className={!upgradingEvent ? 'border-t border-border pt-4' : ''}
                             >
-                              {provisioning ? (
-                                <>
-                                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                                  <span>{isId ? 'Mengaktifkan...' : 'Activating...'}</span>
-                                </>
-                              ) : totalDueNow > 0 ? (
-                                <>
-                                  <span>{isId ? 'Lanjut Pembayaran' : 'Proceed to Payment'}</span>
-                                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                                </>
-                              ) : (
-                                <>
-                                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                                  <span>
-                                    {isId ? 'Aktifkan Modul Sekarang' : 'Activate Modules Now'}
-                                  </span>
-                                </>
-                              )}
-                            </button>
+                              {renderAddonsAndBilling()}
+                            </motion.section>
                           </div>
-                        </aside>
-                      </div>
-                    </div>
-                  )}
+
+                          {/* RIGHT SUMMARY CARD */}
+                          <motion.aside
+                            initial={{ opacity: 0, y: 16 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.4, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+                            className="w-full min-w-0 lg:col-span-5 lg:sticky lg:top-0 lg:self-start"
+                          >
+                            <div className="w-full rounded-[22px] bg-gradient-to-br from-[#171236] via-deep-purple to-brand p-5 text-white shadow-xl sm:p-6">
+                              <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-lime">
+                                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{isId ? 'Ringkasan Aktivasi' : 'Activation Summary'}</span>
+                              </div>
+
+                              <h3 className="mt-2 truncate text-lg font-extrabold">
+                                {upgradingEvent?.title || standaloneTitle.trim() || 'TixFly Operational Suite'}
+                              </h3>
+                              <p className="mt-0.5 text-xs text-white/75 tabular-nums">
+                                {upgradingEvent
+                                  ? `${totalQuota.toLocaleString('id-ID')} ${isId ? 'kuota tiket' : 'tickets'} · ${upgradingEvent.city}`
+                                  : isId
+                                    ? 'Modul Operasional Standalone'
+                                    : 'Standalone Operational Modules'}
+                              </p>
+
+                              <div className="mt-4 space-y-2 border-t border-white/15 pt-3.5 text-xs">
+                                <AnimatePresence initial={false}>
+                                  {effectiveAddonsForBilling.length === 0 ? (
+                                    <motion.p
+                                      key="empty-addons"
+                                      initial={{ opacity: 0 }}
+                                      animate={{ opacity: 1 }}
+                                      exit={{ opacity: 0 }}
+                                      transition={{ duration: 0.18 }}
+                                      className="text-[11px] text-white/65"
+                                    >
+                                      {isId
+                                        ? 'Pilih minimal 1 modul di sebelah kiri.'
+                                        : 'Select at least 1 module on the left.'}
+                                    </motion.p>
+                                  ) : (
+                                    effectiveAddonsForBilling.map((id) => {
+                                      const addon = addonsById[id];
+                                      if (!addon) return null;
+                                      const cost = calculateAddonLineCost(addon, totalQuota, addonQuantities);
+                                      const qtySuffix =
+                                        addon.model === 'fixed_per_person'
+                                          ? ` (${getAddonUnitQuantity(addon, totalQuota, addonQuantities)} org)`
+                                          : '';
+                                      return (
+                                        <motion.div
+                                          key={id}
+                                          initial={{ opacity: 0, y: 6 }}
+                                          animate={{ opacity: 1, y: 0 }}
+                                          exit={{ opacity: 0, y: -4 }}
+                                          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                                          className="flex justify-between gap-2"
+                                        >
+                                          <span className="truncate text-white/85">
+                                            {addon.name}
+                                            {qtySuffix}
+                                          </span>
+                                          <span className="font-semibold tabular-nums">
+                                            {formatIDR(cost)}
+                                          </span>
+                                        </motion.div>
+                                      );
+                                    })
+                                  )}
+                                </AnimatePresence>
+
+                                {addonTotal > 0 && effectiveBillingMode === 'revenue_deduction' && (
+                                  <div className="flex justify-between gap-2 text-lime">
+                                    <span>
+                                      {isId
+                                        ? 'Potong dari Revenue Tiket'
+                                        : 'Deducted from Ticket Revenue'}
+                                    </span>
+                                    <span className="font-bold tabular-nums">
+                                      -{formatIDR(addonTotal)}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="mt-4 flex items-baseline justify-between border-t border-white/15 pt-3.5">
+                                <span className="text-xs font-semibold text-white/80">
+                                  {isId ? 'Bayar Sekarang' : 'Due Now'}
+                                </span>
+                                <span className="text-3xl font-extrabold text-lime tabular-nums">
+                                  {formatIDR(totalDueNow)}
+                                </span>
+                              </div>
+
+                              {totalDueNow > 0 ? (
+                                <button
+                                  type="button"
+                                  disabled={provisioning}
+                                  onClick={handleSubmit}
+                                  className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-lime px-5 text-sm font-extrabold text-black transition-transform hover:scale-[1.01] disabled:opacity-70"
+                                >
+                                  {provisioning ? (
+                                    <>
+                                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                      <span>{isId ? 'Mengaktifkan...' : 'Activating...'}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span>{isId ? 'Lanjut Pembayaran' : 'Proceed to Payment'}</span>
+                                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                                    </>
+                                  )}
+                                </button>
+                              ) : (
+                                <HoldToConfirmButton
+                                  label={isId ? 'Aktifkan Modul Sekarang' : 'Activate Modules Now'}
+                                  loadingLabel={isId ? 'Mengaktifkan...' : 'Activating...'}
+                                  holdHint={isId ? 'Tahan untuk aktifkan modul' : 'Hold to activate modules'}
+                                  loading={provisioning}
+                                  onConfirm={handleSubmit}
+                                  variant="lime"
+                                  size="md"
+                                  fullWidth
+                                  className="mt-4"
+                                />
+                              )}
+                            </div>
+                          </motion.aside>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </motion.div>
               )}
             </AnimatePresence>

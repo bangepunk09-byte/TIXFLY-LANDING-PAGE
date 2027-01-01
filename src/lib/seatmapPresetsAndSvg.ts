@@ -109,7 +109,7 @@ export function syncNormalizedFromRect(z: SavedZoneData): SavedZoneData {
 /** 1. ISTORA SENAYAN — 1:1 Proportional 2D Layout matching real 3D coordinates (zero overlaps) */
 export function createIstoraZones(
   stageStyle: StageLayoutStyle = 'center',
-  courtSeating = true,
+  courtSeating = false,
 ): SavedZoneData[] {
   const isCenter = stageStyle === 'center';
   const raw: Array<Omit<SavedZoneData, 'nx' | 'nz' | 'nw' | 'nd'>> = [];
@@ -130,7 +130,7 @@ export function createIstoraZones(
           ly: 180,
           elevation: 0.25,
           structure: 'platform',
-          capacity: 340,
+          capacity: 320,
         },
         {
           id: 'ist-floor-s',
@@ -145,7 +145,7 @@ export function createIstoraZones(
           ly: 360,
           elevation: 0.25,
           structure: 'platform',
-          capacity: 340,
+          capacity: 320,
         },
         {
           id: 'ist-floor-w',
@@ -159,7 +159,7 @@ export function createIstoraZones(
           ly: 270,
           elevation: 0.25,
           structure: 'platform',
-          capacity: 340,
+          capacity: 220,
         },
         {
           id: 'ist-floor-e',
@@ -173,7 +173,7 @@ export function createIstoraZones(
           ly: 270,
           elevation: 0.25,
           structure: 'platform',
-          capacity: 340,
+          capacity: 220,
         },
       );
     } else if (stageStyle === 'catwalk') {
@@ -191,7 +191,7 @@ export function createIstoraZones(
           ly: 250,
           elevation: 0.2,
           structure: 'platform',
-          capacity: 280,
+          capacity: 260,
         },
         {
           id: 'ist-pit-r',
@@ -206,7 +206,7 @@ export function createIstoraZones(
           ly: 250,
           elevation: 0.2,
           structure: 'platform',
-          capacity: 280,
+          capacity: 260,
         },
         {
           id: 'ist-floor-bl',
@@ -221,7 +221,7 @@ export function createIstoraZones(
           ly: 349.5,
           elevation: 0.4,
           structure: 'platform',
-          capacity: 280,
+          capacity: 260,
         },
         {
           id: 'ist-ctrl',
@@ -251,7 +251,7 @@ export function createIstoraZones(
           ly: 349.5,
           elevation: 0.4,
           structure: 'platform',
-          capacity: 280,
+          capacity: 260,
         },
       );
     } else {
@@ -348,7 +348,7 @@ export function createIstoraZones(
       ly: isCenter ? 196 : 215,
       elevation: 3.7,
       structure: 'tribune',
-      capacity: isCenter ? 430 : 280,
+      capacity: isCenter ? 480 : 310,
     },
     {
       id: 'ist-royal',
@@ -363,7 +363,7 @@ export function createIstoraZones(
       ly: 270,
       elevation: 4.4,
       structure: 'balcony',
-      capacity: 180,
+      capacity: 56,
     },
     {
       id: 'ist-vip-ws',
@@ -377,7 +377,7 @@ export function createIstoraZones(
       ly: 344,
       elevation: 3.7,
       structure: 'tribune',
-      capacity: 440,
+      capacity: 480,
     },
     {
       id: 'ist-vip-en',
@@ -391,7 +391,7 @@ export function createIstoraZones(
       ly: isCenter ? 210.5 : 229.5,
       elevation: 3.7,
       structure: 'tribune',
-      capacity: isCenter ? 575 : 420,
+      capacity: isCenter ? 540 : 380,
     },
     {
       id: 'ist-vip-es',
@@ -405,7 +405,7 @@ export function createIstoraZones(
       ly: 329.5,
       elevation: 3.7,
       structure: 'tribune',
-      capacity: 575,
+      capacity: 540,
     },
   );
 
@@ -424,7 +424,7 @@ export function createIstoraZones(
         ly: 65.5,
         elevation: 3.9,
         structure: 'tribune',
-        capacity: 1220,
+        capacity: 1275,
       },
       {
         id: 'ist-corner-nw',
@@ -489,7 +489,7 @@ export function createIstoraZones(
       ly: 474.5,
       elevation: 3.9,
       structure: 'tribune',
-      capacity: 1220,
+      capacity: 1275,
     },
     {
       id: 'ist-corner-sw',
@@ -560,10 +560,10 @@ export function createBalaiSarbiniZones(): SavedZoneData[] {
     elevation: number;
     capacity: number;
   }> = [
-    { id: 'bs-pit-fl', label: 'PIT FRONT L', tier: 'vvip', x: 222, y: 146, w: 72, h: 102, elevation: 0.08, capacity: 140 },
-    { id: 'bs-pit-fr', label: 'PIT FRONT R', tier: 'vvip', x: 306, y: 146, w: 72, h: 102, elevation: 0.08, capacity: 140 },
-    { id: 'bs-pit-bl', label: 'PIT BACK L', tier: 'vip', x: 222, y: 254, w: 72, h: 106, elevation: 0.14, capacity: 140 },
-    { id: 'bs-pit-br', label: 'PIT BACK R', tier: 'vip', x: 306, y: 254, w: 72, h: 106, elevation: 0.14, capacity: 140 },
+    { id: 'bs-pit-fl', label: 'PIT FRONT L', tier: 'vvip', x: 222, y: 146, w: 72, h: 102, elevation: 0.08, capacity: 90 },
+    { id: 'bs-pit-fr', label: 'PIT FRONT R', tier: 'vvip', x: 306, y: 146, w: 72, h: 102, elevation: 0.08, capacity: 90 },
+    { id: 'bs-pit-bl', label: 'PIT BACK L', tier: 'vip', x: 222, y: 254, w: 72, h: 106, elevation: 0.14, capacity: 90 },
+    { id: 'bs-pit-br', label: 'PIT BACK R', tier: 'vip', x: 306, y: 254, w: 72, h: 106, elevation: 0.14, capacity: 90 },
   ];
   pitBlocks.forEach((f) => {
     zones.push(
@@ -590,13 +590,13 @@ export function createBalaiSarbiniZones(): SavedZoneData[] {
     elevation: number;
     capacity: number;
   }> = [
-    { id: 'bs-vip-r', label: 'VIP R', tier: 'vip', rIn: 130, startDeg: 58, endDeg: 100, elevation: 2.2, capacity: 82 },
-    { id: 'bs-silver-r1', label: 'CAT 1 R1', tier: 'cat1', rIn: 130, startDeg: 104, endDeg: 134, elevation: 2.4, capacity: 68 },
-    { id: 'bs-silver-r2', label: 'CAT 1 R2', tier: 'cat1', rIn: 130, startDeg: 138, endDeg: 164, elevation: 2.4, capacity: 62 },
-    { id: 'bs-plat-c', label: 'PLAT C', tier: 'vvip', rIn: 136, startDeg: 168, endDeg: 192, elevation: 2.6, capacity: 64 },
-    { id: 'bs-silver-l2', label: 'CAT 1 L2', tier: 'cat1', rIn: 130, startDeg: 196, endDeg: 222, elevation: 2.4, capacity: 62 },
-    { id: 'bs-silver-l1', label: 'CAT 1 L1', tier: 'cat1', rIn: 130, startDeg: 226, endDeg: 256, elevation: 2.4, capacity: 68 },
-    { id: 'bs-vip-l', label: 'VIP L', tier: 'vip', rIn: 130, startDeg: 260, endDeg: 302, elevation: 2.2, capacity: 82 },
+    { id: 'bs-vip-r', label: 'VIP R', tier: 'vip', rIn: 130, startDeg: 58, endDeg: 100, elevation: 2.2, capacity: 68 },
+    { id: 'bs-silver-r1', label: 'CAT 1 R1', tier: 'cat1', rIn: 130, startDeg: 104, endDeg: 134, elevation: 2.4, capacity: 60 },
+    { id: 'bs-silver-r2', label: 'CAT 1 R2', tier: 'cat1', rIn: 130, startDeg: 138, endDeg: 164, elevation: 2.4, capacity: 58 },
+    { id: 'bs-plat-c', label: 'PLAT C', tier: 'vvip', rIn: 136, startDeg: 168, endDeg: 192, elevation: 2.6, capacity: 46 },
+    { id: 'bs-silver-l2', label: 'CAT 1 L2', tier: 'cat1', rIn: 130, startDeg: 196, endDeg: 222, elevation: 2.4, capacity: 58 },
+    { id: 'bs-silver-l1', label: 'CAT 1 L1', tier: 'cat1', rIn: 130, startDeg: 226, endDeg: 256, elevation: 2.4, capacity: 60 },
+    { id: 'bs-vip-l', label: 'VIP L', tier: 'vip', rIn: 130, startDeg: 260, endDeg: 302, elevation: 2.2, capacity: 68 },
   ];
   for (const w of innerDefs) {
     const midDeg = (w.startDeg + w.endDeg) / 2;
@@ -635,13 +635,13 @@ export function createBalaiSarbiniZones(): SavedZoneData[] {
     capacity: number;
     isUtility?: boolean;
   }> = [
-    { id: 'bs-trib-r1', label: 'TRIBUN R1', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 56, endDeg: 92, elevation: 5.2, capacity: 112 },
-    { id: 'bs-trib-r2', label: 'TRIBUN R2', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 96, endDeg: 130, elevation: 5.2, capacity: 108 },
-    { id: 'bs-trib-r3', label: 'TRIBUN R3', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 134, endDeg: 163, elevation: 5.2, capacity: 96 },
+    { id: 'bs-trib-r1', label: 'TRIBUN R1', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 56, endDeg: 92, elevation: 5.2, capacity: 92 },
+    { id: 'bs-trib-r2', label: 'TRIBUN R2', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 96, endDeg: 130, elevation: 5.2, capacity: 88 },
+    { id: 'bs-trib-r3', label: 'TRIBUN R3', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 134, endDeg: 163, elevation: 5.2, capacity: 81 },
     { id: 'bs-foh', label: 'FOH', tier: 'utility', rIn: 192, rOut: 238, startDeg: 167, endDeg: 193, elevation: 4.25, capacity: 0, isUtility: true },
-    { id: 'bs-trib-l3', label: 'TRIBUN L3', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 197, endDeg: 226, elevation: 5.2, capacity: 96 },
-    { id: 'bs-trib-l2', label: 'TRIBUN L2', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 230, endDeg: 264, elevation: 5.2, capacity: 108 },
-    { id: 'bs-trib-l1', label: 'TRIBUN L1', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 268, endDeg: 304, elevation: 5.2, capacity: 112 },
+    { id: 'bs-trib-l3', label: 'TRIBUN L3', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 197, endDeg: 226, elevation: 5.2, capacity: 81 },
+    { id: 'bs-trib-l2', label: 'TRIBUN L2', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 230, endDeg: 264, elevation: 5.2, capacity: 88 },
+    { id: 'bs-trib-l1', label: 'TRIBUN L1', tier: 'cat2', rIn: 192, rOut: 244, startDeg: 268, endDeg: 304, elevation: 5.2, capacity: 92 },
   ];
   for (const w of outerDefs) {
     const midDeg = (w.startDeg + w.endDeg) / 2;
@@ -710,7 +710,7 @@ export function createCenterArenaZones(prefix: string): SavedZoneData[] {
 export function getPresetZones(
   id: Exclude<VenuePresetId, 'custom-svg'>,
   stageStyle?: StageLayoutStyle,
-  courtSeating = true,
+  courtSeating = false,
 ): SavedZoneData[] {
   if (id === 'balai-sarbini') return createBalaiSarbiniZones();
   if (id === 'istora') return createIstoraZones(stageStyle ?? 'center', courtSeating);
@@ -729,16 +729,16 @@ export const VENUE_TEMPLATE_LIST: Array<{
     id: 'istora',
     name: 'Istora Senayan',
     city: 'Jakarta',
-    subtitleId: 'Arena Indoor Tribun + Court Seating (360° / End Stage)',
-    subtitleEn: 'Indoor Tribune Arena + Court Seating (360° / End Stage)',
+    subtitleId: 'Arena Indoor Tribun 7.166 Kursi + Opsi Court Seating',
+    subtitleEn: 'Indoor Tribune Arena 7,166 Seats + Optional Court Seating',
     defaultStageStyle: 'center',
   },
   {
     id: 'balai-sarbini',
     name: 'Balai Sarbini',
     city: 'Jakarta',
-    subtitleId: 'Auditorium Horseshoe Dome + Orchestra Pit + Balkon',
-    subtitleEn: 'Circular Horseshoe Dome + Orchestra Pit + Balcony',
+    subtitleId: 'Auditorium Horseshoe Dome 1.300 Kursi + Orchestra Pit',
+    subtitleEn: 'Circular Horseshoe Dome 1,300 Seats + Orchestra Pit',
     defaultStageStyle: 'standard',
   },
   {
@@ -754,7 +754,7 @@ export const VENUE_TEMPLATE_LIST: Array<{
 export function buildEmbeddedSeatmapFromPreset(
   venue: Exclude<VenuePresetId, 'custom-svg'>,
   stageStyle?: StageLayoutStyle,
-  courtSeating = true,
+  courtSeating = false,
 ): EmbeddedEventSeatmap {
   const meta = VENUE_TEMPLATE_LIST.find((v) => v.id === venue) ?? VENUE_TEMPLATE_LIST[0];
   const resolvedStage = stageStyle ?? meta.defaultStageStyle;

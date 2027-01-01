@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowDown,
   ArrowUp,
   Award,
+  BarChart3,
   BookOpen,
   Briefcase,
   Image as ImageIcon,
@@ -30,11 +32,14 @@ import {
 import { formatIDR } from '../data/pricingConfig';
 import type { AddonConfig, EventCategory } from '../types/tixfly';
 import { CmsImageUploadField } from './CmsImageUploadField';
+import { CmsWebAnalyticsPanel } from './CmsWebAnalyticsPanel';
+import { HoldToConfirmButton } from './HoldToConfirmButton';
 import { PillDropdown } from './PillDropdown';
 
-type CmsSubTab = 'hero' | 'logos' | 'illustrations' | 'copy' | 'addons' | 'blog' | 'cases';
+type CmsSubTab = 'analytics' | 'hero' | 'logos' | 'illustrations' | 'copy' | 'addons' | 'blog' | 'cases';
 
 const SUB_TABS: Array<{ id: CmsSubTab; label: string; icon: typeof ImageIcon }> = [
+  { id: 'analytics', label: 'Web Analytics', icon: BarChart3 },
   { id: 'hero', label: 'Hero Banners', icon: ImageIcon },
   { id: 'logos', label: 'Trusted By Logos', icon: Award },
   { id: 'illustrations', label: 'Solutions Art', icon: Sparkles },
@@ -76,8 +81,7 @@ export function CmsManagerPanel({
   cms: CmsData;
   onChange: (next: CmsData) => void;
 }) {
-  const [subTab, setSubTab] = useState<CmsSubTab>('hero');
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [subTab, setSubTab] = useState<CmsSubTab>('analytics');
 
   const commit = (next: CmsData, message = 'Changes saved & synced live.') => {
     saveCmsData(next);
@@ -88,7 +92,6 @@ export function CmsManagerPanel({
   const handleResetAll = () => {
     const fresh = resetCmsData();
     onChange(fresh);
-    setConfirmReset(false);
     toast.success('All website content restored to defaults.');
   };
 
@@ -97,41 +100,23 @@ export function CmsManagerPanel({
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-border bg-surface p-4 sm:p-5">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-brand dark:text-lime">
-            Website &amp; Content Manager (CMS)
+            Website Analytics &amp; Content Manager (CMS)
           </p>
           <p className="mt-1 text-xs text-muted">
-            Upload banners, client logos, Solutions illustrations, blog covers, and case study photos — all changes sync live without editing code.
+            Monitor live website visitors &amp; all TixFly feature analytics, and manage banners, client logos, add-ons, blog articles, and case studies live.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          {confirmReset ? (
-            <>
-              <button
-                type="button"
-                onClick={handleResetAll}
-                className="h-9 rounded-full bg-red-500 px-4 text-xs font-bold text-white hover:bg-red-600"
-              >
-                Confirm Reset
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="h-9 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-ink"
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface2/60 px-4 text-xs font-semibold text-ink transition-colors hover:border-red-500/40 hover:text-red-500"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Defaults</span>
-            </button>
-          )}
+          <HoldToConfirmButton
+            label="Reset Defaults"
+            holdHint="Hold to reset all CMS"
+            variant="danger"
+            size="sm"
+            hintPosition="bottom"
+            icon={<RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+            onConfirm={handleResetAll}
+          />
         </div>
       </div>
 
@@ -145,18 +130,25 @@ export function CmsManagerPanel({
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
-                active
-                  ? 'bg-brand text-white shadow-xs'
-                  : 'text-ink/80 hover:text-brand'
+              className={`relative inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                active ? 'text-white' : 'text-ink/80 hover:text-brand'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{tab.label}</span>
+              {active && (
+                <motion.span
+                  layoutId="cms-sub-tab-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                />
+              )}
+              <Icon className="relative z-10 h-3.5 w-3.5" />
+              <span className="relative z-10">{tab.label}</span>
             </button>
           );
         })}
       </div>
+
+      {subTab === 'analytics' && <CmsWebAnalyticsPanel />}
 
       {subTab === 'hero' && (
         <HeroSlidesEditor
@@ -271,14 +263,14 @@ function HeroSlidesEditor({
             <Plus className="h-3.5 w-3.5" />
             <span>Add Banner Slide</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onSave(draft)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-xs font-bold text-white hover:bg-brand-hover"
-          >
-            <Save className="h-3.5 w-3.5" />
-            <span>Save &amp; Publish</span>
-          </button>
+          <HoldToConfirmButton
+            label="Save & Publish"
+            holdHint="Hold to publish live"
+            variant="brand"
+            size="sm"
+            icon={<Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+            onConfirm={() => onSave(draft)}
+          />
         </div>
       </div>
 
@@ -421,14 +413,14 @@ function TrustedLogosEditor({
             <Plus className="h-3.5 w-3.5" />
             <span>Add Client Logo</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onSave(draft)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-xs font-bold text-white hover:bg-brand-hover"
-          >
-            <Save className="h-3.5 w-3.5" />
-            <span>Save Logos</span>
-          </button>
+          <HoldToConfirmButton
+            label="Save Logos"
+            holdHint="Hold to publish live"
+            variant="brand"
+            size="sm"
+            icon={<Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+            onConfirm={() => onSave(draft)}
+          />
         </div>
       </div>
 
@@ -573,14 +565,14 @@ function SolutionsIllustrationsEditor({
             Upload custom transparent artwork to replace any default SVG illustration on /solutions.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onSave(draft)}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-xs font-bold text-white hover:bg-brand-hover"
-        >
-          <Save className="h-3.5 w-3.5" />
-          <span>Save Illustrations</span>
-        </button>
+        <HoldToConfirmButton
+          label="Save Illustrations"
+          holdHint="Hold to publish live"
+          variant="brand"
+          size="sm"
+          icon={<Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          onConfirm={() => onSave(draft)}
+        />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -630,14 +622,14 @@ function SiteCopyEditor({
             Customize both the bottom homepage CTA banner and the About Us rounded header banner via image upload.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onSave(draft)}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-xs font-bold text-white hover:bg-brand-hover"
-        >
-          <Save className="h-3.5 w-3.5" />
-          <span>Save Banners &amp; Copy</span>
-        </button>
+        <HoldToConfirmButton
+          label="Save Banners & Copy"
+          holdHint="Hold to publish live"
+          variant="brand"
+          size="sm"
+          icon={<Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          onConfirm={() => onSave(draft)}
+        />
       </div>
 
       <div className="space-y-4">
@@ -850,14 +842,14 @@ function AddonsEditor({
             <Plus className="h-3.5 w-3.5" />
             <span>Add Module</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onSave(draft)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-xs font-bold text-white hover:bg-brand-hover"
-          >
-            <Save className="h-3.5 w-3.5" />
-            <span>Save &amp; Sync</span>
-          </button>
+          <HoldToConfirmButton
+            label="Save & Sync"
+            holdHint="Hold to sync live"
+            variant="brand"
+            size="sm"
+            icon={<Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+            onConfirm={() => onSave(draft)}
+          />
         </div>
       </div>
 
@@ -1039,14 +1031,14 @@ function BlogEditor({
             <Plus className="h-3.5 w-3.5" />
             <span>New Article</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onSave(draft)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-xs font-bold text-white hover:bg-brand-hover"
-          >
-            <Save className="h-3.5 w-3.5" />
-            <span>Publish Blog</span>
-          </button>
+          <HoldToConfirmButton
+            label="Publish Blog"
+            holdHint="Hold to publish live"
+            variant="brand"
+            size="sm"
+            icon={<Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+            onConfirm={() => onSave(draft)}
+          />
         </div>
       </div>
 
@@ -1168,14 +1160,14 @@ function CaseStudiesEditor({
         <h3 className="text-base font-extrabold text-ink">
           Portfolio Case Studies ({draft.length})
         </h3>
-        <button
-          type="button"
-          onClick={() => onSave(draft)}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-xs font-bold text-white hover:bg-brand-hover"
-        >
-          <Save className="h-3.5 w-3.5" />
-          <span>Save Case Studies</span>
-        </button>
+        <HoldToConfirmButton
+          label="Save Case Studies"
+          holdHint="Hold to publish live"
+          variant="brand"
+          size="sm"
+          icon={<Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          onConfirm={() => onSave(draft)}
+        />
       </div>
 
       {draft.map((study, idx) => (

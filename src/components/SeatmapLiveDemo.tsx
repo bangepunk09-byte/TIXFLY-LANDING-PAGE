@@ -576,11 +576,11 @@ export function SeatmapLiveDemo() {
 
   const [venue, setVenue] = useState<VenuePresetId>('istora');
   const [stageStyle, setStageStyle] = useState<StageLayoutStyle>('center');
-  const [courtSeating, setCourtSeating] = useState(true);
+  const [courtSeating, setCourtSeating] = useState(false);
 
   // Instant 2D zones & props vs deferred 3D (dragging never stalls WebGL!)
-  const [zones, setZones] = useState<MapZone[]>(() => createIstoraZones('center', true));
-  const [zones3D, setZones3D] = useState<MapZone[]>(() => createIstoraZones('center', true));
+  const [zones, setZones] = useState<MapZone[]>(() => createIstoraZones('center', false));
+  const [zones3D, setZones3D] = useState<MapZone[]>(() => createIstoraZones('center', false));
   const zonesRef = useRef<MapZone[]>(zones);
   zonesRef.current = zones;
 
@@ -616,7 +616,7 @@ export function SeatmapLiveDemo() {
     venue: Exclude<VenuePresetId, 'custom-svg'>;
     stageStyle: StageLayoutStyle;
     courtSeating: boolean;
-  }>({ venue: 'istora', stageStyle: 'center', courtSeating: true });
+  }>({ venue: 'istora', stageStyle: 'center', courtSeating: false });
 
   // Pen tool state
   const [penPoints, setPenPoints] = useState<Array<[number, number]>>([]);

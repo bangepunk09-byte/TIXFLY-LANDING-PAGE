@@ -13,7 +13,11 @@ import {
 
 export interface CenterpieceBeamFixture {
   pivot: THREE.Object3D;
-  beamUniforms: { uColor: { value: THREE.Color }; uOpacity: { value: number } };
+  beamUniforms: {
+    uColor: { value: THREE.Color };
+    uOpacity: { value: number };
+    uTime: { value: number };
+  };
   lensMat: THREE.MeshStandardMaterial;
   basePitch: number;
   baseYaw: number;
@@ -590,15 +594,15 @@ export function buildEventCenterpiece(
           map: headerTex,
           emissiveMap: headerTex,
           emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.28,
+          emissiveIntensity: 0.16,
           roughness: 0.45,
         }),
       ),
     );
     headerFace.position.set(0, roofY + 0.56, tzFront + 0.445);
     headerFace.userData.nightGlow = true;
-    headerFace.userData.dayEmissive = 0.26;
-    headerFace.userData.nightEmissive = 0.95;
+    headerFace.userData.dayEmissive = 0.16;
+    headerFace.userData.nightEmissive = 0.58;
     group.add(headerFace);
 
     // Twin Tall Vertical Hanging Side Banners (exact 1:1 aspect ratio 1.56 x 4.34!)
@@ -634,15 +638,15 @@ export function buildEventCenterpiece(
             map: tex,
             emissiveMap: tex,
             emissive: new THREE.Color(0xffffff),
-            emissiveIntensity: 0.2,
+            emissiveIntensity: 0.14,
             roughness: 0.48,
           }),
         ),
       );
       bPlane.position.set(x, deckH + 2.33, tzFront + 0.39);
       bPlane.userData.nightGlow = true;
-      bPlane.userData.dayEmissive = 0.18;
-      bPlane.userData.nightEmissive = 0.78;
+      bPlane.userData.dayEmissive = 0.14;
+      bPlane.userData.nightEmissive = 0.52;
       group.add(bPlane);
     });
 
@@ -665,15 +669,15 @@ export function buildEventCenterpiece(
           map: backdropTex,
           emissiveMap: backdropTex,
           emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.32,
+          emissiveIntensity: 0.18,
           roughness: 0.42,
         }),
       ),
     );
     backdropPlane.position.set(0, deckH + 2.34, tzBack + 0.255);
     backdropPlane.userData.nightGlow = true;
-    backdropPlane.userData.dayEmissive = 0.3;
-    backdropPlane.userData.nightEmissive = 1.15;
+    backdropPlane.userData.dayEmissive = 0.18;
+    backdropPlane.userData.nightEmissive = 0.68;
     group.add(backdropPlane);
 
     // Left-Side Stepped Metallic LEGO Staircase with Handrail (matching image_23b16a90.png!)

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Building2,
@@ -21,7 +22,9 @@ import { useCmsData } from '../hooks/useCmsData';
 import { localizeDefaultSiteCopy, useLanguage } from '../lib/i18n';
 import type { EventCategory, EventItem } from '../types/tixfly';
 import { EventCard } from './EventCard';
+import { MagneticWrap } from './MagneticWrap';
 import { PillDropdown } from './PillDropdown';
+import { ScrollReveal } from './ScrollReveal';
 
 const INDUSTRY_ICONS: Record<EventCategory, typeof Music2> = {
   'Music & Concerts': Music2,
@@ -55,17 +58,19 @@ export function EventIndustriesSection() {
   return (
     <section className="tixfly-diagonal-bg bg-bg py-12 lg:py-14">
       <div className="mx-auto max-w-[1440px] px-4 text-center sm:px-6 lg:px-10">
-        <h2 className="text-[clamp(1.9rem,3.4vw,2.85rem)] font-extrabold tracking-[-0.03em] text-brand">
-          {isId ? 'Dibangun untuk Setiap Jenis Event' : 'Built for Every Kind of Event'}
-        </h2>
-        <p className="mx-auto mt-2.5 max-w-2xl text-base text-muted sm:text-lg">
-          {isId
-            ? 'Mulai dari konser hingga konferensi — lihat bagaimana penyelenggara seperti Anda memanfaatkan TixFly.'
-            : 'From concerts to conferences — see how organizers like you put TixFly to work.'}
-        </p>
+        <ScrollReveal>
+          <h2 className="text-[clamp(1.9rem,3.4vw,2.85rem)] font-extrabold tracking-[-0.03em] text-brand">
+            {isId ? 'Dibangun untuk Setiap Jenis Event' : 'Built for Every Kind of Event'}
+          </h2>
+          <p className="mx-auto mt-2.5 max-w-2xl text-base text-muted sm:text-lg">
+            {isId
+              ? 'Mulai dari konser hingga konferensi — lihat bagaimana penyelenggara seperti Anda memanfaatkan TixFly.'
+              : 'From concerts to conferences — see how organizers like you put TixFly to work.'}
+          </p>
+        </ScrollReveal>
 
         {/* Expressive interactive button cluster matching reference */}
-        <div className="mt-7 flex flex-col items-center gap-3">
+        <ScrollReveal delay={0.08} className="mt-7 flex flex-col items-center gap-3">
           {[row1, row2, row3].map((row, rowIdx) => (
             <div
               key={rowIdx}
@@ -94,25 +99,27 @@ export function EventIndustriesSection() {
               })}
             </div>
           ))}
-        </div>
+        </ScrollReveal>
 
         {/* Active category insight bar */}
-        <div className="mx-auto mt-6 max-w-2xl rounded-[20px] border border-border bg-surface px-6 py-4 text-left shadow-[var(--shadow-card)] sm:flex sm:items-center sm:justify-between sm:gap-6">
-          <div>
-            <p className="text-sm font-bold text-ink">{hoveredIndustry.name}</p>
-            <p className="mt-1 text-sm leading-relaxed text-muted">
-              {hoveredIndustry.description}
-            </p>
+        <ScrollReveal delay={0.14}>
+          <div className="tixfly-card mx-auto mt-6 max-w-2xl px-6 py-4 text-left sm:flex sm:items-center sm:justify-between sm:gap-6">
+            <div>
+              <p className="text-sm font-bold text-ink">{hoveredIndustry.name}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
+                {hoveredIndustry.description}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSelectIndustry(hoveredIndustry.name)}
+              className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full border border-brand/30 bg-soft-purple px-4 text-xs font-bold text-brand dark:text-white whitespace-nowrap shrink-0 transition-colors hover:bg-brand hover:text-white sm:mt-0"
+            >
+              <span>{isId ? 'Lihat Event' : 'Browse Events'}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => handleSelectIndustry(hoveredIndustry.name)}
-            className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full border border-brand/30 bg-soft-purple px-4 text-xs font-bold text-brand dark:text-white whitespace-nowrap shrink-0 transition-colors hover:bg-brand hover:text-white sm:mt-0"
-          >
-            <span>{isId ? 'Lihat Event' : 'Browse Events'}</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );
@@ -181,7 +188,7 @@ export function EventCatalogPreview({ events }: LandingSectionsProps) {
       className="scroll-mt-[75px] border-t border-border bg-surface2/55 py-12 lg:py-16"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+        <ScrollReveal className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <h2 className="text-[clamp(1.9rem,3.4vw,2.85rem)] font-extrabold tracking-[-0.03em] text-ink">
               {isId ? 'Temukan Event Seru Terkini' : "Discover What's Happening"}
@@ -202,80 +209,92 @@ export function EventCatalogPreview({ events }: LandingSectionsProps) {
                 { id: 'ongoing', label: isId ? 'Berlangsung' : 'Ongoing' },
                 { id: 'popular', label: isId ? 'Populer' : 'Popular' },
               ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`h-9 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
-                  activeTab === tab.id
-                    ? 'bg-brand text-white shadow-xs'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative h-9 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 ${
+                    active ? 'text-white' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="home-catalog-tab-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* Pill-standardized filter bar */}
-        <div className="mt-6 grid gap-2.5 rounded-[28px] border border-border bg-surface p-2.5 shadow-[var(--shadow-card)] md:grid-cols-[1.6fr_1fr_0.9fr_0.9fr] lg:rounded-full">
-          <label className="relative flex items-center">
-            <Search className="pointer-events-none absolute left-4 h-4 w-4 text-muted" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={isId ? 'Cari konser, lari, venue...' : 'Search concerts, runs, venues...'}
-              className="h-11 w-full rounded-full bg-surface2 pl-10 pr-4 text-sm text-ink placeholder:text-muted transition-colors focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/30"
+        <ScrollReveal delay={0.07}>
+          <div className="mt-6 grid gap-2.5 rounded-[28px] border border-border bg-surface p-2.5 shadow-[var(--shadow-card)] md:grid-cols-[1.6fr_1fr_0.9fr_0.9fr] lg:rounded-full">
+            <label className="relative flex items-center">
+              <Search className="pointer-events-none absolute left-4 h-4 w-4 text-muted" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={isId ? 'Cari konser, lari, venue...' : 'Search concerts, runs, venues...'}
+                className="h-11 w-full rounded-full bg-surface2 pl-10 pr-4 text-sm text-ink placeholder:text-muted transition-colors focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/30"
+              />
+            </label>
+
+            <PillDropdown
+              value={categoryFilter}
+              onChange={setCategoryFilter}
+              ariaLabel={isId ? 'Filter kategori' : 'Filter by category'}
+              icon={<SlidersHorizontal className="h-4 w-4" />}
+              options={[
+                { value: 'all', label: isId ? 'Semua Kategori' : 'All Categories' },
+                ...INDUSTRIES.map((ind) => ({ value: ind.name, label: ind.name })),
+              ]}
             />
-          </label>
 
-          <PillDropdown
-            value={categoryFilter}
-            onChange={setCategoryFilter}
-            ariaLabel={isId ? 'Filter kategori' : 'Filter by category'}
-            icon={<SlidersHorizontal className="h-4 w-4" />}
-            options={[
-              { value: 'all', label: isId ? 'Semua Kategori' : 'All Categories' },
-              ...INDUSTRIES.map((ind) => ({ value: ind.name, label: ind.name })),
-            ]}
-          />
+            <PillDropdown
+              value={locationFilter}
+              onChange={setLocationFilter}
+              ariaLabel={isId ? 'Filter kota' : 'Filter by location'}
+              icon={<MapPin className="h-4 w-4" />}
+              options={[
+                { value: 'all', label: isId ? 'Semua Kota' : 'All Cities' },
+                ...cities.map((city) => ({ value: city, label: city })),
+              ]}
+            />
 
-          <PillDropdown
-            value={locationFilter}
-            onChange={setLocationFilter}
-            ariaLabel={isId ? 'Filter kota' : 'Filter by location'}
-            icon={<MapPin className="h-4 w-4" />}
-            options={[
-              { value: 'all', label: isId ? 'Semua Kota' : 'All Cities' },
-              ...cities.map((city) => ({ value: city, label: city })),
-            ]}
-          />
-
-          <PillDropdown
-            value={dateFilter}
-            onChange={setDateFilter}
-            ariaLabel={isId ? 'Filter bulan' : 'Filter by month'}
-            align="right"
-            icon={<CalendarDays className="h-4 w-4" />}
-            options={[
-              { value: 'all', label: isId ? 'Semua Tanggal' : 'Any Date' },
-              { value: '2026-12', label: isId ? 'Des 2026' : 'Dec 2026' },
-              { value: '2027-01', label: 'Jan 2027' },
-              { value: '2027-02', label: 'Feb 2027' },
-              { value: '2027-03', label: 'Mar 2027' },
-              { value: '2027-04', label: 'Apr 2027' },
-            ]}
-          />
-        </div>
+            <PillDropdown
+              value={dateFilter}
+              onChange={setDateFilter}
+              ariaLabel={isId ? 'Filter bulan' : 'Filter by month'}
+              align="right"
+              icon={<CalendarDays className="h-4 w-4" />}
+              options={[
+                { value: 'all', label: isId ? 'Semua Tanggal' : 'Any Date' },
+                { value: '2026-12', label: isId ? 'Des 2026' : 'Dec 2026' },
+                { value: '2027-01', label: 'Jan 2027' },
+                { value: '2027-02', label: 'Feb 2027' },
+                { value: '2027-03', label: 'Mar 2027' },
+                { value: '2027-04', label: 'Apr 2027' },
+              ]}
+            />
+          </div>
+        </ScrollReveal>
 
         {/* Event card grid */}
         {filteredEvents.length > 0 ? (
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredEvents.map((event) => (
-              <EventCard key={event.id} event={event} />
+            {filteredEvents.map((event, idx) => (
+              <ScrollReveal key={event.id} delay={Math.min(idx * 0.06, 0.24)} className="h-full">
+                <EventCard event={event} />
+              </ScrollReveal>
             ))}
           </div>
         ) : (
@@ -300,13 +319,15 @@ export function EventCatalogPreview({ events }: LandingSectionsProps) {
         )}
 
         <div className="mt-10 flex justify-center">
-          <Link
-            to="/events"
-            className="inline-flex h-12 items-center gap-2 rounded-full border border-brand bg-surface px-7 text-sm font-bold text-brand dark:text-white transition-all duration-200 hover:bg-brand hover:text-white"
-          >
-            <span>{isId ? 'Jelajahi Semua Event' : 'Explore All Events'}</span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
+          <MagneticWrap>
+            <Link
+              to="/events"
+              className="inline-flex h-12 items-center gap-2 rounded-full border border-brand bg-surface px-7 text-sm font-bold text-brand dark:text-white transition-all duration-200 hover:bg-brand hover:text-white"
+            >
+              <span>{isId ? 'Jelajahi Semua Event' : 'Explore All Events'}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </MagneticWrap>
         </div>
       </div>
     </section>
@@ -374,7 +395,7 @@ export function HowItWorksSection() {
   return (
     <section className="border-t border-border bg-surface py-14 lg:py-16">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="max-w-2xl">
+        <ScrollReveal className="max-w-2xl">
           <h2 className="text-[clamp(1.9rem,3.4vw,2.85rem)] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink">
             {isId
               ? 'Semua yang Dibutuhkan untuk Mewujudkan Event Anda.'
@@ -385,21 +406,23 @@ export function HowItWorksSection() {
               ? 'Mulai dari tiket inti wajib dan aktifkan alur operasional tambahan hanya saat dibutuhkan.'
               : 'Start with mandatory core ticketing and activate extra workflows only when your event demands them.'}
           </p>
-        </div>
+        </ScrollReveal>
 
-        <div className="mt-10 grid gap-10 border-t border-border pt-10 sm:grid-cols-2 lg:grid-cols-4">
-          {steps.map((step) => (
-            <div key={step.number} className="flex flex-col">
-              <span className="text-2xl font-extrabold text-brand tabular-nums">
-                {step.number}
-              </span>
-              <h3 className="mt-4 text-lg font-bold tracking-tight text-ink">
-                {step.title}
-              </h3>
-              <p className="mt-2.5 text-sm leading-relaxed text-muted">
-                {step.description}
-              </p>
-            </div>
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map((step, idx) => (
+            <ScrollReveal key={step.number} delay={idx * 0.08} className="h-full">
+              <div className="tixfly-card flex h-full flex-col p-6">
+                <span className="text-2xl font-extrabold text-brand tabular-nums dark:text-lime">
+                  {step.number}
+                </span>
+                <h3 className="mt-4 text-lg font-bold tracking-tight text-ink">
+                  {step.title}
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-muted">
+                  {step.description}
+                </p>
+              </div>
+            </ScrollReveal>
           ))}
         </div>
       </div>
@@ -416,42 +439,46 @@ export function OrganizerCtaSection() {
   return (
     <section className="bg-surface pb-6 pt-4 lg:pb-8">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#171236] via-deep-purple to-brand px-8 py-14 text-white shadow-[0_28px_60px_-24px_rgba(81,62,221,0.55)] sm:px-12 lg:flex lg:items-center lg:justify-between lg:px-16 lg:py-20">
-          {bgImage && (
-            <>
-              <img
-                src={bgImage}
-                alt=""
-                referrerPolicy="no-referrer"
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-              />
-              <div
-                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#171236]/92 via-deep-purple/78 to-brand/68"
-                aria-hidden="true"
-              />
-            </>
-          )}
+        <ScrollReveal direction="scale">
+          <div className="tixfly-spotlight relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#171236] via-deep-purple to-brand px-8 py-14 text-white shadow-[0_28px_60px_-24px_rgba(81,62,221,0.55)] sm:px-12 lg:flex lg:items-center lg:justify-between lg:px-16 lg:py-20">
+            {bgImage && (
+              <>
+                <img
+                  src={bgImage}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                />
+                <div
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#171236]/92 via-deep-purple/78 to-brand/68"
+                  aria-hidden="true"
+                />
+              </>
+            )}
 
-          <div className="relative z-10 max-w-3xl">
-            <h2 className="whitespace-pre-line text-[clamp(1.9rem,3.6vw,3rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
-              {copy.ctaHeadline}
-            </h2>
-            <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-white/85 sm:text-lg">
-              {copy.ctaDescription}
-            </p>
-          </div>
+            <div className="relative z-10 max-w-3xl">
+              <h2 className="whitespace-pre-line text-[clamp(1.9rem,3.6vw,3rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
+                {copy.ctaHeadline}
+              </h2>
+              <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-white/85 sm:text-lg">
+                {copy.ctaDescription}
+              </p>
+            </div>
 
-          <div className="relative z-10 mt-8 shrink-0 lg:mt-0">
-            <Link
-              to="/create-event"
-              className="inline-flex h-13 items-center gap-2 rounded-full bg-lime px-8 text-sm font-extrabold text-black shadow-lg transition-all duration-200 hover:bg-white active:scale-[0.98]"
-            >
-              <span>{copy.ctaButtonLabel}</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            <div className="relative z-10 mt-8 shrink-0 lg:mt-0">
+              <MagneticWrap>
+                <Link
+                  to="/create-event"
+                  className="inline-flex h-13 items-center gap-2 rounded-full bg-lime px-8 text-sm font-extrabold text-black shadow-lg transition-all duration-200 hover:bg-white active:scale-[0.98]"
+                >
+                  <span>{copy.ctaButtonLabel}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </MagneticWrap>
+            </div>
           </div>
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );
@@ -466,50 +493,52 @@ export function EventWorldBannerSection() {
       className="bg-surface pb-20 pt-4 lg:pb-24"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <Link
-          to="/event-world"
-          className="group relative block overflow-hidden rounded-[28px] border border-brand/25 bg-[#1B153D] px-8 py-12 text-white shadow-[0_24px_56px_-22px_rgba(23,18,54,0.52)] transition-transform duration-300 hover:-translate-y-1 sm:px-12 lg:flex lg:items-center lg:justify-between lg:gap-10 lg:px-16 lg:py-16"
-        >
-          <img
-            src="/assets/aistudio/image_f946d9d5.png"
-            alt={isId ? 'Pratinjau dunia LEGO 3D TixFly Event World' : 'TixFly 3D LEGO Event World diorama preview'}
-            referrerPolicy="no-referrer"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#120D2B]/94 via-[#1D154B]/82 to-[#1D154B]/38"
-          />
+        <ScrollReveal direction="scale">
+          <Link
+            to="/event-world"
+            className="tixfly-spotlight group relative block overflow-hidden rounded-[28px] border border-brand/25 bg-[#1B153D] px-8 py-12 text-white shadow-[0_24px_56px_-22px_rgba(23,18,54,0.52)] transition-transform duration-300 hover:-translate-y-1 sm:px-12 lg:flex lg:items-center lg:justify-between lg:gap-10 lg:px-16 lg:py-16"
+          >
+            <img
+              src="/assets/aistudio/image_f946d9d5.png"
+              alt={isId ? 'Pratinjau dunia LEGO 3D TixFly Event World' : 'TixFly 3D LEGO Event World diorama preview'}
+              referrerPolicy="no-referrer"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#120D2B]/94 via-[#1D154B]/82 to-[#1D154B]/38"
+            />
 
-          <div className="relative z-10 max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-wider text-lime">
-              {isId
-                ? 'Simulator Event 3D Interaktif · Preview Venue Live'
-                : 'Interactive 3D Event Simulator · Live Venue Preview'}
-            </p>
-            <h2 className="mt-2.5 text-[clamp(1.75rem,3.1vw,2.65rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
-              {isId
-                ? 'Lihat Seluruh Ekosistem Eventmu Berjalan Live di 3D.'
-                : 'See Your Entire Event Ecosystem Run Live in 3D.'}
-            </h2>
-            <p className="mt-3.5 text-sm leading-relaxed text-white/85 sm:text-base">
-              {isId
-                ? 'Pilih jenis event dan venue, pantau langsung alur gate, POS, hingga pergerakan audiens secara real-time, lalu cek proyeksi GMV, habit belanja pengunjung, dan performa tenant sebelum hari-H.'
-                : 'Pick your event type and venue, watch ticketing, gates, POS, and crowd flow work together in real time, and preview projected GMV, audience spending habits, and top tenant performance before event day.'}
-            </p>
-          </div>
+            <div className="relative z-10 max-w-2xl">
+              <p className="text-xs font-bold uppercase tracking-wider text-lime">
+                {isId
+                  ? 'Simulator Event 3D Interaktif · Preview Venue Live'
+                  : 'Interactive 3D Event Simulator · Live Venue Preview'}
+              </p>
+              <h2 className="mt-2.5 text-[clamp(1.75rem,3.1vw,2.65rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white">
+                {isId
+                  ? 'Lihat Seluruh Ekosistem Eventmu Berjalan Live di 3D.'
+                  : 'See Your Entire Event Ecosystem Run Live in 3D.'}
+              </h2>
+              <p className="mt-3.5 text-sm leading-relaxed text-white/85 sm:text-base">
+                {isId
+                  ? 'Pilih jenis event dan venue, pantau langsung alur gate, POS, hingga pergerakan audiens secara real-time, lalu cek proyeksi GMV, habit belanja pengunjung, dan performa tenant sebelum hari-H.'
+                  : 'Pick your event type and venue, watch ticketing, gates, POS, and crowd flow work together in real time, and preview projected GMV, audience spending habits, and top tenant performance before event day.'}
+              </p>
+            </div>
 
-          <div className="relative z-10 mt-7 shrink-0 lg:mt-0">
-            <span className="inline-flex h-13 items-center gap-2.5 rounded-full bg-lime px-8 text-sm font-extrabold text-black shadow-lg transition-colors duration-200 group-hover:bg-white">
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              <span>{isId ? 'Coba Simulator 3D' : 'Try 3D Simulator'}</span>
-              <ArrowRight
-                className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
-                aria-hidden="true"
-              />
-            </span>
-          </div>
-        </Link>
+            <div className="relative z-10 mt-7 shrink-0 lg:mt-0">
+              <span className="inline-flex h-13 items-center gap-2.5 rounded-full bg-lime px-8 text-sm font-extrabold text-black shadow-lg transition-colors duration-200 group-hover:bg-white">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <span>{isId ? 'Coba Simulator 3D' : 'Try 3D Simulator'}</span>
+                <ArrowRight
+                  className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </span>
+            </div>
+          </Link>
+        </ScrollReveal>
       </div>
     </section>
   );

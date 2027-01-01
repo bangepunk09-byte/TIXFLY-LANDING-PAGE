@@ -1,3 +1,6 @@
+import type { MouseEvent, PointerEvent } from 'react';
+import { useRef } from 'react';
+import { motion, useMotionTemplate, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
 import { ArrowUpRight, Calendar, MapPin } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatIDR } from '../data/pricingConfig';
@@ -5,6 +8,7 @@ import { getAvailableTicketCount, getTotalQuota } from '../data/storage';
 import { useLanguage } from '../lib/i18n';
 import type { EventItem } from '../types/tixfly';
 import { EventCover } from './EventCover';
+import { useEventPurchaseModal } from './EventPurchaseModal';
 
 interface EventCardProps {
   event: EventItem;
@@ -22,6 +26,48 @@ const STATUS_META: Record<
 
 export function EventCard({ event }: EventCardProps) {
   const { isId } = useLanguage();
+  const { openEventPurchaseModal } = useEventPurchaseModal();
+  const cardRef = useRef<HTMLElement | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+
+  const handleOpenEvent = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    openEventPurchaseModal(event.slug);
+  };
+
+  const rawRotateX = useMotionValue(0);
+  const rawRotateY = useMotionValue(0);
+  const glareX = useMotionValue(50);
+  const glareY = useMotionValue(50);
+  const glareOpacity = useMotionValue(0);
+
+  const rotateX = useSpring(rawRotateX, { stiffness: 260, damping: 24, mass: 0.45 });
+  const rotateY = useSpring(rawRotateY, { stiffness: 260, damping: 24, mass: 0.45 });
+  const smoothOpacity = useSpring(glareOpacity, { stiffness: 240, damping: 26 });
+
+  const holographicBg = useMotionTemplate`radial-gradient(240px circle at ${glareX}% ${glareY}%, rgba(255,255,255,0.28), rgba(198,255,52,0.16) 28%, rgba(96,67,232,0.16) 54%, rgba(34,211,238,0.1) 74%, transparent 100%)`;
+
+  const handlePointerMove = (e: PointerEvent<HTMLElement>) => {
+    if (prefersReducedMotion || e.pointerType === 'touch') return;
+    const node = cardRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    rawRotateX.set((0.5 - py) * 7.5);
+    rawRotateY.set((px - 0.5) * 8.5);
+    glareX.set(px * 100);
+    glareY.set(py * 100);
+    glareOpacity.set(1);
+  };
+
+  const handlePointerLeave = () => {
+    rawRotateX.set(0);
+    rawRotateY.set(0);
+    glareOpacity.set(0);
+  };
+
   const remaining = getAvailableTicketCount(event);
   const quota = getTotalQuota(event);
   const ratioLeft = quota > 0 ? remaining / quota : 0;
@@ -51,12 +97,35 @@ export function EventCard({ event }: EventCardProps) {
   const isPurchasable = event.status === 'upcoming' || event.status === 'ongoing';
 
   return (
-    <article className="tixfly-card group flex h-full flex-col overflow-hidden">
-      <Link to={`/events/${event.slug}`} className="block overflow-hidden">
+    <motion.article
+      ref={cardRef}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      style={
+        prefersReducedMotion
+          ? undefined
+          : { rotateX, rotateY, transformPerspective: 1000 }
+      }
+      className="tixfly-card group relative flex h-full flex-col overflow-hidden will-change-transform"
+    >
+      {/* Holographic foil glare sheen */}
+      {!prefersReducedMotion && (
+        <motion.div
+          aria-hidden="true"
+          style={{ background: holographicBg, opacity: smoothOpacity }}
+          className="pointer-events-none absolute inset-0 z-20 rounded-[inherit] mix-blend-soft-light dark:mix-blend-screen"
+        />
+      )}
+
+      <Link
+        to={`/events/${event.slug}`}
+        onClick={handleOpenEvent}
+        className="block overflow-hidden"
+      >
         <EventCover event={event} />
       </Link>
 
-      <div className="flex flex-1 flex-col p-5">
+      <div className="relative z-10 flex flex-1 flex-col p-5">
         <div className="mb-2 flex items-center gap-2 text-xs font-medium text-muted">
           <span className="truncate">{event.category}</span>
           <span aria-hidden="true">·</span>
@@ -65,7 +134,7 @@ export function EventCard({ event }: EventCardProps) {
           </span>
         </div>
 
-        <Link to={`/events/${event.slug}`} className="block">
+        <Link to={`/events/${event.slug}`} onClick={handleOpenEvent} className="block">
           <h3 className="text-lg font-bold leading-snug tracking-tight text-ink transition-colors group-hover:text-brand line-clamp-2">
             {event.title}
           </h3>
@@ -97,6 +166,7 @@ export function EventCard({ event }: EventCardProps) {
 
             <Link
               to={`/events/${event.slug}`}
+              onClick={handleOpenEvent}
               className={`inline-flex h-10 items-center justify-center gap-1 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-200 ${
                 isPurchasable
                   ? 'bg-brand text-white hover:bg-brand-hover active:scale-[0.98]'
@@ -113,6 +183,6 @@ export function EventCard({ event }: EventCardProps) {
           </div>
         </div>
       </div>
-    </article>
+    </motion.article>
   );
 }

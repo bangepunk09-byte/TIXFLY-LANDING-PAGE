@@ -17,7 +17,7 @@ export function SimulatorLanyardPreview({
   activeCategory,
   isId,
 }: SimulatorLanyardPreviewProps) {
-  const theme = getThemeMeta(state.landingTheme);
+  const theme = getThemeMeta(state.landingTheme, state.customAccentColor);
   const [flipped, setFlipped] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 

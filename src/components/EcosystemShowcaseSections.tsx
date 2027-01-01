@@ -15,6 +15,8 @@ import {
   type PaymentChannelMeta,
 } from '../data/paymentChannels';
 import { useLanguage } from '../lib/i18n';
+import { MagneticWrap } from './MagneticWrap';
+import { ScrollReveal } from './ScrollReveal';
 import { SmoothImage } from './SmoothImage';
 
 export function PaymentLogoMark({ channel }: { channel: PaymentChannelMeta }) {
@@ -62,7 +64,7 @@ export function CustomizablePaymentsSection() {
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid items-center gap-10 lg:grid-cols-[0.88fr_1.12fr] lg:gap-14">
           {/* Left Copy — Single concise headline + standardized subtitle + 1 CTA */}
-          <div>
+          <ScrollReveal direction="left">
             <h2 className="text-[clamp(1.9rem,3.4vw,2.85rem)] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink">
               {isId
                 ? 'Pembayaran Fleksibel & Bebas Kustomisasi'
@@ -76,18 +78,20 @@ export function CustomizablePaymentsSection() {
             </p>
 
             <div className="mt-7">
-              <Link
-                to="/create-event"
-                className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-7 text-sm font-bold text-white shadow-[0_10px_24px_-10px_rgba(96,67,232,0.55)] transition-all hover:bg-brand-hover"
-              >
-                <span>{isId ? 'Atur Metode di Wizard' : 'Configure Methods in Wizard'}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              <MagneticWrap>
+                <Link
+                  to="/create-event"
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-7 text-sm font-bold text-white shadow-[0_10px_24px_-10px_rgba(96,67,232,0.55)] transition-all hover:bg-brand-hover"
+                >
+                  <span>{isId ? 'Atur Metode di Wizard' : 'Configure Methods in Wizard'}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </MagneticWrap>
             </div>
-          </div>
+          </ScrollReveal>
 
           {/* Right Layered Card Preview */}
-          <div className="relative pb-4">
+          <ScrollReveal direction="right" delay={0.08} className="relative pb-4">
             <div
               aria-hidden="true"
               className="absolute inset-x-0 top-3 -z-10 mx-8 h-full rounded-[24px] border border-border/70 bg-surface2/55"
@@ -97,7 +101,7 @@ export function CustomizablePaymentsSection() {
               className="absolute inset-x-0 top-6 -z-20 mx-14 h-full rounded-[24px] border border-border/50 bg-surface2/35"
             />
 
-            <div className="rounded-[24px] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:p-7">
+            <div className="tixfly-spotlight rounded-[24px] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
                 <p className="text-base font-bold tracking-tight text-ink">
                   {isId ? 'Custom your payment way' : 'Custom your payment way'}
@@ -133,7 +137,7 @@ export function CustomizablePaymentsSection() {
                 })}
               </div>
             </div>
-          </div>
+          </ScrollReveal>
         </div>
       </div>
     </section>
@@ -258,7 +262,7 @@ export function CustomerDatabaseSection() {
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid items-center gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:gap-12">
           {/* Left Copy — Concise & standardized typography */}
-          <div>
+          <ScrollReveal direction="left">
             <h2 className="text-[clamp(1.9rem,3.4vw,2.85rem)] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink">
               {isId
                 ? 'Ubah Satu Event Jadi Nilai Jangka Panjang'
@@ -275,11 +279,11 @@ export function CustomerDatabaseSection() {
                 ? 'Insight jelas, event berikutnya lebih tepat sasaran.'
                 : 'Smarter next events, backed by your own audience data.'}
             </p>
-          </div>
+          </ScrollReveal>
 
           {/* Right Customers Database + Draggable Overlapping Habit & Detail Popup */}
-          <div className="relative">
-            <div className="rounded-[24px] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6">
+          <ScrollReveal direction="right" delay={0.08} className="relative">
+            <div className="tixfly-spotlight rounded-[24px] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
                 <div>
                   <p className="text-base font-bold text-ink">Customers Database</p>
@@ -429,7 +433,7 @@ export function CustomerDatabaseSection() {
                 </span>
               </div>
             </motion.div>
-          </div>
+          </ScrollReveal>
         </div>
       </div>
     </section>

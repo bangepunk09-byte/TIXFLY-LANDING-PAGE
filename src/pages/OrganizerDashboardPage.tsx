@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   CalendarDays,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { AnimatedNumber } from '../components/AnimatedNumber';
 import { CmsManagerPanel } from '../components/CmsManagerPanel';
 import { useAuthModal } from '../components/LoginModal';
 import { PillDropdown } from '../components/PillDropdown';
@@ -281,14 +283,19 @@ export function OrganizerDashboardPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => switchTab(tab.id)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
-                  active
-                    ? 'bg-brand text-white shadow-xs'
-                    : 'text-ink/80 hover:text-brand'
+                className={`relative inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  active ? 'text-white' : 'text-ink/80 hover:text-brand'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{tab.label}</span>
+                {active && (
+                  <motion.span
+                    layoutId="organizer-nav-tab-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-brand shadow-xs"
+                  />
+                )}
+                <Icon className="relative z-10 h-3.5 w-3.5" />
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
@@ -363,7 +370,7 @@ export function OrganizerDashboardPage() {
                     <CalendarDays className="h-4 w-4 text-brand dark:text-lime" />
                   </div>
                   <p className="mt-2.5 text-3xl font-extrabold text-ink tabular-nums">
-                    {kpis.totalEvents}
+                    <AnimatedNumber value={kpis.totalEvents} />
                   </p>
                   <p className="mt-1 text-xs text-muted tabular-nums">
                     {kpis.catalogSold.toLocaleString('id-ID')} / {kpis.catalogQuota.toLocaleString('id-ID')} tickets sold
@@ -376,7 +383,7 @@ export function OrganizerDashboardPage() {
                     <TrendingUp className="h-4 w-4 text-brand dark:text-lime" />
                   </div>
                   <p className="mt-2.5 text-3xl font-extrabold text-ink tabular-nums">
-                    {formatIDR(kpis.ordersGmv)}
+                    <AnimatedNumber value={kpis.ordersGmv} format={(v) => formatIDR(Math.round(v))} />
                   </p>
                   <p className="mt-1 text-xs text-muted tabular-nums">
                     {kpis.paidOrdersCount} paid guest checkout orders
@@ -389,7 +396,7 @@ export function OrganizerDashboardPage() {
                     <ReceiptText className="h-4 w-4 text-brand dark:text-lime" />
                   </div>
                   <p className="mt-2.5 text-3xl font-extrabold text-brand tabular-nums dark:text-lime">
-                    {formatIDR(kpis.ordersFees)}
+                    <AnimatedNumber value={kpis.ordersFees} format={(v) => formatIDR(Math.round(v))} />
                   </p>
                   <p className="mt-1 text-xs text-muted">
                     Flat Rp3.000 (≤100k) · 4% (&gt;100k)
@@ -402,7 +409,7 @@ export function OrganizerDashboardPage() {
                     <QrCode className="h-4 w-4 text-brand dark:text-lime" />
                   </div>
                   <p className="mt-2.5 text-3xl font-extrabold text-ink tabular-nums">
-                    {kpis.issuedTickets}
+                    <AnimatedNumber value={kpis.issuedTickets} />
                   </p>
                   <p className="mt-1 text-xs text-muted">
                     Minted locally from paid checkouts

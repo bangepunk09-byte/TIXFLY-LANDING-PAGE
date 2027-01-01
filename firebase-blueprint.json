@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "PrivateUser": {
+      "title": "PrivateUser",
+      "description": "Private user account profile isolated to the owner only (stores PII such as email).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified Google account email address (private)."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "SpenderLeaderboardEntry": {
+      "title": "SpenderLeaderboardEntry",
+      "description": "Public Live Event Top Spender POSFly leaderboard entry (contains zero PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public attendee display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional public avatar URL."
+        },
+        "totalSpendIdr": {
+          "type": "integer",
+          "description": "Cumulative POSFly spend in IDR (>= 0)."
+        },
+        "orderCount": {
+          "type": "integer",
+          "description": "Total completed POSFly orders (>= 0)."
+        },
+        "lastOrderLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Short label of the latest purchased item or order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest spend update."
+        }
+      },
+      "required": ["uid", "displayName", "totalSpendIdr", "orderCount", "createdAt", "updatedAt"]
+    },
+    "PointsLeaderboardEntry": {
+      "title": "PointsLeaderboardEntry",
+      "description": "Public Live Event Top Gamification Points leaderboard entry (contains zero PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public attendee display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional public avatar URL."
+        },
+        "gamificationPoints": {
+          "type": "integer",
+          "description": "Cumulative gamification points (>= 0)."
+        },
+        "spinCount": {
+          "type": "integer",
+          "description": "Total spin wheel plays (>= 0)."
+        },
+        "checkinCount": {
+          "type": "integer",
+          "description": "Total QR check-ins completed (>= 0)."
+        },
+        "lastActivityLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Short label of latest point-earning action."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest points update."
+        }
+      },
+      "required": ["uid", "displayName", "gamificationPoints", "spinCount", "checkinCount", "createdAt", "updatedAt"]
+    },
+    "PlayerActivityLog": {
+      "title": "PlayerActivityLog",
+      "description": "Owner-private record of a single live event action (spin, order, QR check-in, etc.).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "moduleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Module identifier where activity occurred."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Human-readable action summary."
+        },
+        "pointsDelta": {
+          "type": "integer",
+          "description": "Points delta earned in this action."
+        },
+        "spendDeltaIdr": {
+          "type": "integer",
+          "description": "POSFly spend delta in IDR."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when activity occurred."
+        }
+      },
+      "required": ["uid", "moduleId", "label", "pointsDelta", "spendDeltaIdr", "createdAt"]
+    },
+    "GatePass": {
+      "title": "GatePass",
+      "description": "Zero-PII cross-device QR gate check-in pass verified from a mobile scanner link.",
+      "type": "object",
+      "properties": {
+        "passId": {
+          "type": "string",
+          "minLength": 18,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unguessable capability token identifying the gate pass."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the attendee."
+        },
+        "ticketCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Human-readable ticket code (e.g. TIX-ABCDEF-26)."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public attendee display name (zero email/PII)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "verified"],
+          "description": "One-way check-in state."
+        },
+        "verifiedBy": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Label of the scanner that verified this pass."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when pass was issued."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest state change."
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when mobile scanner verified the pass."
+        }
+      },
+      "required": ["passId", "ownerUid", "ticketCode", "displayName", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PrivateUser" },
+      "description": "Private user profiles storing verified Google email (owner-read/write only)."
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/PlayerActivityLog" },
+      "description": "Owner-private live event activity log."
+    },
+    "/leaderboards_spender/{userId}": {
+      "schema": { "$ref": "#/entities/SpenderLeaderboardEntry" },
+      "description": "Public POSFly top spender leaderboard entries (zero PII)."
+    },
+    "/leaderboards_points/{userId}": {
+      "schema": { "$ref": "#/entities/PointsLeaderboardEntry" },
+      "description": "Public gamification top points leaderboard entries (zero PII)."
+    },
+    "/gate_passes/{passId}": {
+      "schema": { "$ref": "#/entities/GatePass" },
+      "description": "Capability-token gate passes verified via mobile scanner link (zero PII, no list)."
+    }
+  }
+}
