@@ -18,7 +18,7 @@ import {
   type GatePassDoc,
 } from '../lib/liveEventStore';
 
-type VerificationStep = 'ticket' | 'liveness' | 'ktp' | 'verified';
+type VerificationStep = 'ticket' | 'liveness' | 'ktp' | 'verified' | 'expired';
 
 function playVerifyBeep() {
   try {
@@ -96,6 +96,7 @@ export function GateScannerPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [step, setStep] = useState<VerificationStep>('ticket');
   const [verifying, setVerifying] = useState(false);
+  const hasJustVerifiedHereRef = useRef(false);
 
   // Liveness state
   const [livenessProgress, setLivenessProgress] = useState(0);
@@ -144,7 +145,7 @@ export function GateScannerPage() {
         setPass(data);
         if (data.status === 'verified') {
           stopCamera();
-          setStep('verified');
+          setStep(hasJustVerifiedHereRef.current ? 'verified' : 'expired');
         }
       },
       () => {
@@ -160,6 +161,7 @@ export function GateScannerPage() {
     if (!pass || verifying || pass.status === 'verified') return;
     setVerifying(true);
     setErrorMsg(null);
+    hasJustVerifiedHereRef.current = true;
     try {
       await verifyGatePass(pass.passId, 'Mobile Gate + Anti-Forgery');
       playVerifyBeep();
@@ -169,6 +171,7 @@ export function GateScannerPage() {
       stopCamera();
       setStep('verified');
     } catch {
+      hasJustVerifiedHereRef.current = false;
       setErrorMsg('Gagal membuka gate. Silakan coba tekan tombol sekali lagi.');
     } finally {
       setVerifying(false);
@@ -589,6 +592,37 @@ export function GateScannerPage() {
                     Cek layar game kamu — gerbang sudah otomatis terbuka (+150 PTS)!
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* STEP EXPIRED: QR Already Consumed Earlier -> Hangus */}
+            {step === 'expired' && (
+              <div className="space-y-4">
+                <div className="rounded-[28px] border border-red-500/45 bg-gradient-to-b from-red-950/65 to-[#161124] p-6 text-center shadow-2xl">
+                  <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-500/20 text-red-400 ring-2 ring-red-400/60">
+                    <XCircle className="h-12 w-12" />
+                  </div>
+                  <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-red-500/20 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-red-300">
+                    Tiket 1x Scan · Hangus
+                  </div>
+                  <h1 className="mt-3 text-2xl font-black text-white">
+                    QR Ticket Sudah Hangus
+                  </h1>
+                  <p className="mt-2 text-xs leading-relaxed text-white/80">
+                    Tiket <span className="font-mono font-bold text-[#D9FF7A]">{ticketCode}</span>{' '}
+                    milik <span className="font-bold text-white">{pass.displayName}</span> sudah pernah discan sebelumnya sehingga otomatis tidak berlaku lagi.
+                  </p>
+                  <p className="mt-2 text-[11px] font-semibold text-white/65">
+                    Silakan login ulang di Event World untuk mendapatkan QR Ticket baru dan mengulang proses onboarding Gate.
+                  </p>
+                </div>
+
+                <Link
+                  to="/event-world"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white/12 px-6 py-3.5 text-sm font-black text-white transition hover:bg-white/20"
+                >
+                  Kembali ke Event World
+                </Link>
               </div>
             )}
           </div>

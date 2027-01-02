@@ -486,7 +486,7 @@ export function addSixPurpleFnbTenants(
       TIX_LEGO.LAVENDER,
       { castShadow: false },
     );
-    obstacles.addBox(cx, 10.8, 7.6, 2.0, 0.12);
+    obstacles.addBox(cx, 10.8, 8.25, 2.5, 0.2, 3.9);
   });
 
   const hitTargets: THREE.Object3D[] = [];
@@ -514,6 +514,7 @@ export function populateVenueSurroundings(
   tracker: ResourceTracker,
   mats: LegoMaterialBank,
   rand: () => number,
+  obstacles?: ObstacleRegistry,
 ): void {
   const outerGroundY = -1.52; // Exact top surface of horizonPlate ocean cylinder (ZERO floating!)
   const dummy = new THREE.Object3D();
@@ -633,6 +634,15 @@ export function populateVenueSurroundings(
         bldg.position.set(bx, outerGroundY, bz);
         bldg.lookAt(0, outerGroundY, 0);
         worldGroup.add(bldg);
+        if (obstacles && Math.hypot(bx, bz) <= 55) {
+          obstacles.addCircle(
+            bx,
+            bz,
+            Math.max(bw, bd) * 0.68,
+            outerGroundY + totalH + (floors >= 6 ? 2.4 : 1.0),
+            outerGroundY - 2,
+          );
+        }
       }
     }
 
@@ -696,6 +706,9 @@ export function populateVenueSurroundings(
       colTmp.setHex(urbanTreeColors[(uTrees + 1) % urbanTreeColors.length]);
       canopyTopInst.setColorAt(uTrees, colTmp);
 
+      if (obstacles && dist <= 48) {
+        obstacles.addCircle(tx, tz, 1.45 * sc, outerGroundY + 4.3 * sc, outerGroundY - 2);
+      }
       uTrees++;
     }
     urbanTreeBaseInst.count = uTrees;
@@ -811,6 +824,9 @@ export function populateVenueSurroundings(
       dummy.updateMatrix();
       frondBInst.setMatrixAt(pPlaced, dummy.matrix);
 
+      if (obstacles && dist <= 48) {
+        obstacles.addCircle(px, pz, 1.55 * sc, outerGroundY + 6.0 * sc, outerGroundY - 2);
+      }
       pPlaced++;
     }
     palmTrunkInst.count = pPlaced;
@@ -912,6 +928,9 @@ export function populateVenueSurroundings(
       colTmp.setHex(colHex);
       pineTier3Inst.setColorAt(placedPines, colTmp);
 
+      if (obstacles && dist <= 50) {
+        obstacles.addCircle(px, pz, 1.5 * sc, outerGroundY + 5.2 * sc, outerGroundY - 2);
+      }
       placedPines++;
     }
     pineIsletInst.count = placedPines;
@@ -977,6 +996,9 @@ export function populateVenueSurroundings(
       oakCanopyInst.setMatrixAt(placedOaks, dummy.matrix);
       colTmp.setHex(placedOaks % 2 === 0 ? TIX_LEGO.GRASS_BRIGHT : TIX_LEGO.LIME_MID);
       oakCanopyInst.setColorAt(placedOaks, colTmp);
+      if (obstacles && dist <= 50) {
+        obstacles.addCircle(ox, oz, 1.5 * sc, outerGroundY + 4.2 * sc, outerGroundY - 2);
+      }
       placedOaks++;
     }
     oakIsletInst.count = placedOaks;

@@ -160,7 +160,7 @@ export function createSsaoPipeline(
         vec2 fragUv = clamp(vUv, vec2(0.001), vec2(0.999));
         float rawDepth = texture2D(tDepth, fragUv).x;
 
-        if (rawDepth >= 0.9992) {
+        if (rawDepth >= 0.9985) {
           gl_FragColor = vec4(1.0, 290.0, 0.0, 1.0);
           return;
         }
@@ -168,7 +168,7 @@ export function createSsaoPipeline(
         vec3 vPos = getViewPosFromDepth(fragUv, rawDepth);
         float dist = max(-vPos.z, 0.45);
 
-        if (dist >= 108.0) {
+        if (dist >= 104.0) {
           gl_FragColor = vec4(1.0, dist, 0.0, 1.0);
           return;
         }
@@ -242,7 +242,7 @@ export function createSsaoPipeline(
           float invLen = inversesqrt(lenSq);
           float len = lenSq * invLen;
           float nDotD = dot(vNorm, diff) * invLen;
-          float bias = (ring == 0) ? 0.12 : (ring == 1) ? 0.16 : 0.20;
+          float bias = (ring == 0) ? 0.16 : (ring == 1) ? 0.20 : 0.24;
 
           if (nDotD > bias) {
             float rangeFade = 1.0 - smoothstep(maxWorldDist * 0.22, maxWorldDist, len);
@@ -535,10 +535,10 @@ export function createSsaoPipeline(
         float rawDepth = texture2D(tDepth, fragUv).x;
         float dist = rawDepth < 0.9992 ? getLinearDist(rawDepth) : 290.0;
 
-        // 1. Sub-pixel FXAA + subtle CAS-style sharpening
+        // 1. Sub-pixel FXAA + ultra-subtle CAS sharpening (prevents fullscreen motion shimmer)
         vec3 color = sampleFxaa(fragUv, texel);
-        if (uUltraQuality > 0.5 && rawDepth < 0.9992) {
-          color = applyCrispSharpen(color, fragUv, texel, 0.22);
+        if (uUltraQuality > 0.5 && rawDepth < 0.9985) {
+          color = applyCrispSharpen(color, fragUv, texel, 0.06);
         }
 
         // 2. Photorealistic multi-bounce tinted Ambient Occlusion (bilateral upsample)

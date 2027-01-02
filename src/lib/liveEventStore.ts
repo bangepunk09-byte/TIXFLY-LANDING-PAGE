@@ -476,12 +476,85 @@ function generatePassId(): string {
 }
 
 const GATE_PASS_STORAGE_PREFIX = 'tixfly_gate_pass_id_';
+const GATE_UNLOCKED_STORAGE_PREFIX = 'tixfly_gate_unlocked_';
+const GATE_SESSION_PASS_PREFIX = 'tixfly_gate_session_pass_';
 
-export async function createFreshGatePass(user: User, ticketCode: string): Promise<GatePassDoc> {
+function createFreshTicketCode(uid: string): string {
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let suffix = '';
+  const bytes = new Uint8Array(4);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += alphabet[bytes[i] % alphabet.length];
+  }
+  return `TIX-${uid.slice(0, 4).toUpperCase()}-${suffix}`;
+}
+
+export function clearGatePassStorage(uid?: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (uid) {
+      window.localStorage.removeItem(`${GATE_PASS_STORAGE_PREFIX}${uid}`);
+      window.localStorage.removeItem(`${GATE_UNLOCKED_STORAGE_PREFIX}${uid}`);
+      window.sessionStorage.removeItem(`${GATE_SESSION_PASS_PREFIX}${uid}`);
+      return;
+    }
+    const localKeys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (
+        k &&
+        (k.startsWith(GATE_PASS_STORAGE_PREFIX) || k.startsWith(GATE_UNLOCKED_STORAGE_PREFIX))
+      ) {
+        localKeys.push(k);
+      }
+    }
+    localKeys.forEach((k) => window.localStorage.removeItem(k));
+
+    const sessionKeys: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const k = window.sessionStorage.key(i);
+      if (k && k.startsWith(GATE_SESSION_PASS_PREFIX)) {
+        sessionKeys.push(k);
+      }
+    }
+    sessionKeys.forEach((k) => window.sessionStorage.removeItem(k));
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+export function markGatePassSessionVerified(uid: string, passId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(`${GATE_SESSION_PASS_PREFIX}${uid}`, passId);
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+export function isGatePassSessionVerified(uid: string, passId: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(`${GATE_SESSION_PASS_PREFIX}${uid}`) === passId;
+  } catch {
+    return false;
+  }
+}
+
+export async function createFreshGatePass(user: User, ticketCode?: string): Promise<GatePassDoc> {
   const uid = user.uid;
   const passId = generatePassId();
   const displayName = sanitizeDisplayName(user.displayName || user.email?.split('@')[0]);
-  const safeCode = sanitizeShortLabel(ticketCode, 32);
+  const safeCode = sanitizeShortLabel(ticketCode || createFreshTicketCode(uid), 32);
+
+  clearGatePassStorage(uid);
 
   const payload = {
     passId,
@@ -512,7 +585,7 @@ export async function createFreshGatePass(user: User, ticketCode: string): Promi
   }
 }
 
-export async function createOrGetGatePass(user: User, ticketCode: string): Promise<GatePassDoc> {
+export async function createOrGetGatePass(user: User, ticketCode?: string): Promise<GatePassDoc> {
   const uid = user.uid;
   let storedId = '';
   try {
@@ -526,14 +599,20 @@ export async function createOrGetGatePass(user: User, ticketCode: string): Promi
       const snap = await getDoc(doc(db, 'gate_passes', storedId));
       if (snap.exists()) {
         const d = snap.data();
-        return {
-          passId: String(d.passId ?? storedId),
-          ownerUid: String(d.ownerUid ?? uid),
-          ticketCode: String(d.ticketCode ?? ticketCode),
-          displayName: sanitizeDisplayName(d.displayName),
-          status: d.status === 'verified' ? 'verified' : 'pending',
-          verifiedBy: d.verifiedBy ? String(d.verifiedBy) : undefined,
-        };
+        const status = d.status === 'verified' ? 'verified' : 'pending';
+        // Previously scanned QR from another login/session is consumed ("hangus") -> issue a fresh QR!
+        if (status === 'verified' && !isGatePassSessionVerified(uid, storedId)) {
+          clearGatePassStorage(uid);
+        } else {
+          return {
+            passId: String(d.passId ?? storedId),
+            ownerUid: String(d.ownerUid ?? uid),
+            ticketCode: String(d.ticketCode ?? (ticketCode || createFreshTicketCode(uid))),
+            displayName: sanitizeDisplayName(d.displayName),
+            status,
+            verifiedBy: d.verifiedBy ? String(d.verifiedBy) : undefined,
+          };
+        }
       }
     } catch {
       // Create a fresh pass if previous token could not be loaded

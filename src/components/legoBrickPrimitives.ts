@@ -765,39 +765,46 @@ export interface ObstacleBox {
   maxX: number;
   minZ: number;
   maxZ: number;
+  minY?: number;
+  maxY?: number;
 }
 
 export interface ObstacleCircle {
   x: number;
   z: number;
   r: number;
+  minY?: number;
+  maxY?: number;
 }
 
 /**
  * Strict Zero-Clipping Spatial Registry.
  * Every stage, tent, tree, truck, booth, lamp, water bed, and active TixFly module
- * registers here so neither props nor LEGO minifigures can EVER penetrate an object.
+ * registers here so neither props, LEGO minifigures, nor cameras can EVER penetrate an object.
  */
 export class ObstacleRegistry {
   boxes: ObstacleBox[] = [];
   circles: ObstacleCircle[] = [];
 
-  addBox(cx: number, cz: number, w: number, d: number, pad = 0.22) {
+  addBox(cx: number, cz: number, w: number, d: number, pad = 0.22, maxY = 6.5, minY = -2) {
     this.boxes.push({
       minX: cx - w / 2 - pad,
       maxX: cx + w / 2 + pad,
       minZ: cz - d / 2 - pad,
       maxZ: cz + d / 2 + pad,
+      minY,
+      maxY,
     });
   }
 
-  addCircle(cx: number, cz: number, r: number) {
-    this.circles.push({ x: cx, z: cz, r });
+  addCircle(cx: number, cz: number, r: number, maxY = 10.5, minY = -2) {
+    this.circles.push({ x: cx, z: cz, r, minY, maxY });
   }
 
   isBlocked(x: number, z: number, radius = 0.45): boolean {
     for (let i = 0; i < this.boxes.length; i++) {
       const b = this.boxes[i];
+      if ((b.minY ?? -2) > 2.2) continue;
       if (
         x + radius > b.minX &&
         x - radius < b.maxX &&
@@ -809,6 +816,7 @@ export class ObstacleRegistry {
     }
     for (let i = 0; i < this.circles.length; i++) {
       const c = this.circles[i];
+      if ((c.minY ?? -2) > 2.2) continue;
       const minD = c.r + radius;
       const dx = x - c.x;
       const dz = z - c.z;
@@ -820,7 +828,7 @@ export class ObstacleRegistry {
   }
 
   /**
-   * Zero-allocation obstacle resolution into a caller-provided scratch object.
+   * Zero-allocation ground obstacle resolution into a caller-provided scratch object.
    */
   resolveInto(
     x: number,
@@ -835,6 +843,7 @@ export class ObstacleRegistry {
     const radiusSq = radius * radius;
 
     const testBox = (b: ObstacleBox) => {
+      if ((b.minY ?? -2) > 2.2) return;
       const closestX = rx < b.minX ? b.minX : rx > b.maxX ? b.maxX : rx;
       const closestZ = rz < b.minZ ? b.minZ : rz > b.maxZ ? b.maxZ : rz;
       const dx = rx - closestX;
@@ -849,7 +858,6 @@ export class ObstacleRegistry {
           rx += (dx / dist) * push;
           rz += (dz / dist) * push;
         } else {
-          // Inside box center — push out through nearest face
           const dLeft = Math.abs(rx - b.minX);
           const dRight = Math.abs(b.maxX - rx);
           const dTop = Math.abs(rz - b.minZ);
@@ -874,6 +882,7 @@ export class ObstacleRegistry {
       }
       for (let i = 0; i < this.circles.length; i++) {
         const c = this.circles[i];
+        if ((c.minY ?? -2) > 2.2) continue;
         const minD = c.r + radius;
         const dx = rx - c.x;
         const dz = rz - c.z;
@@ -893,6 +902,104 @@ export class ObstacleRegistry {
     }
 
     out.x = rx;
+    out.z = rz;
+    out.hit = hit;
+    return out;
+  }
+
+  /**
+   * Zero-allocation 3D camera collision resolver supporting roofs, overhead arches, trees, stages & stands.
+   */
+  resolveCamera3D(
+    x: number,
+    y: number,
+    z: number,
+    radius = 0.95,
+    extraBoxes: ObstacleBox[] | undefined,
+    out: { x: number; y: number; z: number; hit: boolean },
+  ): { x: number; y: number; z: number; hit: boolean } {
+    let rx = x;
+    let ry = y;
+    let rz = z;
+    let hit = false;
+    const radiusSq = radius * radius;
+
+    const testBox3D = (b: ObstacleBox) => {
+      const bMinY = b.minY ?? -2;
+      const bMaxY = b.maxY ?? 6.5;
+      if (ry + radius <= bMinY || ry - radius >= bMaxY) return;
+
+      const closestX = rx < b.minX ? b.minX : rx > b.maxX ? b.maxX : rx;
+      const closestZ = rz < b.minZ ? b.minZ : rz > b.maxZ ? b.maxZ : rz;
+      const dx = rx - closestX;
+      const dz = rz - closestZ;
+      const distSq = dx * dx + dz * dz;
+
+      if (distSq < radiusSq) {
+        hit = true;
+        const topDist = bMaxY + radius - ry;
+        if (topDist > 0 && topDist < 0.85 && ry > bMinY + 0.8) {
+          ry = bMaxY + radius + 0.06;
+          return;
+        }
+        if (distSq > 0.00001) {
+          const dist = Math.sqrt(distSq);
+          const push = radius - dist + 0.06;
+          rx += (dx / dist) * push;
+          rz += (dz / dist) * push;
+        } else {
+          const dLeft = Math.abs(rx - b.minX);
+          const dRight = Math.abs(b.maxX - rx);
+          const dTop = Math.abs(rz - b.minZ);
+          const dBot = Math.abs(b.maxZ - rz);
+          const m = Math.min(dLeft, dRight, dTop, dBot);
+          if (m === dLeft) rx = b.minX - radius - 0.06;
+          else if (m === dRight) rx = b.maxX + radius + 0.06;
+          else if (m === dTop) rz = b.minZ - radius - 0.06;
+          else rz = b.maxZ + radius + 0.06;
+        }
+      }
+    };
+
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = 0; i < this.boxes.length; i++) {
+        testBox3D(this.boxes[i]);
+      }
+      if (extraBoxes) {
+        for (let i = 0; i < extraBoxes.length; i++) {
+          testBox3D(extraBoxes[i]);
+        }
+      }
+      for (let i = 0; i < this.circles.length; i++) {
+        const c = this.circles[i];
+        const cMinY = c.minY ?? -2;
+        const cMaxY = c.maxY ?? 10.5;
+        if (ry + radius <= cMinY || ry - radius >= cMaxY) continue;
+        const minD = c.r + radius;
+        const dx = rx - c.x;
+        const dz = rz - c.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < minD * minD) {
+          hit = true;
+          const topDist = cMaxY + radius - ry;
+          if (topDist > 0 && topDist < 0.85) {
+            ry = cMaxY + radius + 0.06;
+            continue;
+          }
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            const push = minD - dist + 0.06;
+            rx += (dx / dist) * push;
+            rz += (dz / dist) * push;
+          } else {
+            rx += minD + 0.06;
+          }
+        }
+      }
+    }
+
+    out.x = rx;
+    out.y = ry;
     out.z = rz;
     out.hit = hit;
     return out;

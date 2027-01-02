@@ -11,6 +11,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { toast } from 'sonner';
 import { auth, signInWithGooglePopup, signOutFirebase } from '../lib/firebase';
 import {
+  clearGatePassStorage,
   ensureLiveEventUserDocs,
   subscribePointsLeaderboard,
   subscribeSpenderLeaderboard,
@@ -57,6 +58,7 @@ function syncFirebaseUserToOrganizerSession(fbUser: User) {
 
 interface LiveEventAuthContextValue {
   authReady: boolean;
+  authSessionNonce: number;
   user: User | null;
   isSigningIn: boolean;
   spenderBoard: SpenderLeaderboardEntry[];
@@ -69,6 +71,7 @@ interface LiveEventAuthContextValue {
 
 const LiveEventAuthContext = createContext<LiveEventAuthContextValue>({
   authReady: false,
+  authSessionNonce: 0,
   user: null,
   isSigningIn: false,
   spenderBoard: [],
@@ -85,6 +88,7 @@ export function useLiveEventAuth() {
 
 export function LiveEventAuthProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
+  const [authSessionNonce, setAuthSessionNonce] = useState(0);
   const [user, setUser] = useState<User | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [spenderBoard, setSpenderBoard] = useState<SpenderLeaderboardEntry[]>([]);
@@ -136,7 +140,10 @@ export function LiveEventAuthProvider({ children }: { children: ReactNode }) {
     if (isSigningIn) return null;
     setIsSigningIn(true);
     try {
+      clearGatePassStorage();
       const cred = await signInWithGooglePopup();
+      clearGatePassStorage(cred.user.uid);
+      setAuthSessionNonce((n) => n + 1);
       await cred.user.getIdToken(true);
       syncFirebaseUserToOrganizerSession(cred.user);
       if (cred.user.emailVerified) {
@@ -176,6 +183,8 @@ export function LiveEventAuthProvider({ children }: { children: ReactNode }) {
   }, [isSigningIn]);
 
   const signOutUser = useCallback(async () => {
+    clearGatePassStorage();
+    setAuthSessionNonce((n) => n + 1);
     try {
       await signOutFirebase();
       logoutOrganizer();
@@ -199,6 +208,7 @@ export function LiveEventAuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       authReady,
+      authSessionNonce,
       user,
       isSigningIn,
       spenderBoard,
@@ -210,6 +220,7 @@ export function LiveEventAuthProvider({ children }: { children: ReactNode }) {
     }),
     [
       authReady,
+      authSessionNonce,
       user,
       isSigningIn,
       spenderBoard,

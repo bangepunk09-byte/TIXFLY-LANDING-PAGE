@@ -352,6 +352,7 @@ export function GameControllerHud({
   onLookSwipe,
   onAltitudeChange,
   onBoostChange,
+  onJump,
 }: {
   mode: 'walk' | 'drone';
   isId: boolean;
@@ -365,6 +366,7 @@ export function GameControllerHud({
   onLookSwipe: (dx: number, dy: number) => void;
   onAltitudeChange: (dir: number) => void;
   onBoostChange: (active: boolean) => void;
+  onJump?: () => void;
 }) {
   const [altHeld, setAltHeld] = useState<number>(0);
   const [boostHeld, setBoostHeld] = useState(false);
@@ -479,6 +481,21 @@ export function GameControllerHud({
                     <ArrowDown className="h-4 w-4" />
                   </button>
                 </>
+              )}
+
+              {mode === 'walk' && onJump && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onJump();
+                  }}
+                  aria-label={isId ? 'Lompat' : 'Jump'}
+                  title={isId ? 'Lompat (Spasi / X)' : 'Jump (Space / X)'}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#0E0C1D]/68 text-[#B6F51B] shadow-lg backdrop-blur-md transition active:scale-95 active:border-[#B6F51B] active:bg-[#B6F51B] active:text-[#0F0D24] hover:border-white/45"
+                >
+                  <ArrowUp className="h-4 w-4" />
+                </button>
               )}
 
               <button

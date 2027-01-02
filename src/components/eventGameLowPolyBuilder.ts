@@ -74,6 +74,7 @@ export interface AnimatedWorldHandles {
   spinWheels: THREE.Object3D[];
   beacons: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }>;
   visitors: VisitorAgent[];
+  jumpProps: Array<{ x: number; z: number; r: number }>;
   obstacles: ObstacleRegistry;
   beamFixtures: CenterpieceBeamFixture[];
   bandPerformers: BandPerformerHandle[];
@@ -102,6 +103,17 @@ export interface VisitorAgent {
   z: number;
   targetX: number;
   targetZ: number;
+  finalTargetX: number;
+  finalTargetZ: number;
+  hasWaypoint: boolean;
+  avoidSide: number;
+  stuckTime: number;
+  checkX: number;
+  checkZ: number;
+  checkTimer: number;
+  yOffset: number;
+  velY: number;
+  jumpCooldown: number;
   speed: number;
   waitTimer: number;
   phase: number;
@@ -222,6 +234,515 @@ function createSignCanvasTexture(
   tex.anisotropy = Math.min(8, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
+}
+
+function makeCanvasMat(
+  tracker: ReturnType<typeof createResourceTracker>,
+  maxAnisotropy: number,
+  w: number,
+  h: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  opts?: { emissiveIntensity?: number; roughness?: number },
+): THREE.MeshStandardMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) draw(ctx, w, h);
+  const tex = tracker.trackTex(new THREE.CanvasTexture(canvas));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.needsUpdate = true;
+  return tracker.trackMat(
+    new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: opts?.emissiveIntensity ?? 0.22,
+      roughness: opts?.roughness ?? 0.42,
+    }),
+  );
+}
+
+function buildPhotoTaggingStudio(
+  group: THREE.Group,
+  tracker: ReturnType<typeof createResourceTracker>,
+  mats: LegoMaterialBank,
+  maxAnisotropy: number,
+): void {
+  const PURPLE_HEX = 0x4c2ee5;
+  const PURPLE_DEEP = 0x351ab0;
+  const RED_HEX = 0xd91418;
+  const BLACK_HEX = 0x181820;
+  const SILVER_HEX = 0xd4d9e2;
+
+  const purpleArchMat = mats.plastic(PURPLE_HEX, { roughness: 0.42, metalness: 0.04, noBump: true });
+  const purpleDeckMat = mats.plastic(PURPLE_HEX, { roughness: 0.46, metalness: 0.03, noBump: true });
+  const purpleDeepMat = mats.plastic(PURPLE_DEEP, { roughness: 0.48, metalness: 0.02, noBump: true });
+  const redCleanMat = mats.plastic(RED_HEX, { roughness: 0.4, metalness: 0.04, noBump: true });
+  const blackMat = mats.plastic(BLACK_HEX, { roughness: 0.34, metalness: 0.42, surface: 'metal', noBump: true });
+  const silverMat = mats.plastic(SILVER_HEX, { roughness: 0.28, metalness: 0.65, surface: 'metal', noBump: true });
+  const whitePaperMat = mats.plastic(0xffffff, { roughness: 0.55, noBump: true });
+
+  // Ground contact shadow + Spacious Non-Overlapping Red Carpet & Rear Purple Stage Deck (5.0m x 2.8m)
+  mats.addContactShadow(group, 0, 0, 0.04, 5.4, 3.3, 0.5);
+
+  const redCarpet = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(5.0, 0.06, 1.66)),
+    mats.plastic(0xc90f13, { roughness: 0.78, noBump: true }),
+  );
+  redCarpet.position.set(0, 0.03, 0.54);
+  redCarpet.receiveShadow = true;
+  group.add(redCarpet);
+
+  const purpleDeck = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(5.0, 0.16, 1.06)),
+    purpleDeckMat,
+  );
+  purpleDeck.position.set(0, 0.08, -0.82);
+  purpleDeck.castShadow = true;
+  purpleDeck.receiveShadow = true;
+  group.add(purpleDeck);
+
+  // Seamless Extruded Rounded-Corner Purple Tunnel Pavilion (Zero bulging cylinders!)
+  const pav = new THREE.Group();
+  pav.position.set(0.14, 0.16, -0.82);
+  group.add(pav);
+
+  const pavW = 2.7;
+  const pavH = 1.72;
+  const pavD = 0.88;
+  const wallT = 0.13;
+  const floorT = 0.08;
+  const outerR = 0.28;
+  const innerR = outerR - wallT;
+  const hw = pavW / 2;
+  const ihw = hw - wallT;
+  const ihTop = pavH - wallT;
+
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-hw, 0);
+  archShape.lineTo(hw, 0);
+  archShape.lineTo(hw, pavH - outerR);
+  archShape.absarc(hw - outerR, pavH - outerR, outerR, 0, Math.PI / 2, false);
+  archShape.lineTo(-hw + outerR, pavH);
+  archShape.absarc(-hw + outerR, pavH - outerR, outerR, Math.PI / 2, Math.PI, false);
+  archShape.lineTo(-hw, 0);
+
+  const archHole = new THREE.Path();
+  archHole.moveTo(-ihw, floorT);
+  archHole.lineTo(-ihw, ihTop - innerR);
+  archHole.absarc(-ihw + innerR, ihTop - innerR, innerR, Math.PI, Math.PI / 2, true);
+  archHole.lineTo(ihw - innerR, ihTop);
+  archHole.absarc(ihw - innerR, ihTop - innerR, innerR, Math.PI / 2, 0, true);
+  archHole.lineTo(ihw, floorT);
+  archHole.lineTo(-ihw, floorT);
+  archShape.holes.push(archHole);
+
+  const archGeo = tracker.trackGeo(
+    new THREE.ExtrudeGeometry(archShape, {
+      depth: pavD,
+      bevelEnabled: false,
+      curveSegments: 18,
+    }),
+  );
+  archGeo.translate(0, 0, -pavD / 2);
+  const archShell = new THREE.Mesh(archGeo, purpleArchMat);
+  archShell.castShadow = true;
+  archShell.receiveShadow = true;
+  pav.add(archShell);
+
+  // Subtle recessed inner plinth strip for depth
+  const innerFloor = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(ihw * 2, 0.016, pavD - 0.02)),
+    purpleDeepMat,
+  );
+  innerFloor.position.set(0, floorT + 0.008, 0);
+  innerFloor.receiveShadow = true;
+  pav.add(innerFloor);
+
+  // Solid Back Wall ONLY across the right ~63% (leaving crisp open window behind TixFly & Printer!)
+  const backPanelW = ihw + 0.34;
+  const backPanelMesh = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(backPanelW, ihTop - floorT, 0.06)),
+    purpleArchMat,
+  );
+  backPanelMesh.position.set(ihw - backPanelW / 2, floorT + (ihTop - floorT) / 2, -pavD / 2 + 0.03);
+  backPanelMesh.castShadow = true;
+  backPanelMesh.receiveShadow = true;
+  pav.add(backPanelMesh);
+
+  // Crisp Canvas Textures for Cubes, Standee, Collage, TV & Smartphone Standee
+  const semuaEventMat = makeCanvasMat(tracker, maxAnisotropy, 256, 256, (ctx, w, h) => {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#5B39F5');
+    grad.addColorStop(1, '#3D1ECA');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('TixFly', 30, 62);
+    ctx.font = '800 27px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('Semua', 30, 108);
+    ctx.fillText('Jenis event', 30, 140);
+    ctx.fillText('Dalam satu', 30, 172);
+    ctx.fillText('Platform', 30, 204);
+  });
+
+  const lookinMat = makeCanvasMat(tracker, maxAnisotropy, 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#DC1414';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 54px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('Lookin', w / 2, h / 2 + 6);
+  });
+
+  const cuitMat = makeCanvasMat(tracker, maxAnisotropy, 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#DC1414';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 62px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('Cuit', w / 2, h / 2);
+  });
+
+  const tixPrinterMat = makeCanvasMat(tracker, maxAnisotropy, 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#4C2EE5';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 42px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('TixFly', w / 2, 66);
+    ctx.fillStyle = '#181430';
+    ctx.fillRect(32, 114, w - 64, 24);
+  });
+
+  const ticketCaptureMat = makeCanvasMat(tracker, maxAnisotropy, 320, 320, (ctx, w, h) => {
+    ctx.fillStyle = '#4728DA';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#DC1414';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, w - 14, h - 14);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 18px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('TixFly', 30, 108);
+    ctx.fillText('Cuit', 36, 232);
+    ctx.fillText('Lookin', 228, 174);
+    ctx.fillStyle = '#FFD426';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 44px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('TICKET', w / 2 + 10, 104);
+    ctx.fillText('CAPTURE', w / 2, 162);
+    ctx.fillText('CONNECT', w / 2 + 4, 220);
+  });
+
+  const collageWallMat = makeCanvasMat(tracker, maxAnisotropy, 512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#4C2EE5';
+    ctx.fillRect(0, 0, w, h);
+    const cards: Array<[number, number, number, number, string, string?]> = [
+      [48, 66, 90, 112, '#DC1414', 'Lookin'],
+      [148, 32, 88, 108, '#E6D6C8'],
+      [246, 48, 86, 110, '#2F4670'],
+      [342, 66, 94, 104, '#1A1C2C'],
+      [42, 176, 96, 112, '#28456A'],
+      [146, 144, 90, 112, '#533B2E'],
+      [242, 138, 92, 118, '#B88948'],
+      [338, 152, 104, 84, '#FFFFFF'],
+      [78, 240, 92, 104, '#DC1414'],
+      [178, 246, 90, 98, '#231C2B', 'ENOLA'],
+      [274, 252, 88, 96, '#48289A'],
+      [360, 248, 92, 110, '#DC1414', 'Cuit'],
+      [94, 354, 88, 96, '#9A6C48'],
+      [190, 358, 94, 96, '#262C3C'],
+      [292, 362, 88, 88, '#394B64'],
+    ];
+    cards.forEach(([x, y, cw, ch, col, label]) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y, cw, ch);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, cw, ch);
+      if (label) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + cw / 2, y + ch / 2);
+      }
+    });
+    ctx.fillStyle = '#F5B800';
+    ctx.beginPath();
+    ctx.arc(360, 256, 22, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  const collabScreenMat = makeCanvasMat(
+    tracker,
+    maxAnisotropy,
+    512,
+    288,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#3B1EC9';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText('TixFly', w * 0.44, 82);
+      ctx.fillText('Cuit', w * 0.64, 90);
+      ctx.fillText('Lookin', w * 0.46, 212);
+      ctx.fillStyle = '#FFD426';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 58px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText('COLLABORATION', w / 2, h / 2 + 4);
+    },
+    { emissiveIntensity: 0.34 },
+  );
+
+  const phoneFeedMat = makeCanvasMat(tracker, maxAnisotropy, 280, 480, (ctx, w, h) => {
+    ctx.fillStyle = '#F6F7FB';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#DC1414';
+    ctx.font = '900 24px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Cuit', w / 2, 36);
+    ctx.strokeStyle = '#E58A8A';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(22, 74, w - 44, 256);
+    ctx.fillStyle = '#E3E7F2';
+    ctx.fillRect(28, 80, w - 56, 244);
+    ctx.fillStyle = '#2B2F44';
+    ctx.beginPath();
+    ctx.arc(38, 376, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(58, 370, 118, 10);
+    ctx.fillStyle = '#8F96B0';
+    ctx.fillRect(58, 388, 84, 8);
+  });
+
+  // 1. Far-left TixFly Purple Cube ("Semua Jenis event Dalam satu Platform") -> x = [-1.17 .. -0.75]
+  const leftCube = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.42, 0.42, 0.44)),
+    [purpleArchMat, purpleArchMat, purpleArchMat, purpleArchMat, semuaEventMat, purpleArchMat],
+  );
+  leftCube.position.set(-0.96, floorT + 0.21, 0.06);
+  leftCube.castShadow = true;
+  leftCube.receiveShadow = true;
+  pav.add(leftCube);
+
+  // 2. Lookin Red Cube + Stacked TixFly Printer Cube + Crisp Curling Strip -> x = [-0.73 .. -0.31]
+  const lookinCube = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.42, 0.42, 0.44)),
+    [cuitMat, redCleanMat, redCleanMat, redCleanMat, lookinMat, redCleanMat],
+  );
+  lookinCube.position.set(-0.52, floorT + 0.21, 0.06);
+  lookinCube.castShadow = true;
+  lookinCube.receiveShadow = true;
+  pav.add(lookinCube);
+
+  const printerCube = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.42, 0.42, 0.44)),
+    [semuaEventMat, purpleArchMat, purpleArchMat, purpleArchMat, tixPrinterMat, purpleArchMat],
+  );
+  printerCube.position.set(-0.52, floorT + 0.63, 0.06);
+  printerCube.castShadow = true;
+  printerCube.receiveShadow = true;
+  pav.add(printerCube);
+
+  // Curved white paper strip stopping cleanly above "Lookin" label
+  const stripA = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.22, 0.16, 0.02)),
+    whitePaperMat,
+  );
+  stripA.position.set(-0.52, floorT + 0.59, 0.31);
+  stripA.rotation.x = -0.38;
+  pav.add(stripA);
+
+  const stripB = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.22, 0.16, 0.02)),
+    whitePaperMat,
+  );
+  stripB.position.set(-0.52, floorT + 0.45, 0.34);
+  stripB.rotation.x = 0.24;
+  pav.add(stripB);
+
+  // 3. Center Red Tubular Stand + "TICKET CAPTURE CONNECT" Board -> x = [-0.21 .. +0.29]
+  const legMat = redCleanMat;
+  [-0.14, 0.22].forEach((lx) => {
+    const leg = new THREE.Mesh(tracker.trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.96, 8)), legMat);
+    leg.position.set(lx, floorT + 0.48, -0.04);
+    leg.castShadow = true;
+    pav.add(leg);
+  });
+  const topBar = new THREE.Mesh(tracker.trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.38, 8)), legMat);
+  topBar.rotation.z = Math.PI / 2;
+  topBar.position.set(0.04, floorT + 0.96, -0.04);
+  pav.add(topBar);
+  const topHandle = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(0.2, 0.045, 0.05)), legMat);
+  topHandle.position.set(0.04, floorT + 0.98, -0.04);
+  pav.add(topHandle);
+
+  const captureBoard = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.5, 0.5, 0.036)),
+    [redCleanMat, redCleanMat, redCleanMat, redCleanMat, ticketCaptureMat, redCleanMat],
+  );
+  captureBoard.position.set(0.04, floorT + 0.61, 0.0);
+  captureBoard.castShadow = true;
+  pav.add(captureBoard);
+
+  // 4. Flat Photo Collage Posters mounted flush on Right Interior Back Wall
+  const collagePoster = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(1.06, 1.24, 0.01)),
+    [purpleArchMat, purpleArchMat, purpleArchMat, purpleArchMat, collageWallMat, purpleArchMat],
+  );
+  collagePoster.position.set(0.6, floorT + 0.78, -pavD / 2 + 0.066);
+  pav.add(collagePoster);
+
+  // 5. Far-right Red Cube ("Cuit") -> x = [+0.73 .. +1.15] (clean gap from TICKET CAPTURE CONNECT)
+  const cuitCube = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.42, 0.42, 0.44)),
+    [redCleanMat, lookinMat, redCleanMat, redCleanMat, cuitMat, redCleanMat],
+  );
+  cuitCube.position.set(0.94, floorT + 0.21, 0.12);
+  cuitCube.castShadow = true;
+  cuitCube.receiveShadow = true;
+  pav.add(cuitCube);
+
+  // ---- EXTERIOR NON-OVERLAPPING CARPET PROPS (Zero Human Characters) ----
+  // A. Far-Left Tall Red Rounded Smartphone Social Standee ("Cuit")
+  const phoneGroup = new THREE.Group();
+  phoneGroup.position.set(-2.14, 0.06, 0.78);
+  phoneGroup.rotation.y = 0.52;
+  const phoneBase = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.64, 0.07, 0.22)),
+    redCleanMat,
+  );
+  phoneBase.position.set(0, 0.035, 0);
+  phoneBase.castShadow = true;
+  phoneGroup.add(phoneBase);
+
+  const phW = 0.54;
+  const phH = 0.96;
+  const phR = 0.065;
+  const phShape = new THREE.Shape();
+  phShape.moveTo(-phW / 2 + phR, 0);
+  phShape.lineTo(phW / 2 - phR, 0);
+  phShape.absarc(phW / 2 - phR, phR, phR, -Math.PI / 2, 0, false);
+  phShape.lineTo(phW / 2, phH - phR);
+  phShape.absarc(phW / 2 - phR, phH - phR, phR, 0, Math.PI / 2, false);
+  phShape.lineTo(-phW / 2 + phR, phH);
+  phShape.absarc(-phW / 2 + phR, phH - phR, phR, Math.PI / 2, Math.PI, false);
+  phShape.lineTo(-phW / 2, phR);
+  phShape.absarc(-phW / 2 + phR, phR, phR, Math.PI, Math.PI * 1.5, false);
+  const phFrameGeo = tracker.trackGeo(
+    new THREE.ExtrudeGeometry(phShape, { depth: 0.055, bevelEnabled: false, curveSegments: 10 }),
+  );
+  phFrameGeo.translate(0, 0.07, -0.0275);
+  const phFrame = new THREE.Mesh(phFrameGeo, redCleanMat);
+  phFrame.castShadow = true;
+  phoneGroup.add(phFrame);
+
+  const phoneScreen = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.45, 0.85, 0.012)),
+    [redCleanMat, redCleanMat, redCleanMat, redCleanMat, phoneFeedMat, redCleanMat],
+  );
+  phoneScreen.position.set(0, 0.54, 0.032);
+  phoneGroup.add(phoneScreen);
+  group.add(phoneGroup);
+
+  // B. Mid-Left Dual-Pole Black TV Stand ("COLLABORATION") — completely left of the Purple Pavilion!
+  const tvGroup = new THREE.Group();
+  tvGroup.position.set(-1.66, 0.06, -0.02);
+  tvGroup.rotation.y = 0.16;
+  const tvFootGeo = tracker.trackGeo(new THREE.BoxGeometry(0.46, 0.032, 0.08));
+  [-0.62, 0.62].forEach((rot) => {
+    const bar = new THREE.Mesh(tvFootGeo, blackMat);
+    bar.position.set(0, 0.016, 0);
+    bar.rotation.y = rot;
+    bar.castShadow = true;
+    tvGroup.add(bar);
+  });
+  const tvPoleGeo = tracker.trackGeo(new THREE.CylinderGeometry(0.016, 0.016, 1.32, 8));
+  [-0.07, 0.07].forEach((px) => {
+    const pole = new THREE.Mesh(tvPoleGeo, blackMat);
+    pole.position.set(px, 0.68, -0.02);
+    pole.castShadow = true;
+    tvGroup.add(pole);
+  });
+  const tvBezel = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(0.84, 0.49, 0.038)), blackMat);
+  tvBezel.position.set(0, 1.0, 0.015);
+  tvBezel.castShadow = true;
+  tvGroup.add(tvBezel);
+  const tvScreen = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.79, 0.44, 0.014)),
+    [blackMat, blackMat, blackMat, blackMat, collabScreenMat, blackMat],
+  );
+  tvScreen.position.set(0, 1.0, 0.038);
+  tvGroup.add(tvScreen);
+  group.add(tvGroup);
+
+  // C. Center DSLR Camera on Thin 3-Legged Tripod facing the Pavilion
+  const tripodGroup = new THREE.Group();
+  tripodGroup.position.set(0.16, 0.06, 0.88);
+  const legGeo = tracker.trackGeo(new THREE.CylinderGeometry(0.013, 0.01, 0.84, 6));
+  [
+    [0, -0.17, 0.21, 0],
+    [-0.16, 0.14, -0.15, -0.21],
+    [0.16, 0.14, -0.15, 0.21],
+  ].forEach(([lx, lz, rx, rz]) => {
+    const leg = new THREE.Mesh(legGeo, blackMat);
+    leg.position.set(lx * 0.52, 0.39, lz * 0.52);
+    leg.rotation.set(rx, 0, rz);
+    leg.castShadow = true;
+    tripodGroup.add(leg);
+  });
+  const camBody = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(0.16, 0.11, 0.11)), blackMat);
+  camBody.position.set(0, 0.82, 0);
+  camBody.castShadow = true;
+  tripodGroup.add(camBody);
+  const camLens = new THREE.Mesh(
+    tracker.trackGeo(new THREE.CylinderGeometry(0.04, 0.045, 0.09, 10)),
+    silverMat,
+  );
+  camLens.rotation.x = Math.PI / 2;
+  camLens.position.set(0, 0.82, -0.08);
+  tripodGroup.add(camLens);
+  group.add(tripodGroup);
+
+  // D. Far-Right Standing Purple Roll-Up Banner — clear to the right of the Pavilion
+  const rollupGroup = new THREE.Group();
+  rollupGroup.position.set(2.12, 0.06, 0.66);
+  rollupGroup.rotation.y = -0.52;
+  const rollerCassette = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.66, 0.06, 0.09)),
+    silverMat,
+  );
+  rollerCassette.position.set(0, 0.03, 0);
+  rollerCassette.castShadow = true;
+  rollupGroup.add(rollerCassette);
+  [-0.18, 0.18].forEach((fx) => {
+    const foot = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(0.038, 0.02, 0.22)), blackMat);
+    foot.position.set(fx, 0.01, 0.06);
+    rollupGroup.add(foot);
+  });
+  const rollupBanner = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.6, 1.3, 0.016)),
+    purpleArchMat,
+  );
+  rollupBanner.position.set(0, 0.71, 0);
+  rollupBanner.castShadow = true;
+  rollupGroup.add(rollupBanner);
+  const topClamp = new THREE.Mesh(
+    tracker.trackGeo(new THREE.BoxGeometry(0.64, 0.032, 0.036)),
+    silverMat,
+  );
+  topClamp.position.set(0, 1.375, 0);
+  rollupGroup.add(topClamp);
+  group.add(rollupGroup);
 }
 
 function createFeatherFlagTexture(
@@ -348,7 +869,7 @@ export function buildLowPolyBiomeWorld(
     }),
   );
   horizonPlate.position.y = -2.22;
-  horizonPlate.receiveShadow = true;
+  horizonPlate.receiveShadow = false;
   worldGroup.add(horizonPlate);
 
   // Outer thick LEGO diorama plinth skirt (strictly non-overlapping vertical layers!)
@@ -474,10 +995,10 @@ export function buildLowPolyBiomeWorld(
   worldGroup.add(builtCenterpiece.group);
 
   for (const box of builtCenterpiece.obstacleBoxes) {
-    obstacles.addBox(box.cx, box.cz, box.w, box.d, box.pad ?? 0.35);
+    obstacles.addBox(box.cx, box.cz, box.w, box.d, box.pad ?? 0.35, 11.2);
   }
   for (const circ of builtCenterpiece.obstacleCircles) {
-    obstacles.addCircle(circ.cx, circ.cz, circ.r);
+    obstacles.addCircle(circ.cx, circ.cz, circ.r, 11.2);
   }
 
   // Twin flanking 3D LED Leaderboard Screens (Left: Top Spender POSFly, Right: Top Gamification Points)
@@ -490,7 +1011,7 @@ export function buildLowPolyBiomeWorld(
   );
   worldGroup.add(leaderboardScreens.group);
   for (const box of leaderboardScreens.obstacleBoxes) {
-    obstacles.addBox(box.cx, box.cz, box.w, box.d, box.pad ?? 0.25);
+    obstacles.addBox(box.cx, box.cz, box.w, box.d, box.pad ?? 0.25, 10.6);
   }
 
   // Night PointLights (smoothly ramped up in Night Mode for rich Istora color wash & warm lamps!)
@@ -567,7 +1088,7 @@ export function buildLowPolyBiomeWorld(
     if (biomeId === 'beach') {
       // Positioned cleanly above horizonPlate (-1.52) with zero overlap against the island plinth!
       waterMesh.position.set(0, -1.44, 16);
-      obstacles.addBox(0, 22.8, 60, 9.6, 0.25);
+      obstacles.addBox(0, 22.8, 60, 9.6, 0.25, 1.2);
     } else if (biomeId === 'forest') {
       // Recessed warm earthy stone stream bed (top 0.46) well below animated water waves (y = 0.54) -> zero Z-fighting!
       addLegoBrick(worldGroup, tracker, mats, 19.4, 0.425, 16.0, 9.8, 0.035, 9.2, TIX_LEGO.TERRACOTTA_DARK, {
@@ -579,7 +1100,7 @@ export function buildLowPolyBiomeWorld(
       addLegoBrick(worldGroup, tracker, mats, 14.5, 0.425, 16.0, 0.4, 0.16, 9.16, TIX_LEGO.WOOD_WARM, { castShadow: false });
       addLegoBrick(worldGroup, tracker, mats, 24.3, 0.425, 16.0, 0.4, 0.16, 9.16, TIX_LEGO.WOOD_WARM, { castShadow: false });
       waterMesh.position.set(19.4, 0.545, 16.0);
-      obstacles.addBox(19.4, 16.0, 10.2, 9.6, 0.25);
+      obstacles.addBox(19.4, 16.0, 10.2, 9.6, 0.25, 1.2);
     } else {
       addLegoBrick(worldGroup, tracker, mats, -20.5, 0.425, 16.6, 8.8, 0.035, 8.0, TIX_LEGO.TERRACOTTA_DARK, {
         castShadow: false,
@@ -589,9 +1110,9 @@ export function buildLowPolyBiomeWorld(
       addLegoBrick(worldGroup, tracker, mats, -24.9, 0.425, 16.6, 0.4, 0.16, 7.96, TIX_LEGO.WOOD_WARM, { castShadow: false });
       addLegoBrick(worldGroup, tracker, mats, -16.1, 0.425, 16.6, 0.4, 0.16, 7.96, TIX_LEGO.WOOD_WARM, { castShadow: false });
       waterMesh.position.set(-20.5, 0.545, 16.6);
-      obstacles.addBox(-20.5, 16.6, 9.2, 8.4, 0.25);
+      obstacles.addBox(-20.5, 16.6, 9.2, 8.4, 0.25, 1.2);
     }
-    waterMesh.receiveShadow = true;
+    waterMesh.receiveShadow = false;
     worldGroup.add(waterMesh);
   }
 
@@ -611,7 +1132,7 @@ export function buildLowPolyBiomeWorld(
       addLegoBrick(worldGroup, tracker, mats, hx, -1.58 + hh, hz, hw + 0.3, 0.38, hd + 0.3, TIX_LEGO.GRASS_BRIGHT, {
         surface: 'grass',
       });
-      obstacles.addBox(hx, hz, hw + 0.4, hd + 0.4, 0.25);
+      obstacles.addBox(hx, hz, hw + 0.4, hd + 0.4, 0.25, 4.6);
     }
 
     // Iconic Stepped Wooden Bridge over the forest stream (cleanly clears water & bank!)
@@ -643,7 +1164,7 @@ export function buildLowPolyBiomeWorld(
     bridge.position.set(17.2, 0.56, 15.2);
     bridge.rotation.y = -0.55;
     worldGroup.add(bridge);
-    obstacles.addCircle(17.2, 15.2, 2.55);
+    obstacles.addCircle(17.2, 15.2, 2.55, 2.5);
 
     // 4 TixFly Purple/Lime LEGO Glamping Tents nestled in the outer pines (strictly clear of West/East gates!)
     const tentSpots: Array<[number, number, number, number]> = [
@@ -657,7 +1178,7 @@ export function buildLowPolyBiomeWorld(
       tent.position.set(tx, groundHeightAt(biomeId, tx, tz), tz);
       tent.rotation.y = rot;
       worldGroup.add(tent);
-      obstacles.addCircle(tx, tz, 2.4);
+      obstacles.addCircle(tx, tz, 2.4, 4.6);
     }
 
     // Cozy LEGO Campfire Ring + Log Benches on far west glamping lawn
@@ -678,14 +1199,14 @@ export function buildLowPolyBiomeWorld(
     addLegoBrick(camp, tracker, mats, 1.65, 0, 0, 0.48, 0.42, 1.8, TIX_LEGO.WOOD_WARM);
     camp.position.set(-21.8, 0.42, -5.8);
     worldGroup.add(camp);
-    obstacles.addBox(-21.8, -5.8, 4.3, 2.6, 0.3);
+    obstacles.addBox(-21.8, -5.8, 4.3, 2.6, 0.3, 2.4);
 
     // TixFly Festival Van parked by entry woods
     const van = buildLegoFoodTruck(tracker, mats, TIX_LEGO.PURPLE);
     van.position.set(-20.4, 0.42, 16.5);
     van.rotation.y = 0.55;
     worldGroup.add(van);
-    obstacles.addCircle(-20.4, 16.5, 2.85);
+    obstacles.addCircle(-20.4, 16.5, 2.85, 4.2);
   }
 
   // ---- BIOME 2: MOUNTAIN RIDGE & TRAIL ----
@@ -741,6 +1262,7 @@ export function buildLowPolyBiomeWorld(
       }
       mtn.position.set(px, 0, pz);
       worldGroup.add(mtn);
+      obstacles.addBox(px, pz, 5.4 * baseScale, 4.8 * baseScale, 0.35, layers * 1.45 + 0.6, -2);
     }
 
     // Iconic Alpine Basecamp Lodge
@@ -774,7 +1296,7 @@ export function buildLowPolyBiomeWorld(
     lodge.position.set(21.2, 0.42, -12.6);
     lodge.rotation.y = -0.6;
     worldGroup.add(lodge);
-    obstacles.addCircle(21.2, -12.6, 3.6);
+    obstacles.addCircle(21.2, -12.6, 3.6, 5.8);
 
     // TixFly Trail-Run Start/Finish Brick Gantry on north-west ridge
     const gantry = new THREE.Group();
@@ -788,7 +1310,7 @@ export function buildLowPolyBiomeWorld(
     gantry.position.set(-21.0, 0.42, -12.5);
     gantry.rotation.y = 0.55;
     worldGroup.add(gantry);
-    obstacles.addCircle(-21.0, -12.5, 2.9);
+    obstacles.addCircle(-21.0, -12.5, 2.9, 5.0);
 
     // Wooden Stream Bridge front-left cleanly above water & stream bank
     const bridge = new THREE.Group();
@@ -800,7 +1322,7 @@ export function buildLowPolyBiomeWorld(
     bridge.position.set(-19.6, 0.56, 16.2);
     bridge.rotation.y = 0.48;
     worldGroup.add(bridge);
-    obstacles.addCircle(-19.6, 16.2, 2.4);
+    obstacles.addCircle(-19.6, 16.2, 2.4, 2.4);
   }
 
   // ---- BIOME 3: TROPICAL SUNSET BEACH ----
@@ -853,7 +1375,7 @@ export function buildLowPolyBiomeWorld(
       cab.position.set(cx, 0.42, cz);
       cab.rotation.y = rot;
       worldGroup.add(cab);
-      obstacles.addCircle(cx, cz, 2.55);
+      obstacles.addCircle(cx, cz, 2.55, 4.0);
     }
 
     // Beach Umbrellas (strictly clear of all 15 plots, twin side gates & the 6 F&B tenants!)
@@ -877,7 +1399,7 @@ export function buildLowPolyBiomeWorld(
       addLegoBrick(umb, tracker, mats, 0.45, 0, 0.2, 0.85, 0.14, 1.65, TIX_LEGO.LAVENDER);
       umb.position.set(ux, 0.42, uz);
       worldGroup.add(umb);
-      obstacles.addCircle(ux, uz, 1.55);
+      obstacles.addCircle(ux, uz, 1.55, 3.4);
     }
 
     // Standing Surfboard Rack (Purple, Lime & Cyan)
@@ -887,7 +1409,7 @@ export function buildLowPolyBiomeWorld(
         rotY: 0.3,
       });
     });
-    obstacles.addBox(-20.75, -5.8, 2.6, 1.2, 0.28);
+    obstacles.addBox(-20.75, -5.8, 2.6, 1.2, 0.28, 3.2);
 
     // TixFly LEGO Catamaran Sailboat offshore!
     const boat = new THREE.Group();
@@ -900,6 +1422,7 @@ export function buildLowPolyBiomeWorld(
     boat.position.set(-14.5, -1.44, 27.5);
     boat.rotation.y = 0.62;
     worldGroup.add(boat);
+    obstacles.addCircle(-14.5, 27.5, 2.4, 4.6, -2);
     wildlife.push({ group: boat, phase: 0.4 });
   }
 
@@ -912,6 +1435,11 @@ export function buildLowPolyBiomeWorld(
       const sx = Math.cos(ang) * r;
       const sz = Math.sin(ang) * r;
       const stand = new THREE.Group();
+      // Solid masonry pier grounding overhanging upper bleacher tiers down to horizon plinth (zero floating!)
+      addLegoBrick(stand, tracker, mats, 0, -1.97, -1.15, 6.4, 1.97, 3.65, TIX_LEGO.TERRACOTTA_DARK, {
+        castShadow: false,
+        surface: 'rock',
+      });
       for (let tier = 0; tier < 3; tier++) {
         const tierCol = tier === 0 ? TIX_LEGO.WHITE : tier === 1 ? TIX_LEGO.PURPLE : TIX_LEGO.DEEP;
         addLegoBrick(stand, tracker, mats, 0, tier * 0.9, -tier * 1.15, 6.4, 0.9, 1.35, tierCol);
@@ -933,6 +1461,7 @@ export function buildLowPolyBiomeWorld(
       stand.position.set(sx, 0.42, sz);
       stand.lookAt(0, 0.42, 0);
       worldGroup.add(stand);
+      obstacles.addCircle(sx, sz, 3.6, 4.8);
 
       // Towering Stadium Floodlight Trusses
       if (idx % 2 === 0) {
@@ -947,6 +1476,7 @@ export function buildLowPolyBiomeWorld(
         mast.position.set(sx * 1.24, 0.42, sz * 1.24);
         mast.lookAt(0, 3, 0);
         worldGroup.add(mast);
+        obstacles.addCircle(sx * 1.24, sz * 1.24, 1.6, 13.0);
       }
     });
 
@@ -980,6 +1510,7 @@ export function buildLowPolyBiomeWorld(
       bldg.position.set(bx, 0.42, bz);
       bldg.lookAt(0, 0.42, 0);
       worldGroup.add(bldg);
+      obstacles.addCircle(bx, bz, Math.max(bw, bd) * 0.65, bh + 1.8);
     }
 
     // 2 TixFly LEGO Festival Food Trucks parked cleanly in outer corners (clear of West & East side gates!)
@@ -990,9 +1521,9 @@ export function buildLowPolyBiomeWorld(
     truck2.position.set(21.2, 0.42, -11.8);
     truck2.rotation.y = -2.35;
     worldGroup.add(truck1, truck2);
-    obstacles.addCircle(-21.2, 14.5, 2.85);
-    obstacles.addCircle(21.2, -11.8, 2.85);
-    obstacles.addCircle(22.0, 16.8, 2.85);
+    obstacles.addCircle(-21.2, 14.5, 2.85, 5.2);
+    obstacles.addCircle(21.2, -11.8, 2.85, 5.2);
+    obstacles.addCircle(22.0, 16.8, 4.2, 14.8);
   }
 
   // ---- BIOME 5: CONVENTION & EXPO HALL (ICE BSD — open-top unobstructed view) ----
@@ -1003,6 +1534,7 @@ export function buildLowPolyBiomeWorld(
       transparent: true,
       opacity: 0.36,
     });
+    obstacles.addBox(0, -21.2, 51.0, 1.2, 0.25, 11.2);
 
     // 6 Pre-Populated Bustling LEGO Sponsor Exhibition Booths along far Left & Right Wings (clear of z = 3.2 side gates!)
     const sponsorBoothSpecs: Array<[number, number, number, number, number]> = [
@@ -1029,7 +1561,7 @@ export function buildLowPolyBiomeWorld(
       booth.position.set(bx, 0.42, bz);
       booth.rotation.y = rot;
       worldGroup.add(booth);
-      obstacles.addBox(bx, bz, 3.2, 4.1, 0.3);
+      obstacles.addBox(bx, bz, 3.2, 4.1, 0.3, 4.8);
     }
 
     // 2 Mid-Floor LEGO Networking Lounges (strictly clear of all 15 plots, walkways & F&B courts!)
@@ -1049,7 +1581,7 @@ export function buildLowPolyBiomeWorld(
       addLegoBrick(lounge, tracker, mats, 0, 0.44, 0.12, 0.2, 0.2, 0.2, TIX_LEGO.LIME);
       lounge.position.set(lx, 0.42, lz);
       worldGroup.add(lounge);
-      obstacles.addBox(lx, lz, 3.2, 2.6, 0.25);
+      obstacles.addBox(lx, lz, 3.2, 2.6, 0.25, 2.2);
     });
 
     // Potted LEGO Planter Trees framing the Convention Hall
@@ -1068,7 +1600,7 @@ export function buildLowPolyBiomeWorld(
       const tree = buildLegoOakTree(tracker, mats, TIX_LEGO.GRASS_BRIGHT, TIX_LEGO.LIME_MID, 0.62);
       tree.position.set(px, 1.15, pz);
       worldGroup.add(tree);
-      obstacles.addBox(px, pz, 1.55, 1.55, 0.25);
+      obstacles.addBox(px, pz, 1.55, 1.55, 0.25, 6.0);
     });
   }
 
@@ -1088,11 +1620,13 @@ export function buildLowPolyBiomeWorld(
   // =========================================================================
   // 3C. LUSH 360° VENUE SURROUNDINGS (NATURE TREES/PLANTS OR URBAN SKYLINE!)
   // =========================================================================
-  populateVenueSurroundings(worldGroup, biomeId, tracker, mats, rand);
+  populateVenueSurroundings(worldGroup, biomeId, tracker, mats, rand, obstacles);
 
   // =========================================================================
   // 4. DENSE LEGO TREES, FLOWERS, ROCKS, FENCES & LAMP POSTS (ZERO CLIPPING!)
   // =========================================================================
+  const jumpProps: Array<{ x: number; z: number; r: number }> = [];
+
   if (biomeId !== 'indoor') {
     // Glowing TixFly Street Lamps lining the expanded festival plaza
     const lampSpots: Array<[number, number]> = [
@@ -1110,7 +1644,7 @@ export function buildLowPolyBiomeWorld(
       const gy = groundHeightAt(biomeId, lx, lz);
       lamp.position.set(lx, gy, lz);
       worldGroup.add(lamp);
-      obstacles.addCircle(lx, lz, 0.72);
+      obstacles.addCircle(lx, lz, 0.72, 4.5);
       if (li === 0 || li === 3) {
         const lPt = new THREE.PointLight(0xffcf77, 0, 16, 1.8);
         lPt.position.set(lx, gy + 3.6, lz);
@@ -1176,12 +1710,12 @@ export function buildLowPolyBiomeWorld(
           worldGroup.add(oak);
         }
       }
-      obstacles.addCircle(tx, tz, 1.3 * sc);
+      obstacles.addCircle(tx, tz, 1.3 * sc, 10.8);
     }
 
-    // Lush Scattered LEGO Wildflower Bushes & Shrubs (strictly checked against ALL obstacles!)
+    // Subtle Scattered LEGO Wildflower Bushes & Shrubs (spaced neatly, strictly clear of walkways/obstacles!)
     const flowerColors = [TIX_LEGO.LIME, TIX_LEGO.PURPLE_BRIGHT, TIX_LEGO.SUN_GOLD, TIX_LEGO.CORAL_RED, TIX_LEGO.WHITE];
-    const bushCount = 115;
+    const bushCount = 26;
     const bushGeo = tracker.trackGeo(new THREE.BoxGeometry(0.58, 0.38, 0.58));
     const flowerGeo = tracker.trackGeo(new THREE.BoxGeometry(0.24, 0.18, 0.24));
     const bushMat = mats.plastic(TIX_LEGO.GRASS_BRIGHT);
@@ -1190,24 +1724,28 @@ export function buildLowPolyBiomeWorld(
     const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, bushCount);
     const dummy = new THREE.Object3D();
     const fCol = new THREE.Color();
+    const placedBushes: Array<[number, number]> = [];
 
     let placedFlowers = 0;
     for (let i = 0; i < 650 && placedFlowers < bushCount; i++) {
       const fx = (rand() - 0.5) * 46;
       const fz = (rand() - 0.5) * 38;
-      if (Math.abs(fx) < 2.8 && fz > -3.0 && fz < 19.6) continue;
-      if (Math.abs(fz - 3.2) < 2.15 && Math.abs(fx) < 24.8) continue;
-      if (Math.abs(fx) < 8.4 && fz < -9.5 && fz > -19.8) continue;
-      if (isNearPlot(fx, fz, 0.95)) continue;
-      if (obstacles.isBlocked(fx, fz, 1.1)) continue;
+      if (Math.abs(fx) < 3.1 && fz > -3.2 && fz < 19.6) continue;
+      if (Math.abs(fz - 3.2) < 2.35 && Math.abs(fx) < 24.8) continue;
+      if (Math.abs(fx) < 8.6 && fz < -9.2 && fz > -19.8) continue;
+      if (Math.abs(fx) > 3.6 && Math.abs(fx) < 13.2 && fz > 7.6 && fz < 13.2) continue;
+      if (isNearPlot(fx, fz, 1.45)) continue;
+      if (obstacles.isBlocked(fx, fz, 1.45)) continue;
+      if (placedBushes.some(([bx, bz]) => Math.hypot(bx - fx, bz - fz) < 2.8)) continue;
       if (biomeId === 'forest' && fx > 13.8 && fz > 10.8) continue;
       if (biomeId === 'mountain' && fx < -15.8 && fz > 11.8) continue;
       if (biomeId === 'beach' && fz > 18.2) continue;
 
+      placedBushes.push([fx, fz]);
       const gy = groundHeightAt(biomeId, fx, fz);
       dummy.position.set(fx, gy + 0.19, fz);
       dummy.rotation.set(0, rand() * Math.PI, 0);
-      dummy.scale.setScalar(0.85 + rand() * 0.5);
+      dummy.scale.setScalar(0.85 + rand() * 0.45);
       dummy.updateMatrix();
       bushInst.setMatrixAt(placedFlowers, dummy.matrix);
 
@@ -1217,7 +1755,7 @@ export function buildLowPolyBiomeWorld(
       flowerInst.setMatrixAt(placedFlowers, dummy.matrix);
       fCol.setHex(flowerColors[placedFlowers % flowerColors.length]);
       flowerInst.setColorAt(placedFlowers, fCol);
-      obstacles.addCircle(fx, fz, 0.52);
+      jumpProps.push({ x: fx, z: fz, r: 0.45 });
       placedFlowers++;
     }
     bushInst.count = placedFlowers;
@@ -1250,12 +1788,12 @@ export function buildLowPolyBiomeWorld(
       crag.position.set(cx, gy, cz);
       crag.rotation.y = (ci % 4) * (Math.PI / 2) + 0.25;
       worldGroup.add(crag);
-      obstacles.addCircle(cx, cz, 1.6 * sc);
+      obstacles.addCircle(cx, cz, 1.6 * sc, gy + 2.8 * sc + 0.6, gy - 2);
     }
 
-    // 180 Dense Micro-Voxel Sunlit Grass Tufts, Moss Blocks & Sandstone Pebbles!
-    const tuftCount = 180;
-    const tuftGeo = tracker.trackGeo(new THREE.BoxGeometry(0.36, 0.24, 0.36));
+    // 160 Ground-Flush Micro-Voxel Moss & Sandstone Accent Tiles (zero leg-clipping against minifigs!)
+    const tuftCount = 160;
+    const tuftGeo = tracker.trackGeo(new THREE.BoxGeometry(0.38, 0.045, 0.38));
     const tuftMat = mats.plastic(0xffffff, { surface: 'grass' });
     const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
     tuftInst.receiveShadow = true;
@@ -1270,19 +1808,20 @@ export function buildLowPolyBiomeWorld(
     for (let i = 0; i < 820 && placedTufts < tuftCount; i++) {
       const tx = (rand() - 0.5) * 47.5;
       const tz = (rand() - 0.5) * 39.5;
-      if (Math.abs(tx) < 3.0 && tz > -3.5 && tz < 19.6) continue;
-      if (Math.abs(tz - 3.2) < 2.25 && Math.abs(tx) < 24.8) continue;
+      if (Math.abs(tx) < 3.2 && tz > -3.5 && tz < 19.6) continue;
+      if (Math.abs(tz - 3.2) < 2.35 && Math.abs(tx) < 24.8) continue;
       if (Math.abs(tx) < 8.8 && tz < -9.2 && tz > -20.0) continue;
-      if (isNearPlot(tx, tz, 1.05)) continue;
+      if (Math.abs(tx) > 3.6 && Math.abs(tx) < 13.0 && tz > 8.2 && tz < 12.8) continue;
+      if (isNearPlot(tx, tz, 1.15)) continue;
       if (obstacles.isBlocked(tx, tz, 0.95)) continue;
       if (biomeId === 'forest' && tx > 13.8 && tz > 10.8) continue;
       if (biomeId === 'mountain' && tx < -15.8 && tz > 11.8) continue;
       if (biomeId === 'beach' && tz > 18.2) continue;
 
       const gy = groundHeightAt(biomeId, tx, tz);
-      const sxy = 0.65 + rand() * 0.9;
-      const sy = 0.55 + rand() * 1.15;
-      dummy.position.set(tx, gy + 0.12 * sy, tz);
+      const sxy = 0.72 + rand() * 0.75;
+      const sy = 0.75 + rand() * 0.55;
+      dummy.position.set(tx, gy + 0.022 * sy, tz);
       dummy.rotation.set(0, Math.floor(rand() * 4) * (Math.PI / 2), 0);
       dummy.scale.set(sxy, sy, sxy);
       dummy.updateMatrix();
@@ -1574,7 +2113,7 @@ export function buildLowPolyBiomeWorld(
       deer.position.set(dx, groundHeightAt(biomeId, dx, dz), dz);
       deer.rotation.y = rot;
       worldGroup.add(deer);
-      obstacles.addCircle(dx, dz, 1.05);
+      obstacles.addCircle(dx, dz, 1.05, 2.4);
       wildlife.push({ group: deer, head: headGroup, phase: idx * 2.1 });
     });
   }
@@ -1600,7 +2139,7 @@ export function buildLowPolyBiomeWorld(
       group.position.set(plot.x, py, plot.z);
       worldGroup.add(group);
       if (plot.moduleId !== 'qrCheckin' && plot.moduleId !== 'multipleGates') {
-        obstacles.addCircle(plot.x, plot.z, 1.25);
+        obstacles.addCircle(plot.x, plot.z, 1.25, py + 2.4);
       }
       plotMarkers.set(plot.moduleId, { group, pin, baseY: 0.48 });
     } else {
@@ -1708,6 +2247,7 @@ export function buildLowPolyBiomeWorld(
       const cx = (rand() - 0.5) * 42;
       const cz = -9.5 + rand() * 27.5;
       if (obstacles.isBlocked(cx, cz, 0.78)) continue;
+      if (jumpProps.some((jp) => Math.hypot(jp.x - cx, jp.z - cz) < 0.85)) continue;
       if (isNearPlot(cx, cz, 0.85)) continue;
       if (
         avoidOthers &&
@@ -1747,6 +2287,17 @@ export function buildLowPolyBiomeWorld(
       z: vz,
       targetX: tx,
       targetZ: tz,
+      finalTargetX: tx,
+      finalTargetZ: tz,
+      hasWaypoint: false,
+      avoidSide: i % 2 === 0 ? 1 : -1,
+      stuckTime: 0,
+      checkX: vx,
+      checkZ: vz,
+      checkTimer: 0.35 + rand() * 0.45,
+      yOffset: 0,
+      velY: 0,
+      jumpCooldown: 1.5 + rand() * 4.5,
       speed: 1.45 + rand() * 0.95,
       waitTimer: rand() * 2.0,
       phase: rand() * Math.PI * 2,
@@ -1762,6 +2313,7 @@ export function buildLowPolyBiomeWorld(
       if (Math.abs(gz - 3.2) < 1.55 && Math.abs(gx) < 24.4) continue;
       if (isNearPlot(gx, gz, 0.48)) continue;
       if (obstacles.isBlocked(gx, gz, 0.52)) continue;
+      if (jumpProps.some((jp) => Math.hypot(jp.x - gx, jp.z - gz) < 0.62)) continue;
       if (biomeId === 'forest' && gx > 12.8 && gz > 10.8) continue;
       if (biomeId === 'mountain' && gx < -15.8 && gz > 11.8) continue;
       if (biomeId === 'beach' && gz > 18.8) continue;
@@ -1814,6 +2366,7 @@ export function buildLowPolyBiomeWorld(
       spinWheels: [],
       beacons: [],
       visitors,
+      jumpProps,
       obstacles,
       beamFixtures: builtCenterpiece.fixtures,
       bandPerformers: builtCenterpiece.bandPerformers,
@@ -1847,6 +2400,8 @@ export function buildGameModuleMesh(
   group: THREE.Group;
   spinWheel?: THREE.Object3D;
   beacon: THREE.Mesh;
+  eastBeacon?: THREE.Mesh;
+  beaconBaseY: number;
   hoverRing: THREE.Mesh;
   hitProxy: THREE.Mesh;
   disposables: AnimatedWorldHandles['disposables'];
@@ -1860,7 +2415,10 @@ export function buildGameModuleMesh(
   const modAccent = Number.parseInt(mod.accentHex.replace('#', ''), 16);
 
   const isCustomFootprint =
-    moduleId === 'qrCheckin' || moduleId === 'multipleGates' || moduleId === 'seatmap';
+    moduleId === 'qrCheckin' ||
+    moduleId === 'multipleGates' ||
+    moduleId === 'seatmap' ||
+    moduleId === 'photoTagging';
 
   if (!isCustomFootprint) {
     // Grounded AO contact shadow beneath standard booths
@@ -1914,30 +2472,32 @@ export function buildGameModuleMesh(
     return mesh;
   };
 
-  // Stationed TixFly LEGO Crew Minifigure (placed strictly outside walk-through lanes!)
-  const crew = buildLegoMinifig(
-    tracker,
-    mats,
-    faceTex,
-    TIX_LEGO.PURPLE,
-    TIX_LEGO.OBSIDIAN,
-    'cap',
-    TIX_LEGO.LIME,
-  );
-  if (moduleId === 'qrCheckin') {
-    crew.group.position.set(3.12, 0.08, 1.05);
-    crew.group.rotation.y = -0.4;
-  } else if (moduleId === 'multipleGates') {
-    crew.group.position.set(2.38, 0.08, 0.92);
-    crew.group.rotation.y = -0.38;
-  } else if (moduleId === 'seatmap') {
-    crew.group.position.set(2.92, 0.16, 1.18);
-    crew.group.rotation.y = -0.45;
-  } else {
-    crew.group.position.set(1.06, 0.36, 0.94);
-    crew.group.rotation.y = -0.38;
+  // Stationed TixFly LEGO Crew Minifigure (placed strictly outside walk-through lanes; omitted on Photo Tagging booth!)
+  if (moduleId !== 'photoTagging') {
+    const crew = buildLegoMinifig(
+      tracker,
+      mats,
+      faceTex,
+      TIX_LEGO.PURPLE,
+      TIX_LEGO.OBSIDIAN,
+      'cap',
+      TIX_LEGO.LIME,
+    );
+    if (moduleId === 'qrCheckin') {
+      crew.group.position.set(3.12, 0.08, 1.05);
+      crew.group.rotation.y = -0.4;
+    } else if (moduleId === 'multipleGates') {
+      crew.group.position.set(2.38, 0.08, 0.92);
+      crew.group.rotation.y = -0.38;
+    } else if (moduleId === 'seatmap') {
+      crew.group.position.set(2.92, 0.16, 1.18);
+      crew.group.rotation.y = -0.45;
+    } else {
+      crew.group.position.set(1.06, 0.36, 0.94);
+      crew.group.rotation.y = -0.38;
+    }
+    group.add(crew.group);
   }
-  group.add(crew.group);
 
   let spinWheel: THREE.Object3D | undefined;
 
@@ -2367,31 +2927,8 @@ export function buildGameModuleMesh(
     signBoard.position.set(-0.15, 0.84, 1.14);
     group.add(signBoard);
   } else if (moduleId === 'photoTagging') {
-    // 9. TixFly AI Photo Booth Studio (Purple Backdrop + Softboxes + LEGO DSLR!)
-    addLegoBrick(group, tracker, mats, 0, 0.36, -0.82, 2.6, 2.4, 0.32, TIX_LEGO.PURPLE);
-    addLegoBrick(group, tracker, mats, 0, 2.76, -0.82, 2.7, 0.22, 0.4, TIX_LEGO.LIME);
-    const signBoard = makeSignBoard(2.3, 0.68, 0.08, TIX_LEGO.PURPLE);
-    signBoard.position.set(0, 2.04, -0.56);
-    group.add(signBoard);
-
-    [-1.15, 1.15].forEach((lx) => {
-      addLegoBrick(group, tracker, mats, lx, 0.36, 0.08, 0.18, 1.65, 0.18, TIX_LEGO.OBSIDIAN);
-      const box = addLegoBrick(group, tracker, mats, lx, 1.8, 0.08, 0.5, 0.5, 0.24, TIX_LEGO.WHITE, {
-        emissive: TIX_LEGO.WHITE,
-        emissiveIntensity: 0.55,
-      });
-      box.lookAt(0, 1.25, -0.75);
-    });
-
-    addLegoBrick(group, tracker, mats, -0.15, 0.36, 0.86, 0.22, 1.15, 0.22, TIX_LEGO.OBSIDIAN);
-    addLegoBrick(group, tracker, mats, -0.15, 1.51, 0.86, 0.56, 0.4, 0.38, TIX_LEGO.DEEP);
-    const lens = new THREE.Mesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(0.14, 0.16, 0.28, 10)),
-      mats.plastic(TIX_LEGO.LIME, { emissive: TIX_LEGO.LIME, emissiveIntensity: 0.45 }),
-    );
-    lens.rotation.x = Math.PI / 2;
-    lens.position.set(-0.15, 1.7, 0.62);
-    group.add(lens);
+    // 9. Exact Recreation of Reference Photo Tagging Collaboration Booth (Zero Human Characters)
+    buildPhotoTaggingStudio(group, tracker, mats, maxAnisotropy);
   } else if (moduleId === 'racePack') {
     // 10. Race Pack Collection (RPC) Counter: BIB Display Rack + Folded Jersey Bricks!
     addLegoBrick(group, tracker, mats, -0.18, 0.36, -0.74, 2.55, 2.25, 0.32, TIX_LEGO.PINE_TEAL);
@@ -2592,16 +3129,33 @@ export function buildGameModuleMesh(
     group.add(signBoard);
   }
 
-  // Floating Glossy LEGO Status Stud Crystal above placed module (mirrored on East Gate too for multipleGates!)
+  // Floating Glossy LEGO Status Stud Crystal positioned strictly clear above each module's tallest roof/arch/sign
+  const beaconBaseY =
+    moduleId === 'qrCheckin'
+      ? 4.78
+      : moduleId === 'advancedAnalytics'
+        ? 4.74
+        : moduleId === 'customBranding'
+          ? 4.68
+          : moduleId === 'gamification'
+            ? 4.58
+            : moduleId === 'multipleGates'
+              ? 4.38
+              : moduleId === 'seatmap'
+                ? 3.48
+                : moduleId === 'photoTagging'
+                  ? 2.75
+                  : 4.42;
   const beaconGeo = tracker.trackGeo(new THREE.OctahedronGeometry(0.22, 0));
   const beaconMat = mats.plastic(modAccent, { emissive: modAccent, emissiveIntensity: 0.8 });
   const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-  beacon.position.y = moduleId === 'qrCheckin' ? 4.35 : moduleId === 'seatmap' ? 3.2 : 4.25;
+  beacon.position.y = beaconBaseY;
   group.add(beacon);
 
+  let eastBeacon: THREE.Mesh | undefined;
   if (moduleId === 'multipleGates') {
-    const eastBeacon = new THREE.Mesh(beaconGeo, beaconMat);
-    eastBeacon.position.set(0, 4.25, 41.6);
+    eastBeacon = new THREE.Mesh(beaconGeo, beaconMat);
+    eastBeacon.position.set(0, beaconBaseY, 41.6);
     group.add(eastBeacon);
   }
 
@@ -2613,7 +3167,9 @@ export function buildGameModuleMesh(
         ? [3.15, 3.45]
         : moduleId === 'seatmap'
           ? [3.85, 4.15]
-          : [1.95, 2.22];
+          : moduleId === 'photoTagging'
+            ? [2.68, 2.96]
+            : [1.95, 2.22];
   const hoverRingGeo = tracker.trackGeo(new THREE.RingGeometry(ringIn, ringOut, 36));
   hoverRingGeo.rotateX(-Math.PI / 2);
   const hoverRingMat = tracker.trackMat(
@@ -2642,7 +3198,9 @@ export function buildGameModuleMesh(
         ? [6.5, 4.2, 2.8]
         : moduleId === 'seatmap'
           ? [7.6, 3.6, 4.6]
-          : [4.0, 4.7, 3.5];
+          : moduleId === 'photoTagging'
+            ? [5.2, 2.8, 3.1]
+            : [4.0, 4.7, 3.5];
   const hitProxyGeo = tracker.trackGeo(new THREE.BoxGeometry(hitW, hitH, hitD));
   const hitProxyMat = tracker.trackMat(
     new THREE.MeshBasicMaterial({
@@ -2672,6 +3230,8 @@ export function buildGameModuleMesh(
     group,
     spinWheel,
     beacon,
+    eastBeacon,
+    beaconBaseY,
     hoverRing,
     hitProxy,
     disposables: {

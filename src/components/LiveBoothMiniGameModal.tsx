@@ -186,14 +186,14 @@ function VerticalQrTicketCard({
         <div className="text-[20px] font-black tracking-tight text-white">
           TixFly Live Pass
         </div>
-        <p className="mx-auto mt-1 max-w-[230px] text-[13px] font-semibold leading-snug text-white/90">
+        <p className="mx-auto mt-1 max-w-[238px] text-[13px] font-semibold leading-snug text-white/90">
           {isVerified
             ? isId
-              ? 'Anti-Forgery lolos! Gate Selatan sudah terbuka.'
-              : 'Anti-Forgery verified! South Gate is unlocked.'
+              ? 'QR ini sudah discan (hangus). Login ulang atau buat QR baru untuk onboarding lagi.'
+              : 'This QR was already scanned (voided). Sign in again or issue a new QR to re-onboard.'
             : isId
-              ? 'Scan ticket ini lewat HP mu'
-              : 'Scan this ticket with your phone'}
+              ? 'Scan ticket ini lewat HP mu (berlaku 1x scan)'
+              : 'Scan this ticket with your phone (single-use)'}
         </p>
       </div>
 
@@ -213,9 +213,9 @@ function VerticalQrTicketCard({
           />
         )}
         {isVerified && (
-          <div className="absolute -bottom-2.5 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-emerald-500 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-white shadow-lg ring-2 ring-white">
+          <div className="absolute -bottom-2.5 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-500 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-white shadow-lg ring-2 ring-white">
             <CheckCircle2 className="h-3 w-3" />
-            <span>Verified</span>
+            <span>{isId ? 'Terpakai · Hangus' : 'Scanned · Void'}</span>
           </div>
         )}
       </div>
@@ -238,7 +238,7 @@ function VerticalQrTicketCard({
             </>
           ) : (
             <>
-              <span className="h-2 w-2 animate-pulse rounded-full bg-[#B6F51B]" />
+              <span className="h-2 w-2 rounded-full bg-[#B6F51B]" />
               <span>{isId ? 'Menunggu scan HP…' : 'Waiting for phone…'}</span>
             </>
           )}
@@ -359,10 +359,10 @@ export function MyTicketModal({
               <button
                 type="button"
                 onClick={() => void onResetGatePass()}
-                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white/65 transition hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[11px] font-extrabold text-white transition hover:bg-white/20"
               >
-                <RefreshCw className="h-3 w-3" />
-                <span>{isId ? 'Buat QR Baru (Tes Ulang)' : 'Issue New QR (Re-test)'}</span>
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>{isId ? 'Buat QR Baru (Ulang Onboarding)' : 'Issue New QR (Re-onboard)'}</span>
               </button>
             )}
           </motion.div>
@@ -769,10 +769,10 @@ function GateTicketPhoneScanPanel({
             <button
               type="button"
               onClick={() => void onResetGatePass()}
-              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white/65 transition hover:text-white"
+              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white/75 transition hover:text-white"
             >
               <RefreshCw className="h-3 w-3" />
-              <span>{isId ? 'Buat QR Baru (Tes Ulang)' : 'Issue New QR (Re-test)'}</span>
+              <span>{isId ? 'Buat QR Baru (Ulang Onboarding)' : 'Issue New QR (Re-onboard)'}</span>
             </button>
           )}
         </div>
